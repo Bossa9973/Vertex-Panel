@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
-const VERTEX_URL   = process.env.VERTEX_API_URL   || ''
-const RESELLER_TOKEN = process.env.RESELLER_TOKEN || ''
+const VERTEX_URL = process.env.VERTEX_API_URL || ''
+const RESELLER_TOKEN = process.env.RESELLER_TOKEN || process.env.STOREFRONT_KEY || ''
 
 export async function GET() {
   if (!VERTEX_URL || !RESELLER_TOKEN) {
@@ -12,10 +12,9 @@ export async function GET() {
   }
 
   try {
-    const res = await fetch(`${VERTEX_URL}/api/client/reseller/store/plans`, {
+    const res = await fetch(`${VERTEX_URL}/api/client/storefront/${encodeURIComponent(RESELLER_TOKEN)}`, {
       headers: {
         'Accept': 'application/json',
-        'X-Reseller-Token': RESELLER_TOKEN,
       },
       // Revalidate every 60 seconds (ISR)
       next: { revalidate: 60 },

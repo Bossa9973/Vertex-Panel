@@ -18,6 +18,12 @@ import {
     AlertCircle,
     ExternalLink,
     Percent,
+    Code2,
+    Globe,
+    Palette,
+    RefreshCw,
+    Eye,
+    Sparkles,
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -30,10 +36,15 @@ import {
     createResellerPaymentLink,
     submitResellerWithdrawal,
     getResellerWithdrawals,
+    getResellerStorefront,
+    saveResellerStorefront,
+    rotateResellerStorefrontToken,
     CoinBalance,
     ResellerPlanConfig,
     PaymentLink,
     ResellerWithdrawal,
+    ResellerStorefrontConfig,
+    StorefrontDataResponse,
 } from '@/api/reseller'
 
 export default function ResellerHubContainer() {
@@ -42,7 +53,15 @@ export default function ResellerHubContainer() {
     const [balances, setBalances] = useState<CoinBalance[]>([])
     const [stats, setStats] = useState({ total_links: 0, paid_links: 0, total_withdrawals: 0, min_withdrawal_usd: 10 })
 
-    const [activeTab, setActiveTab] = useState<'links' | 'plans' | 'withdrawals'>('links')
+    const [activeTab, setActiveTab] = useState<'links' | 'plans' | 'storefront' | 'withdrawals'>('links')
+
+    // Storefront state
+    const [storefrontData, setStorefrontData] = useState<StorefrontDataResponse | null>(null)
+    const [storefrontLoading, setStorefrontLoading] = useState(false)
+    const [storefrontSaving, setStorefrontSaving] = useState(false)
+    const [storefrontForm, setStorefrontForm] = useState<Partial<ResellerStorefrontConfig>>({})
+    const [copiedCodeType, setCopiedCodeType] = useState<'script' | 'iframe' | 'url' | null>(null)
+    const [saveSuccessMsg, setSaveSuccessMsg] = useState(false)
 
     // Links state
     const [links, setLinks] = useState<PaymentLink[]>([])
@@ -181,6 +200,64 @@ export default function ResellerHubContainer() {
         setTimeout(() => setCopiedUuid(null), 2000)
     }
 
+    const loadStorefrontData = async () => {
+        setStorefrontLoading(true)
+        try {
+            const res = await getResellerStorefront()
+            setStorefrontData(res)
+            setStorefrontForm({
+                name: res.storefront.name,
+                tagline: res.storefront.tagline,
+                slug: res.storefront.slug,
+                primary_color: res.storefront.primary_color,
+                accent_color: res.storefront.accent_color,
+                theme_mode: res.storefront.theme_mode,
+                custom_css: res.storefront.custom_css || '',
+                enabled_plans: res.storefront.enabled_plans || [],
+                enabled_coins: res.storefront.enabled_coins || ['USDT', 'SOL', 'BTC', 'LTC', 'ETH'],
+                support_link: res.storefront.support_link || '',
+                is_active: res.storefront.is_active,
+            })
+        } catch (err) {
+            console.error(err)
+        } finally {
+            setStorefrontLoading(false)
+        }
+    }
+
+    const handleSaveStorefront = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setStorefrontSaving(true)
+        setSaveSuccessMsg(false)
+        try {
+            await saveResellerStorefront(storefrontForm)
+            setSaveSuccessMsg(true)
+            await loadStorefrontData()
+            setTimeout(() => setSaveSuccessMsg(false), 3000)
+        } catch (err: any) {
+            alert(err?.response?.data?.message || 'Failed to save storefront configuration')
+        } finally {
+            setStorefrontSaving(false)
+        }
+    }
+
+    const handleRotateToken = async () => {
+        if (!confirm('Are you sure you want to generate a new embed token? Existing embed script tags on your website will need to be updated.')) return
+        try {
+            await rotateResellerStorefrontToken()
+            await loadStorefrontData()
+            alert('New embed token generated successfully!')
+        } catch (err: any) {
+            alert(err?.response?.data?.message || 'Failed to rotate embed token')
+        }
+    }
+
+    const handleCopySnippet = (text: string, type: 'script' | 'iframe' | 'url') => {
+        navigator.clipboard.writeText(text)
+        setCopiedCodeType(type)
+        setTimeout(() => setCopiedCodeType(null), 2500)
+    }
+
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
@@ -299,6 +376,20 @@ export default function ResellerHubContainer() {
                     )}
                 >
                     <Percent className="w-4 h-4" /> Plans & Markup Manager
+                </button>
+                <button
+                    onClick={() => {
+                        setActiveTab('storefront')
+                        loadStorefrontData()
+                    }}
+                    className={cn(
+                        'pb-3 border-b-2 transition-all flex items-center gap-2',
+                        activeTab === 'storefront'
+                            ? 'border-cyan-500 text-cyan-400'
+                            : 'border-transparent text-slate-400 hover:text-white'
+                    )}
+                >
+                    <Code2 className="w-4 h-4" /> Storefront & Embed Generator
                 </button>
                 <button
                     onClick={() => setActiveTab('withdrawals')}
@@ -702,6 +793,355 @@ export default function ResellerHubContainer() {
                             </table>
                         </div>
                     </Card>
+                </div>
+            )}
+
+            {/* TAB 3: Storefront & Embed Generator */}
+            {activeTab === 'storefront' && (
+                <div className="space-y-6">
+                    {/* Anti-Tamper Security Banner */}
+                    <Card className="bg-gradient-to-r from-purple-950/40 via-slate-900/80 to-slate-900/80 border-purple-500/30 p-5 rounded-2xl relative overflow-hidden">
+                        <div className="flex items-start gap-4">
+                            <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/30 mt-0.5">
+                                <ShieldCheck className="w-5 h-5" />
+                            </div>
+                            <div className="space-y-1">
+                                <h4 className="font-bold text-white text-sm flex items-center gap-2">
+                                    <span>Anti-Tamper & Cryptographically Enforced Integration</span>
+                                    <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 text-[10px]">
+                                        SECURE
+                                    </Badge>
+                                </h4>
+                                <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
+                                    Visitors and resellers cannot alter prices, specs, or payment destinations via inspect element or client scripts. 
+                                    The embed script and hosted page resolve prices directly from your saved database configuration on the Vertex core server.
+                                </p>
+                            </div>
+                        </div>
+                    </Card>
+
+                    {storefrontLoading && !storefrontData ? (
+                        <div className="p-12 text-center text-slate-400">Loading storefront settings...</div>
+                    ) : (
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            {/* Left: Configuration Form */}
+                            <div className="lg:col-span-7 space-y-6">
+                                <Card className="bg-slate-900/60 border-slate-800 p-6 rounded-2xl">
+                                    <h3 className="text-base font-bold text-white mb-4 flex items-center gap-2">
+                                        <Palette className="w-4 h-4 text-purple-400" /> Storefront Customizer & CSS
+                                    </h3>
+
+                                    <form onSubmit={handleSaveStorefront} className="space-y-5">
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                                                Storefront Name
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                value={storefrontForm.name || ''}
+                                                onChange={e => setStorefrontForm({ ...storefrontForm, name: e.target.value })}
+                                                placeholder="e.g. Apex Cloud"
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                                                Hero Subtitle / Tagline
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={storefrontForm.tagline || ''}
+                                                onChange={e => setStorefrontForm({ ...storefrontForm, tagline: e.target.value })}
+                                                placeholder="e.g. High-performance cloud instances deployed in seconds."
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                                                Vanity URL Slug
+                                            </label>
+                                            <div className="flex items-center">
+                                                <span className="px-3 py-2 bg-slate-900 border border-r-0 border-slate-800 rounded-l-xl text-xs font-mono text-slate-400">
+                                                    /store/
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={storefrontForm.slug || ''}
+                                                    onChange={e => setStorefrontForm({ ...storefrontForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
+                                                    placeholder="your-brand"
+                                                    className="w-full bg-slate-950 border border-slate-800 rounded-r-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-purple-500 transition-colors"
+                                                />
+                                            </div>
+                                            <p className="text-[11px] text-slate-500 mt-1">Lowercase letters, numbers, and dashes only.</p>
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                                                    Primary Brand Color
+                                                </label>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        value={storefrontForm.primary_color || '#7b39fc'}
+                                                        onChange={e => setStorefrontForm({ ...storefrontForm, primary_color: e.target.value })}
+                                                        className="w-9 h-9 rounded-lg border border-slate-800 bg-transparent cursor-pointer"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        value={storefrontForm.primary_color || '#7b39fc'}
+                                                        onChange={e => setStorefrontForm({ ...storefrontForm, primary_color: e.target.value })}
+                                                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                                                    Accent Color
+                                                </label>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        value={storefrontForm.accent_color || '#f87b52'}
+                                                        onChange={e => setStorefrontForm({ ...storefrontForm, accent_color: e.target.value })}
+                                                        className="w-9 h-9 rounded-lg border border-slate-800 bg-transparent cursor-pointer"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        value={storefrontForm.accent_color || '#f87b52'}
+                                                        onChange={e => setStorefrontForm({ ...storefrontForm, accent_color: e.target.value })}
+                                                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Custom CSS Code Editor */}
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label className="block text-xs font-semibold text-slate-300">
+                                                    Custom CSS Overrides
+                                                </label>
+                                                <span className="text-[10px] font-mono text-purple-400">Scoped in Shadow DOM</span>
+                                            </div>
+                                            <textarea
+                                                rows={6}
+                                                value={storefrontForm.custom_css || ''}
+                                                onChange={e => setStorefrontForm({ ...storefrontForm, custom_css: e.target.value })}
+                                                placeholder={`/* Add custom CSS rules. They will be injected safely inside your storefront. */\n.vtx-card {\n    border-radius: 20px;\n}\n.vtx-btn {\n    text-transform: uppercase;\n}`}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-xs text-slate-200 focus:outline-none focus:border-purple-500 leading-relaxed"
+                                            />
+                                        </div>
+
+                                        {/* Enabled Plans Checklist */}
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-300 mb-2">
+                                                Visible Storefront Plans
+                                            </label>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+                                                {plans.map(p => {
+                                                    const enabledList = storefrontForm.enabled_plans || []
+                                                    const isSelected = enabledList.length === 0 || enabledList.includes(p.vps_plan_id)
+                                                    return (
+                                                        <label
+                                                            key={p.vps_plan_id}
+                                                            className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer p-1.5 rounded-lg hover:bg-slate-900 transition-colors"
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isSelected}
+                                                                onChange={e => {
+                                                                    let current = enabledList.length === 0 ? plans.map(x => x.vps_plan_id) : [...enabledList]
+                                                                    if (e.target.checked) {
+                                                                        if (!current.includes(p.vps_plan_id)) current.push(p.vps_plan_id)
+                                                                    } else {
+                                                                        current = current.filter(id => id !== p.vps_plan_id)
+                                                                    }
+                                                                    setStorefrontForm({ ...storefrontForm, enabled_plans: current })
+                                                                }}
+                                                                className="rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500"
+                                                            />
+                                                            <span className="font-medium text-white">{p.name}</span>
+                                                            <span className="text-[11px] text-slate-500 font-mono">(${p.custom_price}/mo)</span>
+                                                        </label>
+                                                    )
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        {/* Support link */}
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                                                Support Link / Discord / Helpdesk
+                                            </label>
+                                            <input
+                                                type="url"
+                                                value={storefrontForm.support_link || ''}
+                                                onChange={e => setStorefrontForm({ ...storefrontForm, support_link: e.target.value })}
+                                                placeholder="https://discord.gg/yourserver"
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors"
+                                            />
+                                        </div>
+
+                                        {saveSuccessMsg && (
+                                            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
+                                                <CheckCircle2 className="w-4 h-4" />
+                                                <span>Storefront settings saved and live immediately!</span>
+                                            </div>
+                                        )}
+
+                                        <button
+                                            type="submit"
+                                            disabled={storefrontSaving}
+                                            className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white transition-all shadow-lg shadow-purple-600/20 disabled:opacity-50"
+                                        >
+                                            {storefrontSaving ? 'Saving Configuration...' : 'Save Storefront Settings'}
+                                        </button>
+                                    </form>
+                                </Card>
+                            </div>
+
+                            {/* Right: Embed Code Generators */}
+                            <div className="lg:col-span-5 space-y-6">
+                                {/* Option 1: 1-Line Embed Script */}
+                                <Card className="bg-slate-900/60 border-slate-800 p-5 rounded-2xl space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <Code2 className="w-4 h-4 text-purple-400" />
+                                            <span className="font-bold text-sm text-white">1-Line Embed Script</span>
+                                        </div>
+                                        <Badge className="bg-purple-500/20 text-purple-300 border-purple-500/30 text-[10px]">
+                                            ~14 KB &bull; SHADOW DOM
+                                        </Badge>
+                                    </div>
+                                    <p className="text-xs text-slate-400 leading-relaxed">
+                                        Drop this snippet anywhere on your website (WordPress, Webflow, custom HTML). 
+                                        Renders isolated inside Shadow DOM so it never interferes with your site's styles.
+                                    </p>
+                                    <div className="relative bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-purple-200 overflow-x-auto">
+                                        <pre className="whitespace-pre-wrap select-all">
+                                            {storefrontData?.embed_script_tag || '<div id="vertex-storefront" data-store="..."></div>\n<script src=".../storefront/embed.js" async></script>'}
+                                        </pre>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCopySnippet(storefrontData?.embed_script_tag || '', 'script')}
+                                        className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors"
+                                    >
+                                        {copiedCodeType === 'script' ? (
+                                            <>
+                                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                                <span>Copied Embed Script!</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Copy className="w-3.5 h-3.5" />
+                                                <span>Copy Embed Script</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </Card>
+
+                                {/* Option 2: iFrame Snippet */}
+                                <Card className="bg-slate-900/60 border-slate-800 p-5 rounded-2xl space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <Layers className="w-4 h-4 text-cyan-400" />
+                                            <span className="font-bold text-sm text-white">Sandboxed iFrame Snippet</span>
+                                        </div>
+                                        <Badge className="bg-cyan-500/20 text-cyan-300 border-cyan-500/30 text-[10px]">
+                                            ZERO-CODE
+                                        </Badge>
+                                    </div>
+                                    <p className="text-xs text-slate-400 leading-relaxed">
+                                        Embed as an iframe widget into page builders like Elementor, Squarespace, or Shopify.
+                                    </p>
+                                    <div className="relative bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-cyan-200 overflow-x-auto">
+                                        <pre className="whitespace-pre-wrap select-all">
+                                            {storefrontData?.iframe_code || '<iframe src="..." width="100%" height="850"></iframe>'}
+                                        </pre>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCopySnippet(storefrontData?.iframe_code || '', 'iframe')}
+                                        className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors"
+                                    >
+                                        {copiedCodeType === 'iframe' ? (
+                                            <>
+                                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                                <span>Copied iFrame Code!</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Copy className="w-3.5 h-3.5" />
+                                                <span>Copy iFrame Code</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </Card>
+
+                                {/* Option 3: Dedicated Hosted Page */}
+                                <Card className="bg-slate-900/60 border-slate-800 p-5 rounded-2xl space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <Globe className="w-4 h-4 text-emerald-400" />
+                                            <span className="font-bold text-sm text-white">Dedicated Hosted Page</span>
+                                        </div>
+                                        <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
+                                            LIVE URL
+                                        </Badge>
+                                    </div>
+                                    <p className="text-xs text-slate-400 leading-relaxed">
+                                        A standalone white-label website hosted directly on the platform. Share the link directly with your customers.
+                                    </p>
+                                    <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-xs text-emerald-300 truncate">
+                                        {storefrontData?.hosted_url || 'https://vertexnodes.net/store/your-slug'}
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <a
+                                            href={storefrontData?.hosted_url || '#'}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors"
+                                        >
+                                            <ExternalLink className="w-3.5 h-3.5" />
+                                            <span>Open Storefront</span>
+                                        </a>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleCopySnippet(storefrontData?.hosted_url || '', 'url')}
+                                            className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition-colors"
+                                        >
+                                            {copiedCodeType === 'url' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                                        </button>
+                                    </div>
+                                </Card>
+
+                                {/* Token Rotation */}
+                                <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800 flex items-center justify-between">
+                                    <div>
+                                        <span className="text-xs font-semibold text-white block">Embed Security Token</span>
+                                        <span className="text-[11px] font-mono text-slate-500">
+                                            {storefrontData?.storefront.uuid ? `UUID: ${storefrontData.storefront.uuid}` : ''}
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleRotateToken}
+                                        className="px-3 py-1.5 rounded-lg border border-slate-700 hover:border-purple-500/50 text-[11px] font-mono text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors"
+                                    >
+                                        <RefreshCw className="w-3 h-3 text-purple-400" />
+                                        <span>Rotate Token</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
         </div>

@@ -112,10 +112,21 @@ Route::prefix('/reseller')->middleware(\Convoy\Http\Middleware\AuthenticateResel
     Route::post('/links', [Client\Reseller\ResellerController::class, 'createPaymentLink']);
     Route::post('/withdraw', [Client\Reseller\ResellerController::class, 'withdraw']);
     Route::get('/withdrawals', [Client\Reseller\ResellerController::class, 'getWithdrawals']);
+    Route::get('/storefront', [Client\Reseller\ResellerController::class, 'getStorefront']);
+    Route::post('/storefront', [Client\Reseller\ResellerController::class, 'saveStorefront']);
+    Route::post('/storefront/rotate-token', [Client\Reseller\ResellerController::class, 'rotateStorefrontToken']);
 });
 
 Route::get('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'show']);
 Route::post('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'pay']);
+
+/*
+|--------------------------------------------------------------------------
+| Public White-Label Storefront API (Anti-Tamper)
+|--------------------------------------------------------------------------
+*/
+Route::get('/storefront/{identifier}', [Client\Reseller\PublicStorefrontController::class, 'getStorefrontData']);
+Route::post('/storefront/{identifier}/order', [Client\Reseller\PublicStorefrontController::class, 'createStorefrontOrder']);
 
 /*
 |--------------------------------------------------------------------------

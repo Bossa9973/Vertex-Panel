@@ -7,6 +7,7 @@ use Convoy\Models\Node;
 use Convoy\Models\ResellerCoinBalance;
 use Convoy\Models\ResellerPaymentLink;
 use Convoy\Models\ResellerPlan;
+use Convoy\Models\ResellerStorefront;
 use Convoy\Models\ResellerTransaction;
 use Convoy\Models\ResellerWithdrawal;
 use Convoy\Models\Template;
@@ -416,6 +417,99 @@ class ResellerController extends Controller
 
         return response()->json([
             'withdrawals' => $withdrawals,
+        ]);
+    }
+
+    /**
+     * Get or Initialize Reseller Storefront Configuration
+     */
+    public function getStorefront(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $defaultSlug = Str::slug($user->name ?: 'store') . '-' . Str::lower(Str::random(4));
+
+        $storefront = ResellerStorefront::firstOrCreate(
+            ['reseller_id' => $user->id],
+            [
+                'uuid' => ResellerStorefront::generateStorefrontUuid(),
+                'slug' => $defaultSlug,
+                'name' => ($user->name ? $user->name . ' Cloud' : 'Cloud VPS'),
+                'tagline' => 'High-performance NVMe cloud instances deployed in seconds.',
+                'primary_color' => '#7b39fc',
+                'accent_color' => '#f87b52',
+                'theme_mode' => 'dark',
+                'custom_css' => '',
+                'enabled_plans' => null,
+                'enabled_coins' => ['USDT', 'SOL', 'BTC', 'LTC', 'ETH'],
+                'support_link' => '',
+                'is_active' => true,
+            ]
+        );
+
+        $appUrl = config('app.url', 'http://localhost:8000');
+        $publicHost = parse_url($appUrl, PHP_URL_HOST) ?? 'localhost';
+        $publicBase = ($publicHost === 'localhost' || $publicHost === '127.0.0.1')
+            ? 'https://vertexnodes.net'
+            : (str_starts_with($appUrl, 'http://') ? 'https://' . substr($appUrl, 7) : $appUrl);
+
+        return response()->json([
+            'storefront' => $storefront,
+            'embed_script_tag' => "<div id=\"vertex-storefront\" data-store=\"{$storefront->uuid}\"></div>\n<script src=\"{$publicBase}/storefront/embed.js\" async></script>",
+            'iframe_code' => "<iframe src=\"{$publicBase}/store/{$storefront->slug}\" width=\"100%\" height=\"850\" frameborder=\"0\" style=\"border:none; border-radius:12px;\" loading=\"lazy\"></iframe>",
+            'hosted_url' => "{$publicBase}/store/{$storefront->slug}",
+        ]);
+    }
+
+    /**
+     * Update Reseller Storefront Configuration
+     */
+    public function saveStorefront(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $storefront = ResellerStorefront::where('reseller_id', $user->id)->firstOrFail();
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'tagline' => 'nullable|string|max:255',
+            'slug' => 'required|string|min:3|max:60|regex:/^[a-z0-9-]+$/|unique:reseller_storefronts,slug,' . $storefront->id,
+            'primary_color' => 'required|string|max:30',
+            'accent_color' => 'required|string|max:30',
+            'theme_mode' => 'required|string|in:dark,black,navy',
+            'custom_css' => 'nullable|string|max:50000',
+            'enabled_plans' => 'nullable|array',
+            'enabled_plans.*' => 'integer|exists:vps_plans,id',
+            'enabled_coins' => 'nullable|array',
+            'support_link' => 'nullable|string|max:255',
+            'is_active' => 'required|boolean',
+        ]);
+
+        $storefront->update($validated);
+
+        return response()->json([
+            'message' => 'Storefront configuration saved successfully!',
+            'storefront' => $storefront,
+        ]);
+    }
+
+    /**
+     * Rotate Storefront Embed Token
+     */
+    public function rotateStorefrontToken(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $storefront = ResellerStorefront::where('reseller_id', $user->id)->firstOrFail();
+        $storefront->uuid = ResellerStorefront::generateStorefrontUuid();
+        $storefront->save();
+
+        return response()->json([
+            'message' => 'New embed token generated successfully!',
+            'uuid' => $storefront->uuid,
         ]);
     }
 }

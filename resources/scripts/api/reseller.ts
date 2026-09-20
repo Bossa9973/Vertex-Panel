@@ -117,3 +117,41 @@ export const getPublicPaymentLinkDetails = (uuid: string): Promise<any> => {
 export const processPublicPaymentLink = (uuid: string, data: { account_password: string }): Promise<any> => {
     return http.post(`/api/client/pay/${uuid}`, data).then(res => res.data)
 }
+
+export interface ResellerStorefrontConfig {
+    id: number
+    uuid: string
+    slug: string
+    name: string
+    tagline: string
+    primary_color: string
+    accent_color: string
+    theme_mode: 'dark' | 'black' | 'navy'
+    custom_css: string | null
+    enabled_plans: number[] | null
+    enabled_coins: string[] | null
+    support_link: string | null
+    is_active: boolean
+    created_at: string
+    updated_at: string
+}
+
+export interface StorefrontDataResponse {
+    storefront: ResellerStorefrontConfig
+    embed_script_tag: string
+    iframe_code: string
+    hosted_url: string
+}
+
+export const getResellerStorefront = (): Promise<StorefrontDataResponse> => {
+    return http.get('/api/client/reseller/storefront').then(res => res.data)
+}
+
+export const saveResellerStorefront = (data: Partial<ResellerStorefrontConfig>): Promise<{ message: string; storefront: ResellerStorefrontConfig }> => {
+    return http.post('/api/client/reseller/storefront', data).then(res => res.data)
+}
+
+export const rotateResellerStorefrontToken = (): Promise<{ message: string; uuid: string }> => {
+    return http.post('/api/client/reseller/storefront/rotate-token').then(res => res.data)
+}
+

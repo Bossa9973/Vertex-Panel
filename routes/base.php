@@ -9,6 +9,8 @@ Route::get('/dashboard', [Base\IndexController::class, 'index'])->name('dashboar
 Route::get('/locales/locale.json', Base\LocaleController::class)
     ->where('namespace', '.*');
 
+Route::get('/store/{slug}', [\Convoy\Http\Controllers\Client\Reseller\PublicStorefrontController::class, 'serveHostedPage']);
+
 Route::get('/{any}', [Base\IndexController::class, 'index'])
-    ->where('any', '^(?!(\/)?(api|authorize|horizon)).+');
+    ->where('any', '^(?!(\/)?(api|authorize|horizon|store)).+');
 
