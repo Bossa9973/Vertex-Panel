@@ -252,116 +252,115 @@ perform_update() {
 
     fi
 
-    # Process-isolated temp paths to prevent workspace/execution path collision
-
-    local tmp_zip="/tmp/vertex-panel-update-$$.zip"
-
-    local tmp_dir="/tmp/vertex-panel-update-src-$$"
-
-    spinner_start "Downloading latest release from GitHub (${GITHUB_REPO})"
-
-    if curl -fsSL "https://github.com/${GITHUB_REPO}/archive/refs/heads/${GITHUB_BRANCH}.zip" -o "$tmp_zip" 2>/tmp/vertex_update.log; then
-
-        spinner_stop
-
-        local size
-
-        size=$(du -sh "$tmp_zip" | cut -f1)
-
-        success "Downloaded update archive (${size})"
-
-    else
-
-        spinner_stop
-
-        error_msg "Download failed. Check internet connection."
-
-        php artisan up --no-interaction 2>/dev/null || true
-
-        exit 1
-
+    # Resolve GitHub token if provided (environment, .env, or /root/.github_token)
+    local gh_token="${GITHUB_TOKEN:-}"
+    if [[ -z "$gh_token" && -f "${INSTALL_DIR}/.env" ]]; then
+        gh_token=$(grep -E '^GITHUB_TOKEN=' "${INSTALL_DIR}/.env" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d ' ' || true)
     fi
-
-    # Extract update
-
-    run_or_fail "Extracting update archive" unzip -q -o "$tmp_zip" -d "$tmp_dir"
-
-    local src_dir
-
-    src_dir=$(find "$tmp_dir" -maxdepth 1 -type d -not -path "$tmp_dir" | head -1)
+    if [[ -z "$gh_token" && -f "/root/.github_token" ]]; then
+        gh_token=$(cat "/root/.github_token" | tr -d '\r\n ' || true)
+    fi
+    if [[ -z "$gh_token" && -f "/etc/vertex-panel/github_token" ]]; then
+        gh_token=$(cat "/etc/vertex-panel/github_token" | tr -d '\r\n ' || true)
+    fi
 
     # Set global & process Node memory limit to 8192 MB
-
     export NODE_OPTIONS="--max-old-space-size=8192"
-
     if ! grep -q "NODE_OPTIONS" /etc/environment 2>/dev/null; then
-
         echo 'export NODE_OPTIONS="--max-old-space-size=8192"' >> /etc/environment 2>/dev/null || true
-
     fi
 
-    # Sync files safely (preserving .env, storage, node_modules, vendor, update.sh, and user files)
+    local updated_via_git=false
 
-    spinner_start "Syncing panel files"
-
-    if rsync -a --delete --exclude='.env' \
-        --exclude='storage/' \
-        --exclude='public/storage' \
-        --exclude='node_modules/' \
-        --exclude='vendor/' \
-        --exclude='.git/' \
-        --exclude='update.sh' \
-        --exclude='install.sh' \
-        "${src_dir}/" "${INSTALL_DIR}/" > /tmp/vertex_update.log 2>&1; then
-
-        spinner_stop
-
-        success "Panel files updated"
-
-    else
-
-        spinner_stop
-
-        error_msg "Failed to sync files."
-
-        php artisan up --no-interaction 2>/dev/null || true
-
-        exit 1
-
+    # Method A: If repository was cloned via Git, use git pull directly (supports SSH Deploy Keys & PATs)
+    if [[ -d "${INSTALL_DIR}/.git" ]]; then
+        spinner_start "Updating panel via Git (origin/${GITHUB_BRANCH})"
+        if git -C "${INSTALL_DIR}" pull origin "${GITHUB_BRANCH}" > /tmp/vertex_update.log 2>&1; then
+            spinner_stop
+            success "Panel updated via Git"
+            updated_via_git=true
+        else
+            spinner_stop
+            warn "Git pull failed (check SSH key or PAT). Falling back to archive download..."
+        fi
     fi
 
-    # Ensure update.sh is preserved in panel directory, global PATH, and original launch location (never deleted)
+    # Method B: Archive download fallback (supports public repos & private repos via GITHUB_TOKEN)
+    if [[ "$updated_via_git" != "true" ]]; then
+        local tmp_zip="/tmp/vertex-panel-update-$$.zip"
+        local tmp_dir="/tmp/vertex-panel-update-src-$$"
 
-    if [[ -f "${src_dir}/update.sh" ]]; then
+        spinner_start "Downloading latest release from GitHub (${GITHUB_REPO})"
 
-        cp -f "${src_dir}/update.sh" "${INSTALL_DIR}/update.sh" 2>/dev/null || true
+        local curl_args=(-fsSL)
+        local dl_url="https://github.com/${GITHUB_REPO}/archive/refs/heads/${GITHUB_BRANCH}.zip"
 
-        chmod +x "${INSTALL_DIR}/update.sh" 2>/dev/null || true
-
-        cp -f "${src_dir}/update.sh" "/usr/local/bin/update.sh" 2>/dev/null || true
-
-        chmod +x "/usr/local/bin/update.sh" 2>/dev/null || true
-
-        cp -f "${src_dir}/update.sh" "/usr/local/bin/vertex-update" 2>/dev/null || true
-
-        chmod +x "/usr/local/bin/vertex-update" 2>/dev/null || true
-
-        if [[ -n "$launch_script" && -f "$launch_script" ]]; then
-
-            cp -f "${src_dir}/update.sh" "$launch_script" 2>/dev/null || true
-
-            chmod +x "$launch_script" 2>/dev/null || true
-
+        if [[ -n "$gh_token" ]]; then
+            curl_args+=(-H "Authorization: Bearer $gh_token" -H "Accept: application/vnd.github+json")
+            dl_url="https://api.github.com/repos/${GITHUB_REPO}/zipball/${GITHUB_BRANCH}"
         fi
 
+        if curl "${curl_args[@]}" "$dl_url" -o "$tmp_zip" 2>/tmp/vertex_update.log; then
+            spinner_stop
+            local size
+            size=$(du -sh "$tmp_zip" | cut -f1)
+            success "Downloaded update archive (${size})"
+        else
+            spinner_stop
+            if [[ -z "$gh_token" ]]; then
+                error_msg "Download failed. If this is a private repo, add GITHUB_TOKEN=ghp_... to .env or run: export GITHUB_TOKEN=your_token"
+            else
+                error_msg "Download failed with provided GITHUB_TOKEN. Please check token permissions."
+            fi
+            php artisan up --no-interaction 2>/dev/null || true
+            exit 1
+        fi
+
+        # Extract update
+        run_or_fail "Extracting update archive" unzip -q -o "$tmp_zip" -d "$tmp_dir"
+        local src_dir
+        src_dir=$(find "$tmp_dir" -maxdepth 1 -type d -not -path "$tmp_dir" | head -1)
+
+        # Sync files safely (preserving .env, storage, node_modules, vendor, update.sh, and user files)
+        spinner_start "Syncing panel files"
+        if rsync -a --delete --exclude='.env' \
+            --exclude='storage/' \
+            --exclude='public/storage' \
+            --exclude='node_modules/' \
+            --exclude='vendor/' \
+            --exclude='.git/' \
+            --exclude='update.sh' \
+            --exclude='install.sh' \
+            "${src_dir}/" "${INSTALL_DIR}/" > /tmp/vertex_update.log 2>&1; then
+
+            spinner_stop
+            success "Panel files updated"
+        else
+            spinner_stop
+            error_msg "Failed to sync files."
+            php artisan up --no-interaction 2>/dev/null || true
+            exit 1
+        fi
+
+        # Ensure update.sh is preserved in panel directory, global PATH, and original launch location (never deleted)
+        if [[ -f "${src_dir}/update.sh" ]]; then
+            cp -f "${src_dir}/update.sh" "${INSTALL_DIR}/update.sh" 2>/dev/null || true
+            chmod +x "${INSTALL_DIR}/update.sh" 2>/dev/null || true
+            cp -f "${src_dir}/update.sh" "/usr/local/bin/update.sh" 2>/dev/null || true
+            chmod +x "/usr/local/bin/update.sh" 2>/dev/null || true
+            cp -f "${src_dir}/update.sh" "/usr/local/bin/vertex-update" 2>/dev/null || true
+            chmod +x "/usr/local/bin/vertex-update" 2>/dev/null || true
+            if [[ -n "$launch_script" && -f "$launch_script" ]]; then
+                cp -f "${src_dir}/update.sh" "$launch_script" 2>/dev/null || true
+                chmod +x "$launch_script" 2>/dev/null || true
+            fi
+        fi
+
+        # Clean up downloaded zip
+        run_quietly rm -rf "$tmp_zip" "$tmp_dir"
     fi
 
-    # Clean up downloaded zip
-
-    run_quietly rm -rf "$tmp_zip" "$tmp_dir"
-
     # Update Composer dependencies & autoloader (takes ~2s from lock file)
-
     spinner_start "Updating PHP dependencies & autoloader"
 
     COMPOSER_LOG="/tmp/vertex_composer.log"

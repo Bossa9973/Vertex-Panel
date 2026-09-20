@@ -70,49 +70,88 @@ if [[ ${#MISSING_TOOLS[@]} -gt 0 ]]; then
     apt-get install -y "${MISSING_TOOLS[@]}" >/dev/null 2>&1 || true
 fi
 
-# 4. Download latest archive from GitHub
-TMP_ZIP="/tmp/vertex-sync-$$.zip"
-TMP_DIR="/tmp/vertex-sync-src-$$"
-
-cleanup() {
-    rm -f "$TMP_ZIP" 2>/dev/null || true
-    rm -rf "$TMP_DIR" 2>/dev/null || true
-}
-trap cleanup EXIT
-
-info "Downloading latest archive from GitHub (${GITHUB_REPO}@${GITHUB_BRANCH})..."
-if ! curl -fsSL "https://github.com/${GITHUB_REPO}/archive/refs/heads/${GITHUB_BRANCH}.zip" -o "$TMP_ZIP"; then
-    error "Failed to download code archive from GitHub. Check your internet connection."
-    exit 1
+# 4. Resolve GitHub token if provided (environment, .env, or /root/.github_token)
+GH_TOKEN="${GITHUB_TOKEN:-}"
+if [[ -z "$GH_TOKEN" && -f "${INSTALL_DIR}/.env" ]]; then
+    GH_TOKEN=$(grep -E '^GITHUB_TOKEN=' "${INSTALL_DIR}/.env" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d ' ' || true)
+fi
+if [[ -z "$GH_TOKEN" && -f "/root/.github_token" ]]; then
+    GH_TOKEN=$(cat "/root/.github_token" | tr -d '\r\n ' || true)
+fi
+if [[ -z "$GH_TOKEN" && -f "/etc/vertex-panel/github_token" ]]; then
+    GH_TOKEN=$(cat "/etc/vertex-panel/github_token" | tr -d '\r\n ' || true)
 fi
 
-# 5. Extract archive
-info "Extracting archive..."
-mkdir -p "$TMP_DIR"
-unzip -q -o "$TMP_ZIP" -d "$TMP_DIR"
+UPDATED_VIA_GIT=false
 
-SRC_DIR=$(find "$TMP_DIR" -maxdepth 1 -type d -not -path "$TMP_DIR" | head -1)
-if [[ -z "$SRC_DIR" || ! -d "$SRC_DIR" ]]; then
-    error "Failed to locate extracted source directory."
-    exit 1
+# Method A: If repository has .git, pull directly (works with SSH Deploy Keys or PAT)
+if [[ -d "${INSTALL_DIR}/.git" ]]; then
+    info "Updating files via Git (origin/${GITHUB_BRANCH})..."
+    if git -C "${INSTALL_DIR}" pull origin "${GITHUB_BRANCH}"; then
+        success "Files pulled successfully via Git!"
+        UPDATED_VIA_GIT=true
+    else
+        warn "Git pull failed. Falling back to archive download..."
+    fi
 fi
 
-# 6. Safely sync files into panel directory (preserving user configs & persistent dirs)
-info "Syncing updated files into ${INSTALL_DIR}..."
-rsync -a \
-    --exclude='.env' \
-    --exclude='bot/.env' \
-    --exclude='bot/venv/' \
-    --exclude='bot/__pycache__/' \
-    --exclude='storage/' \
-    --exclude='public/storage' \
-    --exclude='node_modules/' \
-    --exclude='vendor/' \
-    --exclude='.git/' \
-    --exclude='sync.sh' \
-    "${SRC_DIR}/" "${INSTALL_DIR}/"
+# Method B: Archive download fallback (supports public and private repos via GITHUB_TOKEN)
+if [[ "$UPDATED_VIA_GIT" != "true" ]]; then
+    TMP_ZIP="/tmp/vertex-sync-$$.zip"
+    TMP_DIR="/tmp/vertex-sync-src-$$"
 
-success "Files updated successfully!"
+    cleanup() {
+        rm -f "$TMP_ZIP" 2>/dev/null || true
+        rm -rf "$TMP_DIR" 2>/dev/null || true
+    }
+    trap cleanup EXIT
+
+    info "Downloading latest archive from GitHub (${GITHUB_REPO}@${GITHUB_BRANCH})..."
+    CURL_ARGS=(-fsSL)
+    DL_URL="https://github.com/${GITHUB_REPO}/archive/refs/heads/${GITHUB_BRANCH}.zip"
+
+    if [[ -n "$GH_TOKEN" ]]; then
+        CURL_ARGS+=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+        DL_URL="https://api.github.com/repos/${GITHUB_REPO}/zipball/${GITHUB_BRANCH}"
+    fi
+
+    if ! curl "${CURL_ARGS[@]}" "$DL_URL" -o "$TMP_ZIP"; then
+        if [[ -z "$GH_TOKEN" ]]; then
+            error "Download failed. If this repo is private, add GITHUB_TOKEN=ghp_... to .env or run: export GITHUB_TOKEN=your_token"
+        else
+            error "Download failed with GITHUB_TOKEN. Please verify your token permissions."
+        fi
+        exit 1
+    fi
+
+    # 5. Extract archive
+    info "Extracting archive..."
+    mkdir -p "$TMP_DIR"
+    unzip -q -o "$TMP_ZIP" -d "$TMP_DIR"
+
+    SRC_DIR=$(find "$TMP_DIR" -maxdepth 1 -type d -not -path "$TMP_DIR" | head -1)
+    if [[ -z "$SRC_DIR" || ! -d "$SRC_DIR" ]]; then
+        error "Failed to locate extracted source directory."
+        exit 1
+    fi
+
+    # 6. Safely sync files into panel directory (preserving user configs & persistent dirs)
+    info "Syncing updated files into ${INSTALL_DIR}..."
+    rsync -a \
+        --exclude='.env' \
+        --exclude='bot/.env' \
+        --exclude='bot/venv/' \
+        --exclude='bot/__pycache__/' \
+        --exclude='storage/' \
+        --exclude='public/storage' \
+        --exclude='node_modules/' \
+        --exclude='vendor/' \
+        --exclude='.git/' \
+        --exclude='sync.sh' \
+        "${SRC_DIR}/" "${INSTALL_DIR}/"
+
+    success "Files updated successfully!"
+fi
 
 # 7. Auto-configure local PANEL_URL in bot/.env to avoid Cloudflare hairpinning
 if [[ -f "${INSTALL_DIR}/bot/.env" ]]; then
