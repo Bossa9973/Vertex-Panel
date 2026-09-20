@@ -155,3 +155,34 @@ export const rotateResellerStorefrontToken = (): Promise<{ message: string; uuid
     return http.post('/api/client/reseller/storefront/rotate-token').then(res => res.data)
 }
 
+// ─── Mini Panel Customer Tokens ───────────────────────────────────────────────
+
+export interface CustomerPanelToken {
+    token: string
+    label: string | null
+    revoked: boolean
+    expires_at: string | null
+    is_valid: boolean
+    server: {
+        id: number
+        name: string
+        status: string | null
+    } | null
+    created_at: string
+}
+
+export const getMiniPanelTokens = (): Promise<{ tokens: CustomerPanelToken[] }> => {
+    return http.get('/api/client/reseller/mini-panel-tokens').then(res => res.data)
+}
+
+export const generateMiniPanelToken = (data: {
+    server_id: number
+    customer_label?: string
+    expires_days?: number
+}): Promise<{ token: string; expires_at: string; label: string | null; server_id: number }> => {
+    return http.post('/api/client/reseller/mini-panel-token', data).then(res => res.data)
+}
+
+export const revokeMiniPanelToken = (token: string): Promise<{ success: boolean; message: string }> => {
+    return http.delete(`/api/client/reseller/mini-panel-token/${token}`).then(res => res.data)
+}

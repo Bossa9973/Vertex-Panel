@@ -115,6 +115,11 @@ Route::prefix('/reseller')->middleware(\Convoy\Http\Middleware\AuthenticateResel
     Route::get('/storefront', [Client\Reseller\ResellerController::class, 'getStorefront']);
     Route::post('/storefront', [Client\Reseller\ResellerController::class, 'saveStorefront']);
     Route::post('/storefront/rotate-token', [Client\Reseller\ResellerController::class, 'rotateStorefrontToken']);
+
+    // ─── Mini Panel Customer Token Management ─────────────────────────────────
+    Route::get('/mini-panel-tokens', [Client\Reseller\MiniPanelController::class, 'listTokens']);
+    Route::post('/mini-panel-token', [Client\Reseller\MiniPanelController::class, 'generate']);
+    Route::delete('/mini-panel-token/{token}', [Client\Reseller\MiniPanelController::class, 'revoke']);
 });
 
 Route::get('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'show']);
@@ -127,6 +132,19 @@ Route::post('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 
 */
 Route::get('/storefront/{identifier}', [Client\Reseller\PublicStorefrontController::class, 'getStorefrontData']);
 Route::post('/storefront/{identifier}/order', [Client\Reseller\PublicStorefrontController::class, 'createStorefrontOrder']);
+
+/*
+|--------------------------------------------------------------------------
+| Mini Panel — Public Token-Based VPS Management
+| No auth cookie needed — the token IS the authentication.
+|--------------------------------------------------------------------------
+*/
+Route::prefix('/mini-panel/{token}')->group(function () {
+    Route::get('/',         [Client\Reseller\MiniPanelController::class, 'show']);
+    Route::get('/state',    [Client\Reseller\MiniPanelController::class, 'state']);
+    Route::post('/power',   [Client\Reseller\MiniPanelController::class, 'power']);
+    Route::post('/console', [Client\Reseller\MiniPanelController::class, 'console']);
+})->withoutMiddleware(['auth:sanctum', 'auth', 'verified']);
 
 /*
 |--------------------------------------------------------------------------

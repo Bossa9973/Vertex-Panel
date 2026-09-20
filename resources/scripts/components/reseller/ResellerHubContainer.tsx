@@ -24,6 +24,11 @@ import {
     RefreshCw,
     Eye,
     Sparkles,
+    Monitor,
+    Trash2,
+    Key,
+    UserCheck,
+    Loader2,
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -39,12 +44,16 @@ import {
     getResellerStorefront,
     saveResellerStorefront,
     rotateResellerStorefrontToken,
+    getMiniPanelTokens,
+    generateMiniPanelToken,
+    revokeMiniPanelToken,
     CoinBalance,
     ResellerPlanConfig,
     PaymentLink,
     ResellerWithdrawal,
     ResellerStorefrontConfig,
     StorefrontDataResponse,
+    CustomerPanelToken,
 } from '@/api/reseller'
 
 export default function ResellerHubContainer() {
@@ -53,7 +62,7 @@ export default function ResellerHubContainer() {
     const [balances, setBalances] = useState<CoinBalance[]>([])
     const [stats, setStats] = useState({ total_links: 0, paid_links: 0, total_withdrawals: 0, min_withdrawal_usd: 10 })
 
-    const [activeTab, setActiveTab] = useState<'links' | 'plans' | 'storefront' | 'withdrawals'>('links')
+    const [activeTab, setActiveTab] = useState<'links' | 'plans' | 'storefront' | 'withdrawals' | 'panels'>('links')
 
     // Storefront state
     const [storefrontData, setStorefrontData] = useState<StorefrontDataResponse | null>(null)
@@ -84,6 +93,18 @@ export default function ResellerHubContainer() {
     const [withdrawAddress, setWithdrawAddress] = useState('')
     const [withdrawLoading, setWithdrawLoading] = useState(false)
     const [withdrawMessage, setWithdrawMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+    // Customer Panels (Mini Panel Tokens) state
+    const [panelTokens, setPanelTokens] = useState<CustomerPanelToken[]>([])
+    const [panelTokensLoading, setPanelTokensLoading] = useState(false)
+    const [genServerId, setGenServerId] = useState('')
+    const [genLabel, setGenLabel] = useState('')
+    const [genExpireDays, setGenExpireDays] = useState('90')
+    const [genLoading, setGenLoading] = useState(false)
+    const [genResult, setGenResult] = useState<{ token: string; expires_at: string } | null>(null)
+    const [revokeLoading, setRevokeLoading] = useState<string | null>(null)
+    const [copiedPanelToken, setCopiedPanelToken] = useState<string | null>(null)
+    const [panelBaseUrl, setPanelBaseUrl] = useState('')
 
     useEffect(() => {
         loadOverviewData()
@@ -258,6 +279,62 @@ export default function ResellerHubContainer() {
         setTimeout(() => setCopiedCodeType(null), 2500)
     }
 
+    // ── Customer Panels (Mini Panel Token) handlers ────────────────────────────
+    const loadPanelTokens = async () => {
+        setPanelTokensLoading(true)
+        try {
+            const res = await getMiniPanelTokens()
+            setPanelTokens(res.tokens)
+        } catch (err) {
+            console.error(err)
+        } finally {
+            setPanelTokensLoading(false)
+        }
+    }
+
+    const handleGenerateToken = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!genServerId) return
+        setGenLoading(true)
+        setGenResult(null)
+        try {
+            const res = await generateMiniPanelToken({
+                server_id: Number(genServerId),
+                customer_label: genLabel || undefined,
+                expires_days: Number(genExpireDays) || 90,
+            })
+            setGenResult(res)
+            await loadPanelTokens()
+        } catch (err: any) {
+            alert(err?.response?.data?.message || 'Failed to generate token')
+        } finally {
+            setGenLoading(false)
+        }
+    }
+
+    const handleRevokeToken = async (token: string) => {
+        if (!confirm('Revoke this customer access token? The customer will immediately lose access to their panel.')) return
+        setRevokeLoading(token)
+        try {
+            await revokeMiniPanelToken(token)
+            await loadPanelTokens()
+        } catch (err: any) {
+            alert(err?.response?.data?.message || 'Failed to revoke token')
+        } finally {
+            setRevokeLoading(null)
+        }
+    }
+
+    const handleCopyPanelLink = (token: string) => {
+        const url = panelBaseUrl
+            ? `${panelBaseUrl.replace(/\/$/, '')}/?token=${token}`
+            : `/?token=${token}`
+        navigator.clipboard.writeText(url)
+        setCopiedPanelToken(token)
+        setTimeout(() => setCopiedPanelToken(null), 2000)
+    }
+
+
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
@@ -389,7 +466,21 @@ export default function ResellerHubContainer() {
                             : 'border-transparent text-slate-400 hover:text-white'
                     )}
                 >
-                    <Code2 className="w-4 h-4" /> Storefront & Embed Generator
+                    <Code2 className="w-4 h-4" /> Storefront &amp; Embed Generator
+                </button>
+                <button
+                    onClick={() => {
+                        setActiveTab('panels')
+                        if (panelTokens.length === 0) loadPanelTokens()
+                    }}
+                    className={cn(
+                        'pb-3 border-b-2 transition-all flex items-center gap-2',
+                        activeTab === 'panels'
+                            ? 'border-cyan-500 text-cyan-400'
+                            : 'border-transparent text-slate-400 hover:text-white'
+                    )}
+                >
+                    <Monitor className="w-4 h-4" /> Customer Panels
                 </button>
                 <button
                     onClick={() => setActiveTab('withdrawals')}
@@ -1144,9 +1235,204 @@ export default function ResellerHubContainer() {
                     )}
                 </div>
             )}
+
+            {/* TAB 5: Customer Panels (Mini Panel Tokens) */}
+            {activeTab === 'panels' && (
+                <div className="space-y-6">
+                    {/* Instructions card */}
+                    <Card className="bg-slate-900/60 border-slate-800 p-6 rounded-2xl">
+                        <h4 className="text-md font-bold text-white mb-2 flex items-center gap-2">
+                            <Monitor className="w-4 h-4 text-cyan-400" /> Customer Panel Links
+                        </h4>
+                        <p className="text-slate-400 text-sm mb-4">
+                            After a customer pays for a VPS, generate a unique panel link and send it to them.
+                            They open it in their browser — no account needed. The link gives them power controls and a browser console.
+                        </p>
+                        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+                            <label className="text-xs text-slate-400 mb-1 block">Your Vercel Mini Panel Base URL</label>
+                            <input
+                                type="url"
+                                placeholder="https://your-panel.vercel.app"
+                                value={panelBaseUrl}
+                                onChange={e => setPanelBaseUrl(e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                            />
+                            <p className="text-[11px] text-slate-500 mt-1">
+                                Links will be formatted as: <code className="text-slate-400">{panelBaseUrl || 'https://your-panel.vercel.app'}/?token=mp_xxx</code>
+                            </p>
+                        </div>
+                    </Card>
+
+                    {/* Generate Token Form */}
+                    <Card className="bg-slate-900/60 border-slate-800 p-6 rounded-2xl">
+                        <h4 className="text-md font-bold text-white mb-4 flex items-center gap-2">
+                            <Key className="w-4 h-4 text-purple-400" /> Generate New Panel Access Token
+                        </h4>
+                        <form onSubmit={handleGenerateToken} className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label className="text-xs text-slate-400 mb-1 block">Server ID</label>
+                                <input
+                                    type="number"
+                                    placeholder="e.g. 42"
+                                    value={genServerId}
+                                    onChange={e => setGenServerId(e.target.value)}
+                                    required
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                                />
+                                <p className="text-[11px] text-slate-500 mt-1">From your paid order</p>
+                            </div>
+                            <div>
+                                <label className="text-xs text-slate-400 mb-1 block">Customer Label (optional)</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. client@email.com"
+                                    value={genLabel}
+                                    onChange={e => setGenLabel(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-xs text-slate-400 mb-1 block">Expires (days)</label>
+                                <select
+                                    value={genExpireDays}
+                                    onChange={e => setGenExpireDays(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                                >
+                                    <option value="30">30 days</option>
+                                    <option value="60">60 days</option>
+                                    <option value="90">90 days (default)</option>
+                                    <option value="180">180 days</option>
+                                    <option value="365">1 year</option>
+                                </select>
+                            </div>
+                            <div className="flex items-end">
+                                <button
+                                    type="submit"
+                                    disabled={genLoading || !genServerId}
+                                    className="w-full py-2 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                                >
+                                    {genLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Key className="w-4 h-4" />}
+                                    Generate Token
+                                </button>
+                            </div>
+                        </form>
+
+                        {genResult && (
+                            <div className="mt-4 p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/30">
+                                <p className="text-xs text-emerald-400 font-semibold mb-2 flex items-center gap-1">
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Token generated! Share this link with your customer:
+                                </p>
+                                <div className="flex gap-2">
+                                    <code className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-emerald-300 truncate">
+                                        {panelBaseUrl ? `${panelBaseUrl.replace(/\/$/, '')}/?token=${genResult.token}` : `/?token=${genResult.token}`}
+                                    </code>
+                                    <button
+                                        onClick={() => handleCopyPanelLink(genResult.token)}
+                                        className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center gap-1 transition-colors"
+                                    >
+                                        {copiedPanelToken === genResult.token ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                                    </button>
+                                </div>
+                                <p className="text-[11px] text-slate-500 mt-1">Expires: {new Date(genResult.expires_at).toLocaleDateString()}</p>
+                            </div>
+                        )}
+                    </Card>
+
+                    {/* Existing Tokens Table */}
+                    <Card className="bg-slate-900/60 border-slate-800 p-6 rounded-2xl">
+                        <div className="flex items-center justify-between mb-4">
+                            <h4 className="text-md font-bold text-white flex items-center gap-2">
+                                <UserCheck className="w-4 h-4 text-cyan-400" /> Active Customer Tokens ({panelTokens.filter(t => !t.revoked).length})
+                            </h4>
+                            <button
+                                onClick={loadPanelTokens}
+                                disabled={panelTokensLoading}
+                                className="text-xs text-slate-400 hover:text-white flex items-center gap-1"
+                            >
+                                <RefreshCw className={`w-3.5 h-3.5 ${panelTokensLoading ? 'animate-spin' : ''}`} />
+                                Refresh
+                            </button>
+                        </div>
+
+                        {panelTokensLoading ? (
+                            <div className="flex items-center justify-center py-8">
+                                <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
+                            </div>
+                        ) : panelTokens.length === 0 ? (
+                            <div className="text-center py-8 text-slate-500 text-sm">
+                                No tokens generated yet. Generate one above to get started.
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="text-xs text-slate-500 border-b border-slate-800">
+                                            <th className="text-left pb-2 font-medium">Customer</th>
+                                            <th className="text-left pb-2 font-medium">Server</th>
+                                            <th className="text-left pb-2 font-medium">Expires</th>
+                                            <th className="text-left pb-2 font-medium">Status</th>
+                                            <th className="text-right pb-2 font-medium">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-800/50">
+                                        {panelTokens.map(t => (
+                                            <tr key={t.token} className={t.revoked ? 'opacity-40' : ''}>
+                                                <td className="py-3 pr-4">
+                                                    <span className="text-slate-300 text-xs">{t.label || <span className="text-slate-600 italic">Unlabeled</span>}</span>
+                                                </td>
+                                                <td className="py-3 pr-4">
+                                                    <span className="text-slate-400 text-xs">{t.server?.name || `Server #${t.server?.id}`}</span>
+                                                </td>
+                                                <td className="py-3 pr-4">
+                                                    <span className="text-slate-500 text-xs">
+                                                        {t.expires_at ? new Date(t.expires_at).toLocaleDateString() : 'Never'}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3 pr-4">
+                                                    {t.revoked ? (
+                                                        <Badge className="bg-red-500/10 text-red-400 border-red-500/20 text-[11px]">Revoked</Badge>
+                                                    ) : t.is_valid ? (
+                                                        <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[11px]">Active</Badge>
+                                                    ) : (
+                                                        <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 text-[11px]">Expired</Badge>
+                                                    )}
+                                                </td>
+                                                <td className="py-3 text-right">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        {!t.revoked && (
+                                                            <button
+                                                                onClick={() => handleCopyPanelLink(t.token)}
+                                                                title="Copy panel link"
+                                                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                                                            >
+                                                                {copiedPanelToken === t.token ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                                                            </button>
+                                                        )}
+                                                        {!t.revoked && (
+                                                            <button
+                                                                onClick={() => handleRevokeToken(t.token)}
+                                                                disabled={revokeLoading === t.token}
+                                                                title="Revoke access"
+                                                                className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/40 text-red-400 hover:text-red-300 transition-colors"
+                                                            >
+                                                                {revokeLoading === t.token ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </Card>
+                </div>
+            )}
         </div>
     )
 }
+
 
 function roundTwo(val: number) {
     return Math.round(val * 100) / 100
