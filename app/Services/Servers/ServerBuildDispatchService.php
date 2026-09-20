@@ -9,6 +9,7 @@ use Convoy\Enums\Server\Status;
 use Convoy\Jobs\Server\BuildServerJob;
 use Convoy\Jobs\Server\DeleteServerJob;
 use Convoy\Jobs\Server\EnsureGuestAgentJob;
+use Convoy\Jobs\Server\MarkServerReadyJob;
 use Convoy\Jobs\Server\MonitorStateJob;
 use Convoy\Jobs\Server\SendPowerCommandJob;
 use Convoy\Jobs\Server\SyncBuildJob;
@@ -17,6 +18,7 @@ use Convoy\Jobs\Server\WaitUntilVmIsCreatedJob;
 use Convoy\Jobs\Server\WaitUntilVmIsDeletedJob;
 use Convoy\Models\Server;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class ServerBuildDispatchService
@@ -24,16 +26,18 @@ class ServerBuildDispatchService
     public function build(ServerDeploymentData $deployment): void
     {
         $jobs = $this->getChainedBuildJobs($deployment);
+        $serverId = $deployment->server->id;
+        $serverVmid = $deployment->server->vmid;
 
         Bus::chain($jobs)
-            ->catch(function (\Throwable $e) use ($deployment) {
-                \Illuminate\Support\Facades\Log::error("BuildServerJob chain failed for Server ID {$deployment->server->id} (VMID: {$deployment->server->vmid}): {$e->getMessage()}", [
+            ->catch(function (\Throwable $e) use ($serverId, $serverVmid) {
+                Log::error("BuildServerJob chain failed for Server ID {$serverId} (VMID: {$serverVmid}): {$e->getMessage()}", [
                     'exception' => get_class($e),
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
                     'trace' => $e->getTraceAsString(),
                 ]);
-                $deployment->server->update(['status' => Status::INSTALL_FAILED->value]);
+                Server::where('id', $serverId)->update(['status' => Status::INSTALL_FAILED->value]);
             })
             ->dispatch();
 
@@ -55,9 +59,18 @@ class ServerBuildDispatchService
             ...$this->getChainedDeleteJobs($deployment->server),
             ...$this->getChainedBuildJobs($deployment),
         ];
+        $serverId = $deployment->server->id;
+        $serverVmid = $deployment->server->vmid;
 
         Bus::chain($jobs)
-            ->catch(fn () => $deployment->server->update(['status' => Status::INSTALL_FAILED->value]))
+            ->catch(function (\Throwable $e) use ($serverId, $serverVmid) {
+                Log::error("Rebuild chain failed for Server ID {$serverId} (VMID: {$serverVmid}): {$e->getMessage()}", [
+                    'exception' => get_class($e),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                ]);
+                Server::where('id', $serverId)->update(['status' => Status::INSTALL_FAILED->value]);
+            })
             ->dispatch();
 
         $deployment->server->update(['status' => Status::INSTALLING->value]);
@@ -98,10 +111,8 @@ class ServerBuildDispatchService
             }
         }
 
-        // Final callback to clear the status
-        $jobs[] = function () use ($deployment) {
-            Server::findOrFail($deployment->server->id)->update(['status' => null]);
-        };
+        // Dedicated job to clear installing status to ready (null)
+        $jobs[] = new MarkServerReadyJob($deployment->server->id);
 
         return $jobs;
     }

@@ -1,0 +1,1 @@
+import{cY as t,a as m}from"./vendor-react-bb5a8679.js";import{C as c}from"./Checkbox-c7ad6bd2.js";const f=({control:r,...e})=>{const{field:{value:o,...a},fieldState:{error:s}}=t({name:e.name,control:r});return m(c,{checked:o,...a,...e,error:s?.message})};export{f as C};

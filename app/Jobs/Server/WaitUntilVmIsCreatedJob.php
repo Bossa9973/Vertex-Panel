@@ -41,20 +41,20 @@ class WaitUntilVmIsCreatedJob implements ShouldQueue
 
         try {
             $isCreated = $service->isVmCreated($server);
-        } catch (ProxmoxConnectionException $e) {
-            // The Proxmox node is unreachable (cURL error 7, timeout, auth failure, etc.)
-            // Fail immediately rather than silently re-queuing for up to 30 minutes.
-            // The build chain catch() handler will mark the server as install_failed.
-            throw new \RuntimeException(
-                "Cannot reach Proxmox node for Server ID {$this->serverId} (VMID: {$server->vmid}). " .
-                "Node connectivity must be restored before builds can succeed. " .
-                "Cause: {$e->getMessage()}"
+        } catch (\Throwable $e) {
+            // Proxmox node may experience transient connection timeouts or drops during
+            // heavy disk cloning I/O. Do NOT fail the entire build chain immediately.
+            // Release the job back to the queue to retry in 5 seconds until retryUntil() expires (2 hours).
+            \Illuminate\Support\Facades\Log::warning(
+                "WaitUntilVmIsCreatedJob: Transient connection issue checking VM {$server->vmid} on Proxmox: {$e->getMessage()}. Retrying in 5 seconds..."
             );
+            $this->release(5);
+            return;
         }
 
         if (!$isCreated) {
-            // VM is still being cloned on Proxmox (lock key is set) — check again in 3s
-            $this->release(3);
+            // VM is still being cloned on Proxmox (lock key is set) — check again in 5s
+            $this->release(5);
         }
     }
 

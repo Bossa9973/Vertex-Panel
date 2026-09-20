@@ -83,16 +83,24 @@ class AllocationService
     {
         $disks = $this->getDisks($server);
 
-        $raw = collect($this->repository->setServer($server)->getConfig())->where('key', 'boot')->firstOrFail();
+        $raw = collect($this->repository->setServer($server)->getConfig())->where('key', 'boot')->first();
 
-        $untaggedDisks = array_values(array_filter(explode(';', Arr::last(explode('=', $raw['pending'] ?? $raw['value']))), function ($disk) {
+        if (! $raw || empty($raw['pending'] ?? $raw['value'])) {
+            return collect();
+        }
+
+        $bootValue = $raw['pending'] ?? $raw['value'];
+        $bootDisksString = str_contains($bootValue, '=') ? Arr::last(explode('=', $bootValue)) : $bootValue;
+
+        $untaggedDisks = array_values(array_filter(explode(';', $bootDisksString), function ($disk) {
             return ! ctype_space($disk) && in_array($disk, array_column(DiskInterface::cases(), 'value')); // filter literally whitespace entries because Proxmox keeps empty strings for some reason >:(
         }));
 
         $taggedDisks = [];
 
         foreach ($untaggedDisks as $untaggedDisk) {
-            if ($disk = $disks->where('interface', '=', DiskInterface::from($untaggedDisk))->first()) {
+            $interface = $untaggedDisk instanceof DiskInterface ? $untaggedDisk : DiskInterface::tryFrom($untaggedDisk);
+            if ($interface && $disk = $disks->where('interface', '=', $interface)->first()) {
                 array_push($taggedDisks, $disk);
             }
         }

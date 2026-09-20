@@ -58,16 +58,22 @@ readonly class SyncBuildService
         );
 
         if (count($bootOrder) > 0) {
-            /** @var DiskData $disk */
-            $disk = $disks->where('interface', '=', DiskInterface::from(Arr::first($bootOrder)))
-                          ->first();
+            $firstInterface = Arr::first($bootOrder);
+            $diskInterface = $firstInterface instanceof DiskInterface
+                ? $firstInterface
+                : DiskInterface::tryFrom(is_string($firstInterface) ? $firstInterface : '');
 
-            $diff = $server->disk - $disk->size;
+            /** @var DiskData|null $disk */
+            $disk = $diskInterface ? $disks->where('interface', '=', $diskInterface)->first() : null;
 
-            if ($diff > 0) {
-                $this->diskRepository->setServer($server)->resizeDisk(
-                    $disk->interface, $server->disk,
-                );
+            if ($disk) {
+                $diff = $server->disk - $disk->size;
+
+                if ($diff > 0) {
+                    $this->diskRepository->setServer($server)->resizeDisk(
+                        $disk->interface, $server->disk,
+                    );
+                }
             }
         }
     }

@@ -168,6 +168,26 @@ const ServerRouter = () => {
         }
     }, [id])
 
+    useEffect(() => {
+        if (!id) return
+
+        // Auto-poll while server is installing or restoring so UI transitions to ready automatically
+        const isTransientStatus =
+            server?.status === 'installing' ||
+            server?.status === 'restoring_backup' ||
+            server?.status === 'restoring_snapshot'
+
+        if (!isTransientStatus) return
+
+        const interval = setInterval(() => {
+            getServer(id as string).catch(() => {
+                // Silently ignore transient network glitches during polling
+            })
+        }, 4000)
+
+        return () => clearInterval(interval)
+    }, [id, server?.status])
+
     const getScreenBlock = (status: EloquentStatus) => {
         switch (status) {
             case 'suspended':
