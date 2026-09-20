@@ -18,6 +18,7 @@ class CompleteStuckBuildsCommand extends Command
      */
     protected $signature = 'c:server:complete-stuck 
                             {id? : Specific server ID to complete} 
+                            {--node= : Filter by node ID or name (e.g. --node=india)}
                             {--force : Force sync and start even if status is already ready}';
 
     /**
@@ -32,8 +33,46 @@ class CompleteStuckBuildsCommand extends Command
     ): int {
         $serverId = $this->argument('id');
         $force = $this->option('force');
+        $nodeFilter = $this->option('node');
 
         $query = Server::query();
+
+        if ($nodeFilter) {
+            $node = \Convoy\Models\Node::where('id', $nodeFilter)
+                ->orWhere('name', 'like', "%{$nodeFilter}%")
+                ->first();
+
+            if (! $node) {
+                $this->error("Node '{$nodeFilter}' not found.");
+                return 1;
+            }
+
+            $query->where('node_id', $node->id);
+            $this->info("Targeting Node #{$node->id} [{$node->name}] (FQDN: {$node->fqdn}:{$node->port})");
+
+            // Health check the target node
+            $this->line(" * Checking node connectivity to {$node->fqdn}...");
+            try {
+                $response = \Illuminate\Support\Facades\Http::withOptions([
+                    'verify' => $node->verify_tls,
+                    'base_uri' => "https://{$node->fqdn}:{$node->port}/",
+                    'timeout' => 8,
+                    'connect_timeout' => 5,
+                    'headers' => [
+                        'Authorization' => "PVEAPIToken={$node->token_id}={$node->secret}",
+                        'Accept' => 'application/json',
+                    ],
+                ])->get("/api2/json/nodes/{$node->cluster}/status");
+
+                if ($response->successful()) {
+                    $this->info("   Node connection: HEALTHY (HTTP {$response->status()})");
+                } else {
+                    $this->warn("   Node responded with HTTP {$response->status()}: {$response->body()}");
+                }
+            } catch (\Throwable $ne) {
+                $this->error("   Node connection FAILED: {$ne->getMessage()}");
+            }
+        }
 
         if ($serverId) {
             $query->where('id', $serverId);
