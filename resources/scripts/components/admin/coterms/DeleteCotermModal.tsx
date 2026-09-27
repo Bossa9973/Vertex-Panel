@@ -15,7 +15,7 @@ import Modal from '@/components/elements/Modal'
 interface Props {
     coterm: Coterm | null
     onClose: () => void
-    mutate: KeyedMutator<CotermResponse>
+    mutate?: KeyedMutator<CotermResponse>
 }
 
 const DeleteCotermModal = ({ coterm, onClose, mutate }: Props) => {
@@ -31,16 +31,18 @@ const DeleteCotermModal = ({ coterm, onClose, mutate }: Props) => {
             try {
                 await deleteCoterm(coterm!.id)
 
-                mutate(data => {
-                    if (!data) return data
+                if (mutate) {
+                    mutate(data => {
+                        if (!data) return data
 
-                    return {
-                        ...data,
-                        items: data.items.filter(
-                            item => item.id !== coterm!.id
-                        ),
-                    }
-                }, false)
+                        return {
+                            ...data,
+                            items: data.items.filter(
+                                item => item.id !== coterm!.id
+                            ),
+                        }
+                    }, false)
+                }
 
                 onClose()
             } catch (e) {

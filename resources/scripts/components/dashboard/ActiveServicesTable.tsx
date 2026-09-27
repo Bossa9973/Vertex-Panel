@@ -297,7 +297,7 @@ const ActiveServicesTable = ({
                                                         <AlertTriangle className='w-3 h-3' /> Final 30m (GG)
                                                     </span>
                                                 ) : srv.status === 'Suspended' || srv.lifecycle_phase === 'suspended_recovery' ? (
-                                                    <span className='text-[9px] px-2 py-0.5 rounded-full border font-bold uppercase tracking-wide bg-violet-500/20 text-violet-300 border-violet-500/40 flex items-center gap-1 w-fit'>
+                                                    <span className='text-[9px] px-2 py-0.5 rounded-full border font-bold uppercase tracking-wide bg-amber-500/15 text-amber-300 border-amber-500/30 flex items-center gap-1 w-fit font-mono'>
                                                         Suspended ({srv.reactivation_progress?.display || '0/3'})
                                                     </span>
                                                 ) : srv.lifecycle_phase === 'pre_suspend_critical' ? (
@@ -317,7 +317,7 @@ const ActiveServicesTable = ({
                                                     <button
                                                         onClick={() => onRenew(srv)}
                                                         disabled={renewingId === srv.internal_id}
-                                                        className='py-2 px-4 rounded-xl bg-neutral-900 border border-neutral-700 hover:border-neutral-500 text-gray-300 hover:text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 disabled:opacity-50'
+                                                        className='py-1.5 px-3.5 rounded-xl bg-neutral-900 border border-neutral-700 hover:border-neutral-500 text-gray-300 hover:text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 disabled:opacity-50'
                                                     >
                                                         {renewingId === srv.internal_id && (
                                                             <RotateCw className='w-3 h-3 animate-spin text-blue-400' />
@@ -327,7 +327,7 @@ const ActiveServicesTable = ({
                                                 ) : srv.status === 'Suspended' || srv.lifecycle_phase === 'suspended_recovery' || srv.lifecycle_phase === 'pre_delete_critical' ? (
                                                     <button
                                                         onClick={() => (onClaimBackSuspended ? onClaimBackSuspended(srv) : onRenew(srv))}
-                                                        className='py-2 px-3.5 rounded-xl bg-gradient-to-t from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 shadow-md shadow-violet-900/40 border border-violet-400 active:scale-95'
+                                                        className='py-1.5 px-3.5 rounded-xl bg-gradient-to-t from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 shadow-md shadow-blue-900/40 border border-blue-400 active:scale-95 whitespace-nowrap'
                                                     >
                                                         <ShieldAlert className='w-3.5 h-3.5' />
                                                         <span>Claim Back ({srv.reactivation_progress?.display || '3 Links'})</span>

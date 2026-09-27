@@ -180,41 +180,62 @@ class PublicStorefrontController extends Controller
 
         $checkoutUrl = url("/pay/{$orderUuid}");
 
-        // Attempt NOWPayments invoice creation if configured
+        // Attempt NOWPayments invoice & in-page session creation if configured
         $nowpaymentsApiKey = config('services.nowpayments.api_key', '');
         if (!empty($nowpaymentsApiKey)) {
             try {
                 /** @var \Convoy\Services\NowPaymentsService $nowpayments */
                 $nowpayments = app(\Convoy\Services\NowPaymentsService::class);
                 $invoice = $nowpayments->createInvoice([
-                    'orderId' => "STORE-{$orderUuid}",
-                    'amount' => $sellingPrice,
-                    'currency' => 'usd',
-                    'payCurrency' => strtolower($validated['coin'] === 'USDT' ? 'usdttrc20' : $validated['coin']),
-                    'description' => "{$storefront->name}: {$validated['server_name']} ({$vpsPlan->name})",
-                    'successUrl' => "{$publicBaseUrl}/pay/{$orderUuid}?status=success",
-                    'cancelUrl' => "{$publicBaseUrl}/pay/{$orderUuid}?status=cancelled",
+                    'orderId'        => "STORE-{$orderUuid}",
+                    'amount'         => $sellingPrice,
+                    'currency'       => 'usd',
+                    'payCurrency'    => $validated['coin'],
+                    'description'    => "{$storefront->name}: {$validated['server_name']} ({$vpsPlan->name})",
+                    'successUrl'     => "{$publicBaseUrl}/pay/{$orderUuid}?status=success",
+                    'cancelUrl'      => "{$publicBaseUrl}/pay/{$orderUuid}?status=cancelled",
                     'ipnCallbackUrl' => "{$publicBaseUrl}/api/client/webhooks/nowpayments",
                 ]);
 
                 $link->nowpayments_payment_id = $invoice['paymentId'];
-                $link->nowpayments_status = 'pending';
-                $link->checkout_url = $invoice['invoiceUrl'];
-                $link->save();
+                $link->nowpayments_status     = 'pending';
+                $link->checkout_url           = $invoice['invoiceUrl'];
+                $checkoutUrl                  = $invoice['invoiceUrl'];
 
-                $checkoutUrl = $invoice['invoiceUrl'];
+                try {
+                    $inPage = $nowpayments->createPayment([
+                        'orderId'        => "STORE-{$orderUuid}",
+                        'amount'         => $sellingPrice,
+                        'currency'       => 'usd',
+                        'payCurrency'    => $validated['coin'],
+                        'description'    => "{$storefront->name}: {$validated['server_name']} ({$vpsPlan->name})",
+                        'ipnCallbackUrl' => "{$publicBaseUrl}/api/client/webhooks/nowpayments",
+                    ]);
+                    $link->pay_address  = $inPage['payAddress'];
+                    $link->pay_amount   = $inPage['payAmount'];
+                    $link->pay_currency = $inPage['payCurrency'];
+                    $link->qr_code_url  = $inPage['qrCodeUrl'];
+                } catch (\Exception $inPageErr) {
+                    \Illuminate\Support\Facades\Log::info('Storefront in-page payment deferred: ' . $inPageErr->getMessage());
+                }
+
+                $link->save();
             } catch (\Exception $e) {
                 // Fallback to local checkout link
             }
         }
 
         return response()->json([
-            'order_id' => $orderUuid,
+            'order_id'     => $orderUuid,
             'checkout_url' => $checkoutUrl,
-            'status' => 'pending',
-            'amount' => $sellingPrice,
-            'coin' => $validated['coin'],
-            'plan_name' => $vpsPlan->name,
+            'status'       => 'pending',
+            'amount'       => $sellingPrice,
+            'coin'         => $validated['coin'],
+            'plan_name'    => $vpsPlan->name,
+            'pay_address'  => $link->pay_address,
+            'pay_amount'   => $link->pay_amount ? (float) $link->pay_amount : null,
+            'pay_currency' => $link->pay_currency,
+            'qr_code_url'  => $link->qr_code_url,
         ]);
     }
 

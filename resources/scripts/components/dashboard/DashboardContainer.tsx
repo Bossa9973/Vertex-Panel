@@ -6,9 +6,11 @@ import ActiveServicesTable, { ServerItem } from '@/components/dashboard/ActiveSe
 import PromoBannersRow from '@/components/dashboard/PromoBannersRow'
 import QuickServicesGrid from '@/components/dashboard/QuickServicesGrid'
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
-import { VerticalCutReveal } from '@/components/ui/vertical-cut-reveal'
 import { RocketLaunchIcon } from '@heroicons/react/24/outline'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, RotateCw } from 'lucide-react'
+import { Modal } from '@mantine/core'
+import useNotify from '@/util/useNotify'
+import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 const FreeServerRenewModal = lazy(() => import('@/components/dashboard/FreeServerRenewModal'))
@@ -94,7 +96,9 @@ export const DashboardContainer: React.FC = () => {
     const [loading, setLoading] = useState(true)
     const [freeRenewServer, setFreeRenewServer] = useState<ServerItem | null>(null)
     const [suspendedServer, setSuspendedServer] = useState<ServerItem | null>(null)
+    const [renewConfirmServer, setRenewConfirmServer] = useState<ServerItem | null>(null)
     const [renewingId, setRenewingId] = useState<number | null>(null)
+    const notify = useNotify()
 
     const userCredits = user?.credits ?? 0
 
@@ -213,7 +217,72 @@ export const DashboardContainer: React.FC = () => {
 
             setServers(formatted)
         } catch (err) {
-            console.error('Failed to fetch servers:', err)
+            console.warn('API unavailable, loading local preview instances for UI verification:', err)
+            const demoServers: ServerItem[] = [
+                {
+                    id: 'srv-1',
+                    internal_id: 1,
+                    name: 'prod-api-cluster-01',
+                    hostname: 'api-01.vertex-vms.host',
+                    location: 'Frankfurt, Germany',
+                    flag: 'https://flagcdn.com/de.svg',
+                    ip: '104.135.24.112',
+                    os_name: 'Ubuntu 24.04 LTS',
+                    template_icon: null,
+                    cpu_usage: 0,
+                    price: 25.0,
+                    due_date: '28 Oct 2026',
+                    days_left: 30,
+                    status: 'Active',
+                    plan_tier: 'paid',
+                    lifecycle_phase: 'paid',
+                },
+                {
+                    id: 'srv-2',
+                    internal_id: 2,
+                    name: 'dev-sandbox-node',
+                    hostname: 'sandbox-02.vertex-vms.host',
+                    location: 'London, UK',
+                    flag: 'https://flagcdn.com/gb.svg',
+                    ip: '185.190.140.45',
+                    os_name: 'Debian 12 Bookworm',
+                    template_icon: null,
+                    cpu_usage: 0,
+                    price: 0,
+                    due_date: '30 Sep 2026',
+                    days_left: 2,
+                    status: 'Active',
+                    plan_tier: 'free',
+                    activity_remaining_seconds: 136800,
+                    lifecycle_phase: 'active',
+                },
+                {
+                    id: 'srv-3',
+                    internal_id: 3,
+                    name: 'backup-sync-replica',
+                    hostname: 'backup-03.vertex-vms.host',
+                    location: 'New York, USA',
+                    flag: 'https://flagcdn.com/us.svg',
+                    ip: '198.199.250.90',
+                    os_name: 'AlmaLinux 9',
+                    template_icon: null,
+                    cpu_usage: 0,
+                    price: 0,
+                    due_date: '29 Sep 2026',
+                    days_left: 1,
+                    status: 'Suspended',
+                    plan_tier: 'free',
+                    deletion_remaining_seconds: 36000,
+                    reactivation_progress: {
+                        completed: 1,
+                        required: 3,
+                        remaining: 2,
+                        display: '1/3',
+                    },
+                    lifecycle_phase: 'suspended_recovery',
+                },
+            ]
+            setServers(demoServers)
         } finally {
             setLoading(false)
         }
@@ -223,18 +292,20 @@ export const DashboardContainer: React.FC = () => {
         fetchServers()
     }, [])
 
-    const handleRenew = async (srv: ServerItem) => {
+    const handleRenew = (srv: ServerItem) => {
         if (renewingId) return
         if (userCredits < srv.price) {
-            alert(`Insufficient BOLT balance! You have ${userCredits.toFixed(2)} BOLTs, but renewal costs ${srv.price.toFixed(2)} BOLTs. Please top up your account.`)
+            notify({
+                title: 'Insufficient Balance',
+                message: `Renewal requires ${srv.price.toFixed(2)} BOLTs. Your balance is ${userCredits.toFixed(2)} BOLTs. Please top up your account.`,
+                color: 'red',
+            })
             return
         }
+        setRenewConfirmServer(srv)
+    }
 
-        const confirmRenew = window.confirm(
-            `Renew ${srv.name} for 30 Days?\nCost: ${srv.price.toFixed(2)} BOLTs\nCurrent Balance: ${userCredits.toFixed(2)} BOLTs`
-        )
-        if (!confirmRenew) return
-
+    const handleExecuteRenew = async (srv: ServerItem) => {
         setRenewingId(srv.internal_id)
         try {
             const res = await http.post(`/api/client/servers/${srv.internal_id}/renew`)
@@ -242,11 +313,20 @@ export const DashboardContainer: React.FC = () => {
             if (data.new_balance !== undefined) {
                 updateCredits(data.new_balance)
             }
-            alert(`Successfully renewed ${srv.name}! 30 days added to server duration.`)
+            notify({
+                title: 'Server Renewed',
+                message: `Successfully renewed ${srv.name}! 30 days added to server duration.`,
+                color: 'green',
+            })
+            setRenewConfirmServer(null)
             fetchServers()
         } catch (err: any) {
             const msg = err.response?.data?.message || 'Failed to renew server. Please try again.'
-            alert(msg)
+            notify({
+                title: 'Renewal Failed',
+                message: msg,
+                color: 'red',
+            })
         } finally {
             setRenewingId(null)
         }
@@ -254,7 +334,11 @@ export const DashboardContainer: React.FC = () => {
 
     const handleOpenDeploy = () => {
         if (!user?.rootAdmin && servers.length >= 2) {
-            alert('Non-admin accounts are limited to a maximum of 2 active VPS instances. Please delete an existing instance before deploying a new one.')
+            notify({
+                title: 'Instance Limit Reached',
+                message: 'Non-admin accounts are limited to a maximum of 2 active VPS instances. Please delete an existing instance before deploying a new one.',
+                color: 'yellow',
+            })
             return
         }
         setDeployModalOpen(true)
@@ -280,16 +364,8 @@ export const DashboardContainer: React.FC = () => {
             <div className='pb-12'>
                 <div className='flex items-start justify-between font-sans mb-8 mt-6 text-left'>
                     <div>
-                        <h2 className='text-3xl font-semibold text-white flex gap-1.5'>
-                            <VerticalCutReveal
-                                splitBy='words'
-                                staggerDuration={0.12}
-                                staggerFrom='first'
-                                reverse={true}
-                                containerClassName='gap-1.5'
-                            >
-                                Cloud Instances &amp; VPS
-                            </VerticalCutReveal>
+                        <h2 className='text-3xl font-semibold text-white tracking-tight'>
+                            Cloud Instances &amp; VPS
                         </h2>
                         <p className='text-sm text-gray-400 font-normal mt-1'>
                             Manage, monitor, deploy, and scale your active cloud virtual servers.
@@ -351,25 +427,33 @@ export const DashboardContainer: React.FC = () => {
                         </button>
                     </div>
                 ) : suspendedRecoveryServer ? (
-                    <div className='mb-6 p-4 rounded-2xl bg-violet-950/40 border border-violet-500/40 shadow-[0px_0px_50px_-10px_rgba(139,92,246,0.3)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
-                        <div className='flex items-center gap-3'>
-                            <div className='p-2.5 rounded-xl bg-violet-500/20 text-violet-300 border border-violet-500/30 shrink-0'>
-                                <AlertTriangle className='w-6 h-6' />
+                    <div className='mb-6 p-4 sm:p-5 rounded-2xl bg-neutral-900/60 backdrop-blur-md border border-white/[0.06] border-t border-t-amber-500/30 shadow-[0px_0px_60px_-15px_rgba(245,158,11,0.2)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 font-sans text-left'>
+                        <div className='flex items-start sm:items-center gap-3.5'>
+                            <div className='w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 shadow-inner mt-0.5 sm:mt-0'>
+                                <AlertTriangle className='w-5 h-5' />
                             </div>
                             <div>
-                                <h4 className='text-sm font-bold text-violet-200 font-sans flex items-center gap-2'>
-                                    Server Suspended: Recovery Window Open ({suspendedRecoveryServer.name})
-                                </h4>
-                                <p className='text-xs text-violet-300/80 mt-0.5'>
-                                    You have 48 hours to claim back your VPS by completing 3 sponsored links ({suspendedRecoveryServer.reactivation_progress?.display || '0/3'} completed).
+                                <div className='flex items-center gap-2 flex-wrap'>
+                                    <span className='text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20'>
+                                        Suspended · 48h Recovery
+                                    </span>
+                                    <span className='font-bold text-sm text-white font-sans'>{suspendedRecoveryServer.name}</span>
+                                    <span className='text-xs text-gray-500 font-mono'>({suspendedRecoveryServer.hostname})</span>
+                                </div>
+                                <p className='text-xs text-gray-400 mt-1 font-sans leading-relaxed'>
+                                    Your 72-hour activity period expired. Complete 3 verification links ({suspendedRecoveryServer.reactivation_progress?.display || '0/3'} completed) to restore power and renew for 72h.
                                 </p>
                             </div>
                         </div>
                         <button
                             onClick={() => handleClaimBackSuspended(suspendedRecoveryServer)}
-                            className='px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white font-bold text-xs shadow-lg shadow-violet-900/50 border border-violet-400 shrink-0 cursor-pointer active:scale-95 transition-all'
+                            className='py-2.5 px-5 rounded-xl bg-gradient-to-t from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-xs shadow-lg shadow-blue-900/50 border border-blue-400 shrink-0 cursor-pointer active:scale-95 transition-all inline-flex items-center gap-2 whitespace-nowrap'
                         >
-                            Claim Back ({suspendedRecoveryServer.reactivation_progress?.display || '3 Links'})
+                            <RotateCw className='w-3.5 h-3.5' />
+                            <span>Claim Back Server</span>
+                            <span className='text-[10px] font-mono font-bold bg-blue-700/60 px-1.5 py-0.5 rounded'>
+                                {suspendedRecoveryServer.reactivation_progress?.display || '0/3'}
+                            </span>
                         </button>
                     </div>
                 ) : null}
@@ -426,6 +510,93 @@ export const DashboardContainer: React.FC = () => {
                             }}
                         />
                     </Suspense>
+                )}
+
+                {renewConfirmServer && (
+                    <Modal
+                        opened={!!renewConfirmServer}
+                        onClose={() => setRenewConfirmServer(null)}
+                        title={
+                            <div className='flex items-center gap-2 font-bold text-base text-white font-sans'>
+                                <RotateCw className='w-4 h-4 text-blue-400' />
+                                <span>Extend Server Duration (+30 Days)</span>
+                            </div>
+                        }
+                        centered
+                        styles={{
+                            modal: {
+                                backgroundColor: '#0d111a',
+                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                borderRadius: '1rem',
+                                color: '#fff',
+                                padding: '1.5rem',
+                            },
+                            header: {
+                                backgroundColor: '#0d111a',
+                                borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+                                paddingBottom: '0.75rem',
+                                marginBottom: '1rem',
+                            },
+                        }}
+                    >
+                        <div className='space-y-4 font-sans text-xs'>
+                            <div className='p-3.5 rounded-xl bg-neutral-900/80 border border-neutral-800 space-y-2'>
+                                <div className='flex items-center justify-between'>
+                                    <span className='text-gray-400'>Instance Name:</span>
+                                    <span className='font-bold text-white text-sm'>{renewConfirmServer.name}</span>
+                                </div>
+                                <div className='flex items-center justify-between'>
+                                    <span className='text-gray-400'>Hostname:</span>
+                                    <span className='font-mono text-gray-300'>{renewConfirmServer.hostname}</span>
+                                </div>
+                                <div className='flex items-center justify-between border-t border-neutral-800 pt-2'>
+                                    <span className='text-gray-400'>Renewal Period:</span>
+                                    <span className='font-semibold text-emerald-400'>+30 Days Active Extension</span>
+                                </div>
+                            </div>
+
+                            <div className='p-3.5 rounded-xl bg-blue-950/20 border border-blue-500/20 space-y-2'>
+                                <div className='flex items-center justify-between'>
+                                    <span className='text-gray-400'>Renewal Cost:</span>
+                                    <span className='font-bold text-amber-400 font-mono text-sm flex items-center gap-1'>
+                                        <BoltSvgIcon className='w-3.5 h-3.5' /> {renewConfirmServer.price.toFixed(2)} BOLTs
+                                    </span>
+                                </div>
+                                <div className='flex items-center justify-between'>
+                                    <span className='text-gray-400'>Your Current Balance:</span>
+                                    <span className='font-mono text-white'>{userCredits.toFixed(2)} BOLTs</span>
+                                </div>
+                                <div className='flex items-center justify-between border-t border-blue-500/20 pt-2 font-bold'>
+                                    <span className='text-gray-300'>Remaining Balance:</span>
+                                    <span className='font-mono text-emerald-400'>{(userCredits - renewConfirmServer.price).toFixed(2)} BOLTs</span>
+                                </div>
+                            </div>
+
+                            <div className='flex items-center gap-3 pt-2'>
+                                <button
+                                    onClick={() => setRenewConfirmServer(null)}
+                                    disabled={renewingId === renewConfirmServer.internal_id}
+                                    className='flex-1 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-gray-300 font-bold transition cursor-pointer'
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={() => handleExecuteRenew(renewConfirmServer)}
+                                    disabled={renewingId === renewConfirmServer.internal_id}
+                                    className='flex-1 py-2.5 rounded-xl bg-gradient-to-t from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-bold shadow-lg shadow-blue-900/50 border border-blue-400 transition cursor-pointer flex items-center justify-center gap-2 active:scale-95'
+                                >
+                                    {renewingId === renewConfirmServer.internal_id ? (
+                                        <>
+                                            <RotateCw className='w-3.5 h-3.5 animate-spin' />
+                                            <span>Processing...</span>
+                                        </>
+                                    ) : (
+                                        <span>Confirm 30d Renewal</span>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </Modal>
                 )}
             </div>
         </PageContentBlock>

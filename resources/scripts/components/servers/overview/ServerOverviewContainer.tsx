@@ -88,23 +88,23 @@ const ServerOverviewContainer = () => {
                                 </button>
                             </div>
                         ) : (server.status === 'suspended' || server.lifecyclePhase === 'suspended_recovery') ? (
-                            <div className='p-4 rounded-2xl bg-violet-950/40 border border-violet-500/40 shadow-[0px_0px_50px_-10px_rgba(139,92,246,0.3)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
+                            <div className='p-4 rounded-2xl bg-gradient-to-r from-amber-950/30 via-neutral-900/90 to-neutral-900/90 border border-amber-500/30 shadow-[0px_0px_50px_-15px_rgba(245,158,11,0.25)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
                                 <div className='flex items-center gap-3'>
-                                    <div className='p-2.5 rounded-xl bg-violet-500/20 text-violet-300 border border-violet-500/30 shrink-0'>
+                                    <div className='p-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0'>
                                         <ShieldAlert className='w-6 h-6' />
                                     </div>
                                     <div>
-                                        <h4 className='text-sm font-bold text-violet-200 font-sans'>
+                                        <h4 className='text-sm font-bold text-amber-200 font-sans'>
                                             Server Suspended: 48-Hour Recovery Window Active
                                         </h4>
-                                        <p className='text-xs text-violet-300/80 mt-0.5'>
+                                        <p className='text-xs text-amber-300/80 mt-0.5'>
                                             Complete 3 sponsored links ({server.reactivationProgress?.display || '0/3'} completed) to restore power and unsuspend.
                                         </p>
                                     </div>
                                 </div>
                                 <button
                                     onClick={() => setClaimModalOpen(true)}
-                                    className='px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white font-bold text-xs shadow-lg shadow-violet-900/50 border border-violet-400 shrink-0 cursor-pointer active:scale-95 transition-all'
+                                    className='px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-neutral-950 font-bold text-xs shadow-lg shadow-amber-950/50 border border-amber-300 shrink-0 cursor-pointer active:scale-95 transition-all'
                                 >
                                     Claim Back Server ({server.reactivationProgress?.display || '3 Links'})
                                 </button>

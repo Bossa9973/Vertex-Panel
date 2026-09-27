@@ -18,6 +18,12 @@
       "sourceType": "github",
       "skillPath": "skills/shadcn/SKILL.md",
       "computedHash": "f99ef49d9909d380ca683ceb8dc8c25775c20ee38140112c394e037d8c11ee18"
+    },
+    "reui": {
+      "source": "reui.io",
+      "sourceType": "registry",
+      "skillPath": "skills/reui/SKILL.md",
+      "computedHash": "reui-skill-v1"
     }
   }
 }

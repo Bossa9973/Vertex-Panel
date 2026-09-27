@@ -1,6 +1,4 @@
-import { useStoreActions, useStoreState } from '@/state'
-import { MoonIcon, SunIcon } from '@heroicons/react/20/solid'
-import { LoadingOverlay, Switch } from '@mantine/core'
+import { LoadingOverlay } from '@mantine/core'
 import { ReactNode, useEffect } from 'react'
 import Logo from '@/components/elements/Logo'
 
@@ -19,17 +17,11 @@ const LoginFormContainer = ({
     children,
     submitting,
 }: Props) => {
-    const theme = useStoreState(state => state.settings.data!.theme)
-    const setTheme = useStoreActions(actions => actions.settings.setTheme)
-
     useEffect(() => {
         const root = document.documentElement
-        if (theme === 'dark') {
-            root.classList.add('dark')
-        } else {
-            root.classList.remove('dark')
-        }
-    }, [theme])
+        root.classList.add('dark')
+        root.classList.remove('light')
+    }, [])
 
     return (
         <div className='min-h-screen flex flex-col sm:justify-center items-center py-10 px-4 bg-gray-100 dark:bg-[#0b0c0e] text-foreground transition-colors duration-200'>
@@ -68,18 +60,6 @@ const LoginFormContainer = ({
                             Vertex Cloud
                         </a>
                     </p>
-                    <div className='flex items-center gap-2'>
-                        <span className='text-[10px] font-bold uppercase tracking-wider text-gray-400'>Theme</span>
-                        <Switch
-                            size='sm'
-                            checked={theme === 'dark'}
-                            onChange={() =>
-                                setTheme(theme === 'light' ? 'dark' : 'light')
-                            }
-                            onLabel={<MoonIcon className='w-3.5 h-3.5 text-amber-300' />}
-                            offLabel={<SunIcon className='w-3.5 h-3.5 text-amber-500' />}
-                        />
-                    </div>
                 </div>
             </div>
         </div>

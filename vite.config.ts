@@ -7,7 +7,7 @@ import macrosPlugin from 'vite-plugin-babel-macros'
 export default defineConfig({
     plugins: [
         react(),
-        laravel(['resources/scripts/main.tsx']),
+        process.env.LARAVEL === 'true' ? laravel(['resources/scripts/main.tsx']) : null,
         macrosPlugin(),
         ...(process.env.ANALYZE === 'true'
             ? [
@@ -16,7 +16,8 @@ export default defineConfig({
                   }),
               ]
             : []),
-    ],
+    ].filter(Boolean) as any,
+    appType: 'spa',
     build: {
         target: 'es2020',
         minify: 'esbuild',

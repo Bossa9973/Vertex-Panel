@@ -31,12 +31,17 @@ class ResellerPaymentLink extends Model
         'nowpayments_payment_id',
         'checkout_url',
         'nowpayments_status',
+        'pay_address',
+        'pay_amount',
+        'pay_currency',
+        'qr_code_url',
     ];
 
     protected $casts = [
         'base_price' => 'float',
         'selling_price' => 'float',
         'markup_amount' => 'float',
+        'pay_amount' => 'float',
         'paid_at' => 'datetime',
     ];
 

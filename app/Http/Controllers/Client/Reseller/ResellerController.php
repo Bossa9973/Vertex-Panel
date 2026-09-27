@@ -143,16 +143,16 @@ class ResellerController extends Controller
     }
 
     /**
-     * Generate a Payment Link for Reseller Client (creates Maxelpay session)
+     * Generate a Payment Link for Reseller Client (creates NOWPayments invoice & in-page session)
      */
     public function createPaymentLink(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'vps_plan_id' => 'required|integer|exists:vps_plans,id',
-            'node_id' => 'required|integer|exists:nodes,id',
+            'vps_plan_id'   => 'required|integer|exists:vps_plans,id',
+            'node_id'       => 'nullable|integer|exists:nodes,id',
             'template_uuid' => 'nullable|string',
-            'server_name' => 'required|string|min:2|max:40',
-            'coin' => 'required|string|in:USDT,SOL,BTC,LTC,ETH',
+            'server_name'   => 'required|string|min:2|max:40',
+            'coin'          => 'required|string|in:USDT,SOL,BTC,LTC,ETH',
         ]);
 
         /** @var User $user */
@@ -160,11 +160,15 @@ class ResellerController extends Controller
         $vpsPlan = VpsPlan::findOrFail($validated['vps_plan_id']);
 
         /** @var Node $node */
-        $node = Node::findOrFail($validated['node_id']);
-        if ($node->hidden) {
-            return response()->json([
-                'message' => 'The selected datacenter node is currently disabled or hidden from deployments.',
-            ], 422);
+        if (!empty($validated['node_id'])) {
+            $node = Node::findOrFail($validated['node_id']);
+            if ($node->hidden) {
+                return response()->json([
+                    'message' => 'The selected datacenter node is currently disabled or hidden from deployments.',
+                ], 422);
+            }
+        } else {
+            $node = Node::where('hidden', false)->first() ?? Node::firstOrFail();
         }
 
         $template = !empty($validated['template_uuid']) 
@@ -193,20 +197,20 @@ class ResellerController extends Controller
         $uuid = (string) Str::uuid();
 
         $link = ResellerPaymentLink::create([
-            'uuid' => $uuid,
-            'reseller_id' => $user->id,
-            'reseller_plan_id' => $resellerPlan?->id,
-            'vps_plan_id' => $vpsPlan->id,
-            'node_id' => $validated['node_id'],
-            'template_uuid' => $templateUuid,
-            'server_name' => $validated['server_name'],
-            'model_type' => $modelType,
-            'base_price' => $basePrice,
-            'selling_price' => $sellingPrice,
-            'markup_amount' => $markupAmount,
-            'coin' => $validated['coin'],
-            'status' => 'pending',
-            'maxelpay_status' => 'pending',
+            'uuid'               => $uuid,
+            'reseller_id'        => $user->id,
+            'reseller_plan_id'   => $resellerPlan?->id,
+            'vps_plan_id'        => $vpsPlan->id,
+            'node_id'            => $node->id,
+            'template_uuid'      => $templateUuid,
+            'server_name'        => $validated['server_name'],
+            'model_type'         => $modelType,
+            'base_price'         => $basePrice,
+            'selling_price'      => $sellingPrice,
+            'markup_amount'      => $markupAmount,
+            'coin'               => $validated['coin'],
+            'status'             => 'pending',
+            'maxelpay_status'    => 'pending',
             'nowpayments_status' => 'pending',
         ]);
 
@@ -220,7 +224,7 @@ class ResellerController extends Controller
 
         $checkoutUrl = url("/pay/{$uuid}");
 
-        // Attempt NOWPayments invoice creation first if configured
+        // Attempt NOWPayments invoice & in-page session creation first if configured
         $nowpaymentsApiKey = config('services.nowpayments.api_key', '');
         if (!empty($nowpaymentsApiKey)) {
             try {
@@ -230,7 +234,7 @@ class ResellerController extends Controller
                     'orderId'        => "RESELLER-{$uuid}",
                     'amount'         => $sellingPrice,
                     'currency'       => 'usd',
-                    'payCurrency'    => strtolower($validated['coin'] === 'USDT' ? 'usdttrc20' : $validated['coin']),
+                    'payCurrency'    => $validated['coin'],
                     'description'    => "VPS: {$validated['server_name']} ({$vpsPlan->name})",
                     'successUrl'     => "{$publicBaseUrl}/pay/{$uuid}?status=success",
                     'cancelUrl'      => "{$publicBaseUrl}/pay/{$uuid}?status=cancelled",
@@ -240,8 +244,27 @@ class ResellerController extends Controller
                 $link->nowpayments_payment_id = $invoice['paymentId'];
                 $link->nowpayments_status     = 'pending';
                 $link->checkout_url           = $invoice['invoiceUrl'];
+                $checkoutUrl                  = $invoice['invoiceUrl'];
+
+                // Also initialize in-page crypto address so customer can pay directly on /pay/{uuid}
+                try {
+                    $inPage = $nowpayments->createPayment([
+                        'orderId'        => "RESELLER-{$uuid}",
+                        'amount'         => $sellingPrice,
+                        'currency'       => 'usd',
+                        'payCurrency'    => $validated['coin'],
+                        'description'    => "VPS: {$validated['server_name']} ({$vpsPlan->name})",
+                        'ipnCallbackUrl' => "{$publicBaseUrl}/api/client/webhooks/nowpayments",
+                    ]);
+                    $link->pay_address  = $inPage['payAddress'];
+                    $link->pay_amount   = $inPage['payAmount'];
+                    $link->pay_currency = $inPage['payCurrency'];
+                    $link->qr_code_url  = $inPage['qrCodeUrl'];
+                } catch (\Exception $inPageErr) {
+                    \Illuminate\Support\Facades\Log::info('NOWPayments in-page payment deferred: ' . $inPageErr->getMessage());
+                }
+
                 $link->save();
-                $checkoutUrl = $invoice['invoiceUrl'];
             } catch (\Exception $e) {
                 \Illuminate\Support\Facades\Log::warning('NOWPayments invoice creation failed, trying Maxelpay or local fallback', [
                     'error' => $e->getMessage(),
@@ -511,5 +534,25 @@ class ResellerController extends Controller
             'message' => 'New embed token generated successfully!',
             'uuid' => $storefront->uuid,
         ]);
+    }
+
+    /**
+     * Get list of active datacenter nodes available for reseller deployments
+     */
+    public function getNodes(): JsonResponse
+    {
+        $nodes = Node::where('hidden', false)
+            ->with('location')
+            ->select('id', 'name', 'location_id', 'fqdn')
+            ->get()
+            ->map(function ($node) {
+                return [
+                    'id'       => $node->id,
+                    'name'     => $node->name,
+                    'location' => $node->location ? $node->location->description : 'Global Node',
+                ];
+            });
+
+        return response()->json(['nodes' => $nodes]);
     }
 }

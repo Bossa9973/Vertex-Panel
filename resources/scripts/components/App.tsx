@@ -75,12 +75,7 @@ const App = () => {
 
     if (!store.getState().settings.data && SiteConfiguration) {
         store.getActions().settings.setSettings({
-            theme:
-                localStorage.theme === 'dark' ||
-                (!('theme' in localStorage) &&
-                    window.matchMedia('(prefers-color-scheme: dark)').matches)
-                    ? 'dark'
-                    : 'light',
+            theme: 'dark',
             version: SiteConfiguration.version,
         })
     }

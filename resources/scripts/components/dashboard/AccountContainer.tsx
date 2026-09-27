@@ -6,7 +6,8 @@ import PageContentBlock from '@/components/elements/PageContentBlock'
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
 import http from '@/api/http'
 import { getInitials } from '@/util/helpers'
-import { Avatar } from '@mantine/core'
+import { Avatar, Modal } from '@mantine/core'
+import useNotify from '@/util/useNotify'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 import { BorderBeam } from '@/components/ui/BorderBeam'
 import {
@@ -44,10 +45,12 @@ export const AccountContainer: React.FC = () => {
     const updateUserData = useStoreActions(actions => actions.user.setUserData)
     const location = useLocation()
     const navigate = useNavigate()
+    const notify = useNotify()
 
     const [account, setAccount] = useState<AccountDetails | null>(null)
     const [loading, setLoading] = useState(true)
     const [unlinking, setUnlinking] = useState<string | null>(null)
+    const [confirmUnlinkProvider, setConfirmUnlinkProvider] = useState<'discord' | 'google' | null>(null)
     const [flashSuccess, setFlashSuccess] = useState<string | null>(null)
     const [flashError, setFlashError] = useState<string | null>(null)
 
@@ -113,7 +116,11 @@ export const AccountContainer: React.FC = () => {
             })
 
             if (res.data?.success) {
-                alert('Profile updated successfully!')
+                notify({
+                    title: 'Profile Updated',
+                    message: 'Your profile has been updated successfully.',
+                    color: 'green',
+                })
                 fetchAccountData()
                 if (user) {
                     updateUserData({
@@ -124,31 +131,49 @@ export const AccountContainer: React.FC = () => {
                 }
             }
         } catch (err: any) {
-            alert(err.response?.data?.message || 'Failed to update profile.')
+            notify({
+                title: 'Update Failed',
+                message: err.response?.data?.message || 'Failed to update profile.',
+                color: 'red',
+            })
         } finally {
             setSavingProfile(false)
         }
     }
 
-    const handleUnlink = async (provider: 'discord' | 'google') => {
+    const handleUnlink = (provider: 'discord' | 'google') => {
         if (account?.primary_auth_provider === provider) {
-            alert(`You cannot unlink your primary registration method (${provider}).`)
+            notify({
+                title: 'Action Not Allowed',
+                message: `You cannot unlink your primary registration method (${provider}).`,
+                color: 'yellow',
+            })
             return
         }
+        setConfirmUnlinkProvider(provider)
+    }
 
-        if (!confirm(`Are you sure you want to unlink your ${provider.toUpperCase()} account?`)) {
-            return
-        }
-
+    const executeUnlink = async () => {
+        if (!confirmUnlinkProvider) return
+        const provider = confirmUnlinkProvider
+        setConfirmUnlinkProvider(null)
         setUnlinking(provider)
         try {
             const res = await http.post('/api/client/account/unlink', { provider })
             if (res.data?.success) {
-                alert(res.data.message || `${provider.toUpperCase()} account unlinked.`)
+                notify({
+                    title: 'Account Unlinked',
+                    message: res.data.message || `${provider.toUpperCase()} account unlinked.`,
+                    color: 'green',
+                })
                 fetchAccountData()
             }
         } catch (err: any) {
-            alert(err.response?.data?.message || `Failed to unlink ${provider}.`)
+            notify({
+                title: 'Unlink Failed',
+                message: err.response?.data?.message || `Failed to unlink ${provider}.`,
+                color: 'red',
+            })
         } finally {
             setUnlinking(null)
         }
@@ -572,6 +597,61 @@ export const AccountContainer: React.FC = () => {
                     </div>
                 </div>
             )}
+
+            {/* Unlink Confirmation Modal */}
+            <Modal
+                opened={!!confirmUnlinkProvider}
+                onClose={() => setConfirmUnlinkProvider(null)}
+                title='Unlink Account Connection'
+                centered
+                overlayOpacity={0.55}
+                overlayBlur={3}
+                styles={{
+                    modal: {
+                        backgroundColor: '#171717',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        borderRadius: '16px',
+                        color: '#fff',
+                        fontFamily: 'inherit',
+                    },
+                    header: {
+                        backgroundColor: '#171717',
+                        color: '#fff',
+                        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                        paddingBottom: '12px',
+                    },
+                    title: {
+                        fontWeight: 700,
+                        fontSize: '15px',
+                    },
+                }}
+            >
+                <div className='space-y-4 pt-2 font-sans'>
+                    <p className='text-sm text-gray-300 leading-relaxed'>
+                        Are you sure you want to unlink your <strong className='text-white capitalize'>{confirmUnlinkProvider}</strong> account?
+                    </p>
+                    <p className='text-xs text-gray-400'>
+                        You will no longer be able to log in with this provider until you re-link it.
+                    </p>
+
+                    <div className='flex items-center justify-end gap-3 pt-3 border-t border-neutral-800'>
+                        <button
+                            type='button'
+                            onClick={() => setConfirmUnlinkProvider(null)}
+                            className='py-2 px-4 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-gray-300 text-xs font-semibold transition cursor-pointer'
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type='button'
+                            onClick={executeUnlink}
+                            className='py-2 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow-md shadow-rose-900/30 cursor-pointer'
+                        >
+                            Yes, Unlink Account
+                        </button>
+                    </div>
+                </div>
+            </Modal>
 
         </PageContentBlock>
         </PageMaintenanceGuard>

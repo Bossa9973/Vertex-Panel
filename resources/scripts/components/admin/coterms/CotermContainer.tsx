@@ -3,7 +3,7 @@ import { LockClosedIcon, LockOpenIcon } from '@heroicons/react/20/solid'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
 import { Coterm } from '@/api/admin/coterms/getCoterms'
 import useCotermsSWR from '@/api/admin/coterms/useCotermsSWR'
@@ -28,6 +28,7 @@ import EditCotermModal from '@/components/admin/coterms/EditCotermModal'
 
 const CotermContainer = () => {
     const { t: tStrings } = useTranslation('strings')
+    const navigate = useNavigate()
     const [isCreating, setIsCreating] = useState(false)
     const [cotermToEdit, setCotermToEdit] = useState<Coterm | null>(null)
     const [cotermToReset, setCotermToReset] = useState<Coterm | null>(null)
@@ -46,7 +47,7 @@ const CotermContainer = () => {
             cell: ({ value, row }) => (
                 <Link
                     to={`/admin/coterms/${row.id}`}
-                    className='link text-foreground'
+                    className='link text-foreground font-semibold hover:text-blue-400 transition'
                 >
                     {value}
                 </Link>
@@ -91,11 +92,14 @@ const CotermContainer = () => {
     const rowActions = ({ row: coterm }: RowActionsProps<Coterm>) => {
         return (
             <Actions>
+                <Menu.Item onClick={() => navigate(`/admin/coterms/${coterm.id}`)}>
+                    Manage Instance
+                </Menu.Item>
                 <Menu.Item onClick={() => setCotermToEdit(coterm)}>
                     {tStrings('edit')}
                 </Menu.Item>
                 <Menu.Item onClick={() => setCotermToReset(coterm)}>
-                    Reset
+                    Reset Token
                 </Menu.Item>
                 <Menu.Divider />
                 <Menu.Item

@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 
 import Menu from '@/components/elements/Menu'
-import ThemeSwitch from '@/components/elements/ThemeSwitch'
 
 interface Props {
     logout: () => void
@@ -37,9 +36,6 @@ const UserDropdown = ({ logout }: Props) => {
                 <span className='font-sans font-extrabold tracking-tight text-white'>{(user.credits ?? 0).toFixed(2)}</span>
                 <span className='text-[10px] font-extrabold text-blue-400 font-sans tracking-wide uppercase'>BOLTs</span>
             </Link>
-
-            {/* Theme Toggle Button */}
-            <ThemeSwitch />
 
             {/* User Dropdown */}
             <Menu width={240} position='bottom-end' withinPortal zIndex={9999} shadow='xl'>

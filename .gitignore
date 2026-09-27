@@ -20,3 +20,6 @@ stats.html
 lang/php_*.json
 .phpunit.cache
 dump.rdb
+/dist
+/index.html
+.agents/mcp_config.json

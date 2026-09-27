@@ -8,6 +8,7 @@ import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
 import { motion } from 'framer-motion'
 import { Modal } from '@mantine/core'
+import useNotify from '@/util/useNotify'
 import {
     UserGroupIcon,
     ChatBubbleLeftRightIcon,
@@ -35,6 +36,7 @@ interface EarnTask {
 }
 
 export const EarnBoltsContainer: React.FC = () => {
+    const notify = useNotify()
     const user = useStoreState(state => state.user.data)
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
@@ -95,7 +97,11 @@ export const EarnBoltsContainer: React.FC = () => {
             })
 
             if (res.data?.success) {
-                alert(res.data.message || `Successfully claimed ${task.reward_bolts} BOLTs!`)
+                notify({
+                    title: 'Reward Claimed!',
+                    message: res.data.message || `Successfully claimed ${task.reward_bolts} BOLTs!`,
+                    color: 'green',
+                })
                 if (res.data.data?.new_balance !== undefined) {
                     updateCredits(res.data.data.new_balance)
                 }
@@ -103,7 +109,11 @@ export const EarnBoltsContainer: React.FC = () => {
             }
         } catch (err: any) {
             const msg = err.response?.data?.message || 'Failed to claim reward. Please verify your requirement eligibility.'
-            alert(msg)
+            notify({
+                title: 'Claim Failed',
+                message: msg,
+                color: 'red',
+            })
         } finally {
             setClaimingKey(null)
         }
@@ -217,7 +227,7 @@ export const EarnBoltsContainer: React.FC = () => {
 
                             {/* Join Official Discord Button */}
                             <a
-                                href='https://discord.gg'
+                                href='https://discord.gg/freevps'
                                 target='_blank'
                                 rel='noreferrer'
                                 className='bg-gradient-to-t from-blue-500 to-blue-600 border border-blue-500 rounded-xl shadow-lg shadow-blue-800 text-white font-bold text-xs px-4 py-2 inline-flex items-center gap-2 transition cursor-pointer active:scale-95'

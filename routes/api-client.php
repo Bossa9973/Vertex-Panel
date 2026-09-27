@@ -115,6 +115,7 @@ Route::prefix('/reseller')->middleware(\Convoy\Http\Middleware\AuthenticateResel
     Route::get('/storefront', [Client\Reseller\ResellerController::class, 'getStorefront']);
     Route::post('/storefront', [Client\Reseller\ResellerController::class, 'saveStorefront']);
     Route::post('/storefront/rotate-token', [Client\Reseller\ResellerController::class, 'rotateStorefrontToken']);
+    Route::get('/nodes', [Client\Reseller\ResellerController::class, 'getNodes']);
 
     // ─── Mini Panel Customer Token Management ─────────────────────────────────
     Route::get('/mini-panel-tokens', [Client\Reseller\MiniPanelController::class, 'listTokens']);
@@ -123,6 +124,9 @@ Route::prefix('/reseller')->middleware(\Convoy\Http\Middleware\AuthenticateResel
 });
 
 Route::get('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'show']);
+Route::get('/pay/{uuid}/status', [Client\Reseller\PublicPaymentLinkController::class, 'status']);
+Route::post('/pay/{uuid}/nowpayments-payment', [Client\Reseller\PublicPaymentLinkController::class, 'createInPagePayment']);
+Route::post('/pay/{uuid}/nowpayments-invoice', [Client\Reseller\PublicPaymentLinkController::class, 'createHostedInvoice']);
 Route::post('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'pay']);
 
 /*

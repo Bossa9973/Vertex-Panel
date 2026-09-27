@@ -12,7 +12,7 @@ const CotermContentBlock: React.FC<Props> = ({ title, children, ...props }) => {
     const { data: coterm } = useCotermSWR()
 
     return (
-        <PageContentBlock title={`${title} | ${coterm.name}`} {...props}>
+        <PageContentBlock title={coterm ? `${title} | ${coterm.name}` : title} {...props}>
             {children}
         </PageContentBlock>
     )

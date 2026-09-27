@@ -47,6 +47,8 @@ import {
     getMiniPanelTokens,
     generateMiniPanelToken,
     revokeMiniPanelToken,
+    getResellerNodes,
+    ResellerNode,
     CoinBalance,
     ResellerPlanConfig,
     PaymentLink,
@@ -76,6 +78,8 @@ export default function ResellerHubContainer() {
     const [links, setLinks] = useState<PaymentLink[]>([])
     const [plans, setPlans] = useState<ResellerPlanConfig[]>([])
     const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null)
+    const [nodes, setNodes] = useState<ResellerNode[]>([])
+    const [selectedNodeId, setSelectedNodeId] = useState<number | null>(null)
     const [serverName, setServerName] = useState('')
     const [selectedCoin, setSelectedCoin] = useState('USDT')
     const [copiedUuid, setCopiedUuid] = useState<string | null>(null)
@@ -124,6 +128,16 @@ export default function ResellerHubContainer() {
                 setSelectedPlanId(plansData.plans[0].vps_plan_id)
             }
 
+            try {
+                const nodesData = await getResellerNodes()
+                setNodes(nodesData.nodes)
+                if (nodesData.nodes.length > 0) {
+                    setSelectedNodeId(nodesData.nodes[0].id)
+                }
+            } catch {
+                // Keep default
+            }
+
             const initialMarkups: any = {}
             plansData.plans.forEach(p => {
                 initialMarkups[p.vps_plan_id] = {
@@ -153,15 +167,15 @@ export default function ResellerHubContainer() {
         setLinkCreating(true)
         setCreatedUrl(null)
         try {
-            // Pick default node (1) and template for demo quick link
             const res = await createResellerPaymentLink({
                 vps_plan_id: selectedPlanId,
-                node_id: 1,
+                node_id: selectedNodeId || 1,
                 template_uuid: '19fb49d7-2d07-414c-adce-ddb4827742cd',
                 server_name: serverName,
                 coin: selectedCoin,
             })
-            setCreatedUrl(res.checkout_url)
+            const publicUrl = `${window.location.origin}/pay/${res.payment_link.uuid}`
+            setCreatedUrl(res.checkout_url || publicUrl)
             setServerName('')
             // refresh links
             const linksData = await getResellerPaymentLinks()
@@ -503,7 +517,7 @@ export default function ResellerHubContainer() {
                         <h4 className="text-md font-bold text-white mb-4 flex items-center gap-2">
                             <Plus className="w-4 h-4 text-cyan-400" /> Generate Server Payment Link for Client
                         </h4>
-                        <form onSubmit={handleCreateLink} className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <form onSubmit={handleCreateLink} className="grid grid-cols-1 md:grid-cols-5 gap-4">
                             <div>
                                 <label className="text-xs text-slate-400 mb-1 block">Target VPS Plan</label>
                                 <select
@@ -513,9 +527,24 @@ export default function ResellerHubContainer() {
                                 >
                                     {plans.map(p => (
                                         <option key={p.vps_plan_id} value={p.vps_plan_id}>
-                                            {p.name} — Retail: ${p.custom_price}/mo ({p.model_type === 'zero_cost' ? `${p.markup_percent}% Markup` : 'Own Inv'})
+                                            {p.name} — ${p.custom_price}/mo ({p.model_type === 'zero_cost' ? `${p.markup_percent}% Markup` : 'Own Inv'})
                                         </option>
                                     ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="text-xs text-slate-400 mb-1 block">Datacenter Node</label>
+                                <select
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                                    value={selectedNodeId || ''}
+                                    onChange={e => setSelectedNodeId(Number(e.target.value))}
+                                >
+                                    {nodes.map(n => (
+                                        <option key={n.id} value={n.id}>
+                                            {n.name} ({n.location})
+                                        </option>
+                                    ))}
+                                    {nodes.length === 0 && <option value="1">Primary High-Performance Node</option>}
                                 </select>
                             </div>
                             <div>
@@ -534,7 +563,7 @@ export default function ResellerHubContainer() {
                                     value={selectedCoin}
                                     onChange={e => setSelectedCoin(e.target.value)}
                                 >
-                                    <option value="USDT">USDT</option>
+                                    <option value="USDT">USDT (TRC-20 / ERC-20)</option>
                                     <option value="SOL">SOL (Solana)</option>
                                     <option value="BTC">BTC (Bitcoin)</option>
                                     <option value="LTC">LTC (Litecoin)</option>
@@ -545,34 +574,54 @@ export default function ResellerHubContainer() {
                                 <button
                                     type="submit"
                                     disabled={linkCreating || !serverName}
-                                    className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg text-sm transition"
+                                    className="w-full bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-bold py-2 rounded-lg text-sm transition shadow-lg shadow-cyan-500/20"
                                 >
-                                    {linkCreating ? 'Generating...' : 'Generate Payment Link'}
+                                    {linkCreating ? 'Generating...' : 'Generate Link'}
                                 </button>
                             </div>
                         </form>
 
+                        <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-800/80 pt-3">
+                            <span className="flex items-center gap-1.5">
+                                <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+                                Gateway: <strong className="text-slate-300">NOWPayments Crypto Engine</strong> (Direct in-page QR + Hosted Invoice)
+                            </span>
+                            <span className="font-mono text-cyan-400">Zero foreign exchange slippage</span>
+                        </div>
+
                         {createdUrl && (
                             <div className="mt-4 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between">
                                 <div className="truncate mr-4">
-                                    <span className="text-xs text-emerald-400 font-bold block mb-1">Generated Link Ready:</span>
+                                    <span className="text-xs text-emerald-400 font-bold block mb-1">Payment Link Ready for Client:</span>
                                     <span className="text-sm font-mono text-white truncate">{createdUrl}</span>
                                 </div>
-                                <button
-                                    onClick={() => copyToClipboard(createdUrl, 'new')}
-                                    className="bg-emerald-500 text-slate-950 font-bold text-xs shrink-0 px-3 py-1.5 rounded-lg flex items-center"
-                                >
-                                    {copiedUuid === 'new' ? <Check className="w-4 h-4 mr-1" /> : <Copy className="w-4 h-4 mr-1" />}
-                                    Copy Link
-                                </button>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                        onClick={() => copyToClipboard(createdUrl, 'new')}
+                                        className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-lg flex items-center transition"
+                                    >
+                                        {copiedUuid === 'new' ? <Check className="w-4 h-4 mr-1" /> : <Copy className="w-4 h-4 mr-1" />}
+                                        Copy Link
+                                    </button>
+                                    <a
+                                        href={createdUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="bg-slate-800 hover:bg-slate-700 text-white text-xs px-3 py-1.5 rounded-lg flex items-center transition border border-slate-700"
+                                    >
+                                        <ExternalLink className="w-3.5 h-3.5 mr-1" />
+                                        Open
+                                    </a>
+                                </div>
                             </div>
                         )}
                     </Card>
 
                     {/* Payment Links Table */}
                     <Card className="bg-slate-900/60 border-slate-800 rounded-2xl overflow-hidden">
-                        <div className="p-4 border-b border-slate-800">
+                        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
                             <h4 className="font-bold text-white text-sm">Active & Historic Payment Links</h4>
+                            <span className="text-xs text-slate-400 font-mono">NOWPayments Powered</span>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse text-sm">
@@ -584,7 +633,7 @@ export default function ResellerHubContainer() {
                                         <th className="p-3">Reseller Profit</th>
                                         <th className="p-3">Coin</th>
                                         <th className="p-3">Status</th>
-                                        <th className="p-3">Action</th>
+                                        <th className="p-3 text-right">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -619,13 +668,26 @@ export default function ResellerHubContainer() {
                                                             </Badge>
                                                         )}
                                                     </td>
-                                                    <td className="p-3">
-                                                        <button
-                                                            onClick={() => copyToClipboard(url, link.uuid)}
-                                                            className="text-xs bg-slate-950 border border-slate-800 text-slate-300 hover:text-white px-2.5 py-1 rounded-md flex items-center"
-                                                        >
-                                                            {copiedUuid === link.uuid ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                                                        </button>
+                                                    <td className="p-3 text-right">
+                                                        <div className="flex items-center justify-end gap-2">
+                                                            <button
+                                                                onClick={() => copyToClipboard(url, link.uuid)}
+                                                                title="Copy Public Checkout Link"
+                                                                className="text-xs bg-slate-950 border border-slate-800 text-slate-300 hover:text-white px-2.5 py-1 rounded-md flex items-center transition"
+                                                            >
+                                                                {copiedUuid === link.uuid ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                                                                {copiedUuid === link.uuid ? 'Copied' : 'Copy'}
+                                                            </button>
+                                                            <a
+                                                                href={url}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                title="Open Checkout Page"
+                                                                className="text-xs bg-slate-950 border border-slate-800 text-slate-400 hover:text-white p-1 rounded-md transition"
+                                                            >
+                                                                <ExternalLink className="w-3.5 h-3.5" />
+                                                            </a>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             )

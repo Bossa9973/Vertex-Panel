@@ -110,8 +110,52 @@ export const getResellerWithdrawals = (): Promise<{ withdrawals: { data: Reselle
     return http.get('/api/client/reseller/withdrawals').then(res => res.data)
 }
 
+export interface ResellerNode {
+    id: number
+    name: string
+    location: string
+}
+
+export const getResellerNodes = (): Promise<{ nodes: ResellerNode[] }> => {
+    return http.get('/api/client/reseller/nodes').then(res => res.data)
+}
+
 export const getPublicPaymentLinkDetails = (uuid: string): Promise<any> => {
     return http.get(`/api/client/pay/${uuid}`).then(res => res.data)
+}
+
+export const createInPageCryptoPayment = (uuid: string, coin?: string): Promise<{
+    payment_id: string
+    payment_status: string
+    pay_address: string
+    pay_amount: number
+    pay_currency: string
+    network?: string
+    qr_code_url: string
+    status: string
+}> => {
+    return http.post(`/api/client/pay/${uuid}/nowpayments-payment`, { coin }).then(res => res.data)
+}
+
+export const createHostedInvoice = (uuid: string): Promise<{ invoice_url: string; status: string }> => {
+    return http.post(`/api/client/pay/${uuid}/nowpayments-invoice`).then(res => res.data)
+}
+
+export const getPaymentLinkStatus = (uuid: string): Promise<{
+    status: 'pending' | 'paid' | 'expired'
+    nowpayments_status: string
+    paid_at?: string
+    server_id?: number
+    server?: {
+        name: string
+        hostname: string
+        ip?: string
+        status?: string
+    }
+    mini_panel_token?: string
+    mini_panel_url?: string
+}> => {
+    return http.get(`/api/client/pay/${uuid}/status`).then(res => res.data)
 }
 
 export const processPublicPaymentLink = (uuid: string, data: { account_password: string }): Promise<any> => {

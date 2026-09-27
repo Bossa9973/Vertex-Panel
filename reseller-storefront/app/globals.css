@@ -3,30 +3,27 @@
 @theme {
   --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
   --font-manrope: 'Manrope', system-ui, -apple-system, sans-serif;
-  --font-cabin: 'Cabin', system-ui, sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
   --color-purple-primary: #7b39fc;
+  --color-purple-hover: #8e52ff;
   --color-orange-accent: #f87b52;
-  --color-navy-dark: #0b0f19;
-  --color-navy-card: #0d1222;
-  --color-dark-canvas: #06070a;
+  --color-navy-dark: #07090e;
+  --color-navy-card: #0b0f19;
+  --color-dark-canvas: #040508;
 }
 
 :root {
   --primary-purple: #7b39fc;
   --accent-orange: #f87b52;
-  --dark-navy: #0b0f19;
+  --dark-navy: #07090e;
   --font-inter: 'Inter', system-ui, sans-serif;
   --font-manrope: 'Manrope', system-ui, sans-serif;
-  --font-cabin: 'Cabin', system-ui, sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, serif;
 }
 
 .font-inter { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
 .font-manrope { font-family: 'Manrope', system-ui, -apple-system, sans-serif; }
-.font-cabin { font-family: 'Cabin', system-ui, sans-serif; }
-.font-serif { font-family: 'Instrument Serif', Georgia, serif; }
+.font-mono { font-family: 'JetBrains Mono', 'Fira Code', monospace; }
 
 * {
   box-sizing: border-box;

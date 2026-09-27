@@ -1,4 +1,8 @@
-import { TicketIcon, CpuChipIcon, ServerIcon, CircleStackIcon } from '@heroicons/react/24/outline'
+import React from 'react'
+import { Link } from 'react-router-dom'
+import { CpuChipIcon, ServerIcon, CircleStackIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline'
+import { DiscordSvgIcon } from '@/components/elements/DiscordSvgIcon'
+import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 
 interface Props {
     onDeploy: () => void
@@ -9,27 +13,45 @@ const QuickServicesGrid = ({ onDeploy }: Props) => {
 
     return (
         <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6'>
-            {/* Support Tickets Card */}
-            <div className={cardClassName}>
+            {/* Support & Community (Discord) Card */}
+            <div className={`${cardClassName} hover:border-[#5865F2]/40 transition group`}>
                 <div>
                     <div className='flex items-center justify-between mb-3'>
-                        <h3 className='text-sm font-bold text-white flex items-center gap-2'>
-                            <TicketIcon className='w-4 h-4 text-blue-400' /> Support Tickets
-                        </h3>
-                        <button className='border border-neutral-700 rounded-lg text-xs text-gray-400 hover:text-white hover:border-neutral-500 px-3 py-1 bg-neutral-900 transition-all cursor-pointer font-bold'>
-                            View All
-                        </button>
-                    </div>
-                    <div className='space-y-2 mt-3'>
-                        <div className='p-3 bg-neutral-950/60 rounded-xl border border-neutral-800 flex items-center justify-between text-xs'>
-                            <span className='text-gray-200 truncate font-medium'>Server downtime issue</span>
-                            <span className='bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full text-[9px] px-1.5 py-0.5 font-semibold uppercase font-mono'>Open</span>
+                        <div className='w-9 h-9 rounded-xl bg-[#5865F2]/15 border border-[#5865F2]/30 flex items-center justify-center text-[#5865F2] shadow-inner group-hover:scale-105 transition-transform'>
+                            <DiscordSvgIcon className='w-5 h-5 fill-current' />
                         </div>
-                        <div className='p-3 bg-neutral-950/60 rounded-xl border border-neutral-800 flex items-center justify-between text-xs'>
-                            <span className='text-gray-400 truncate font-medium'>Billing - incorrect charge</span>
-                            <span className='bg-neutral-700/50 text-gray-400 border border-neutral-700 rounded-full text-[9px] px-1.5 py-0.5 font-semibold uppercase font-mono'>Closed</span>
-                        </div>
+                        <span className='flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-semibold font-mono'>
+                            <span className='w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse' /> 24/7 Live
+                        </span>
                     </div>
+                    <h3 className='text-sm font-bold text-white font-sans'>Support & Community</h3>
+                    <p className='text-xs text-gray-400 mt-1 leading-relaxed'>
+                        Join our Discord for instant 24/7 assistance, server announcements, and community help.
+                    </p>
+                </div>
+                <div className='mt-4 space-y-2'>
+                    <a
+                        href='https://discord.gg/freevps'
+                        target='_blank'
+                        rel='noreferrer'
+                        className='w-full py-2.5 px-3 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95 shadow-md shadow-[#5865F2]/25 font-sans'
+                    >
+                        <DiscordSvgIcon className='w-4 h-4 fill-current' />
+                        <span>Join Discord Support</span>
+                        <ArrowTopRightOnSquareIcon className='w-3.5 h-3.5 text-white/80' />
+                    </a>
+                    <Link
+                        to='/earn'
+                        className='w-full py-1.5 px-3 rounded-xl bg-neutral-950/70 hover:bg-neutral-800/80 border border-neutral-800 text-gray-300 hover:text-white text-xs font-semibold flex items-center justify-between transition group/btn font-sans'
+                    >
+                        <span className='flex items-center gap-1.5'>
+                            <BoltSvgIcon className='w-3.5 h-3.5 text-amber-400' />
+                            <span>Earn Free Credits</span>
+                        </span>
+                        <span className='text-[10px] text-blue-400 group-hover/btn:translate-x-0.5 transition-transform font-mono font-bold'>
+                            Quests &rarr;
+                        </span>
+                    </Link>
                 </div>
             </div>
 
