@@ -215,7 +215,7 @@ const ServerOverviewContainer = () => {
 
                 {server && (
                     <VpsUpgradeModal
-                        serverId={server.id}
+                        serverId={server.internalId || server.id || server.uuid}
                         serverName={server.name}
                         opened={upgradeModalOpen}
                         onClose={() => setUpgradeModalOpen(false)}

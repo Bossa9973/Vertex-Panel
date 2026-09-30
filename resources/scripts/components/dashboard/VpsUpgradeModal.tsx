@@ -183,8 +183,9 @@ export const VpsUpgradeModal: React.FC<Props> = ({
         setSubmitting(true)
         setError(null)
 
+        const targetServerId = upgradeData?.server.internal_id || upgradeData?.server.id || serverId
         try {
-            const res = await http.post(`/api/client/servers/${serverId}/upgrade`, {
+            const res = await http.post(`/api/client/servers/${targetServerId}/upgrade`, {
                 plan_id: selectedPlanId,
             })
 

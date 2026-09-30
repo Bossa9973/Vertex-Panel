@@ -490,7 +490,7 @@ export const DashboardContainer: React.FC = () => {
                 {upgradeServer && (
                     <Suspense fallback={null}>
                         <VpsUpgradeModal
-                            serverId={upgradeServer.id}
+                            serverId={upgradeServer.internal_id || upgradeServer.id}
                             serverName={upgradeServer.name}
                             opened={!!upgradeServer}
                             onClose={() => setUpgradeServer(null)}

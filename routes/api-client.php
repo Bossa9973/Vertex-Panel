@@ -48,6 +48,8 @@ Route::prefix('/servers/{server}')->middleware(
 )->group(function () {
     Route::get('/', [Client\Servers\ServerController::class, 'index'])->name('servers.show');
     Route::get('/details', [Client\Servers\ServerController::class, 'details']);
+    Route::get('/upgrade-options', [Client\ServerUpgradeController::class, 'getUpgradeOptions']);
+    Route::post('/upgrade', [Client\ServerUpgradeController::class, 'upgrade']);
 
     Route::get('/state', [Client\Servers\ServerController::class, 'getState'])->name('servers.state');
     Route::patch('/state', [Client\Servers\ServerController::class, 'updateState']);

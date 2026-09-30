@@ -7,8 +7,10 @@ use Convoy\Models\Server;
 use Convoy\Models\User;
 use Convoy\Models\VpsPlan;
 use Convoy\Services\Servers\SyncBuildService;
+use Convoy\Services\Servers\ServerSuspensionService;
 use Convoy\Repositories\Proxmox\Server\ProxmoxPowerRepository;
 use Convoy\Enums\Server\PowerAction;
+use Convoy\Enums\Server\SuspensionAction;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,33 +21,67 @@ use Illuminate\Support\Str;
 class ServerUpgradeController extends Controller
 {
     /**
+     * Resolve a server instance safely by numeric ID, short UUID, or full UUID.
+     */
+    protected function resolveServer(Request $request, $id = null): Server
+    {
+        $identifier = $id ?? $request->route('id') ?? $request->route('server');
+        if (is_object($identifier) && $identifier instanceof Server) {
+            return $identifier;
+        }
+
+        if (empty($identifier)) {
+            abort(404, 'Server identifier not provided.');
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        if (!$user) {
+            abort(401, 'Unauthenticated.');
+        }
+
+        $query = Server::with(['node', 'addresses'])
+            ->where(function ($q) use ($identifier) {
+                $q->where('uuid_short', (string) $identifier)
+                  ->orWhere('uuid', (string) $identifier);
+                if (is_numeric($identifier)) {
+                    $q->orWhere('id', (int) $identifier);
+                }
+            });
+
+        // Non-admin users are strictly scoped to their own servers
+        if (!$user->root_admin) {
+            $query->where('user_id', $user->id);
+        }
+
+        $server = $query->first();
+        if (!$server) {
+            abort(404, 'Server not found or access denied.');
+        }
+
+        return $server;
+    }
+
+    /**
      * Get available upgrade options and spec diffs for a specific server.
      */
-    public function getUpgradeOptions(Request $request, $id): JsonResponse
+    public function getUpgradeOptions(Request $request, $id = null): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-
-        /** @var Server $server */
-        $server = Server::with(['node', 'addresses'])
-            ->where('user_id', $user->id)
-            ->where(function ($q) use ($id) {
-                if (is_numeric($id)) {
-                    $q->where('id', (int) $id)->orWhere('uuid', $id);
-                } else {
-                    $q->where('uuid', $id);
-                }
-            })
-            ->firstOrFail();
+        $server = $this->resolveServer($request, $id);
 
         // Calculate current specs
-        $currentCpu = (int) $server->cpu;
+        $currentCpu = max(1, (int) $server->cpu);
         $currentRamMb = $server->memory > 100000
             ? (int) round($server->memory / (1024 * 1024))
             : (int) $server->memory;
+        $currentRamMb = max(1024, $currentRamMb);
+
         $currentDiskGb = $server->disk > 100000
             ? (int) round($server->disk / (1024 * 1024 * 1024))
             : (int) $server->disk;
+        $currentDiskGb = max(10, $currentDiskGb);
 
         // Detect current plan name and price
         $currentPlan = null;
@@ -53,7 +89,7 @@ class ServerUpgradeController extends Controller
 
         if (!empty($server->description) && preg_match('/Plan:\s*([^|]+)/i', $server->description, $matches)) {
             $planName = trim($matches[1]);
-            $currentPlan = VpsPlan::where('name', $planName)->first();
+            $currentPlan = VpsPlan::whereRaw('LOWER(name) = ?', [strtolower($planName)])->first();
         }
 
         if (!$currentPlan && $currentRamMb > 0) {
@@ -68,14 +104,24 @@ class ServerUpgradeController extends Controller
             $currentPrice = 0.0; // Free tier
         }
 
-        // Fetch all plans ordered by price
+        // Fetch all plans ordered by price, ensuring defaults exist
         $allPlans = VpsPlan::orderBy('price', 'asc')->get();
+        if ($allPlans->isEmpty()) {
+            $defaultPlans = [
+                ['name' => 'KVM Starter', 'ram' => 1024, 'cpu' => 1, 'disk' => 25, 'price' => 5.00, 'description' => 'Ideal for micro services, web hosting, and lightweight bots.'],
+                ['name' => 'KVM Pro', 'ram' => 4096, 'cpu' => 2, 'disk' => 50, 'price' => 15.00, 'description' => 'High performance dual-core server for production applications.'],
+                ['name' => 'KVM Enterprise', 'ram' => 8192, 'cpu' => 4, 'disk' => 100, 'price' => 30.00, 'description' => 'Dedicated quad-core performance for resource intensive workloads.'],
+            ];
+            foreach ($defaultPlans as $dp) {
+                VpsPlan::create($dp);
+            }
+            $allPlans = VpsPlan::orderBy('price', 'asc')->get();
+        }
 
         // Filter eligible upgrade plans:
         // 1. Equal or greater disk space (prevent disk shrinking which corrupts filesystems)
         // 2. Higher or equal RAM and CPU
-        // 3. For paid servers: strictly higher price or strictly higher specs
-        // 4. Must not be the identical current plan
+        // 3. Must not be the identical current plan
         $eligiblePlans = $allPlans->filter(function (VpsPlan $plan) use ($server, $currentPlan, $currentCpu, $currentRamMb, $currentDiskGb, $currentPrice) {
             // Cannot shrink disk under any circumstances
             if ((int) $plan->disk < $currentDiskGb) {
@@ -96,7 +142,7 @@ class ServerUpgradeController extends Controller
             $hasSpecImprovement = ($plan->cpu > $currentCpu) || ($plan->ram > $currentRamMb) || ($plan->disk > $currentDiskGb);
 
             if ($server->plan_tier === 'paid') {
-                return (float) $plan->price > $currentPrice || $hasSpecImprovement;
+                return ((float) $plan->price > $currentPrice) || $hasSpecImprovement;
             }
 
             // For free servers, any paid plan is an eligible upgrade
@@ -131,8 +177,10 @@ class ServerUpgradeController extends Controller
 
         return response()->json([
             'server' => [
-                'id'            => $server->id,
+                'id'            => $server->uuid_short ?? $server->id,
+                'internal_id'   => $server->id,
                 'uuid'          => $server->uuid,
+                'uuid_short'    => $server->uuid_short,
                 'name'          => $server->name,
                 'hostname'      => $server->hostname,
                 'plan_tier'     => $server->plan_tier ?? 'free',
@@ -159,55 +207,47 @@ class ServerUpgradeController extends Controller
     /**
      * Process the upgrade for a server.
      */
-    public function upgrade(
-        Request $request,
-        $id,
-        SyncBuildService $buildModificationService,
-        ProxmoxPowerRepository $powerRepository
-    ): JsonResponse {
+    public function upgrade(Request $request, $id = null): JsonResponse
+    {
         $validated = $request->validate([
             'plan_id' => 'required|integer|exists:vps_plans,id',
         ]);
 
         /** @var User $user */
         $user = $request->user();
-
-        /** @var Server $server */
-        $server = Server::with(['node', 'addresses'])
-            ->where('user_id', $user->id)
-            ->where(function ($q) use ($id) {
-                if (is_numeric($id)) {
-                    $q->where('id', (int) $id)->orWhere('uuid', $id);
-                } else {
-                    $q->where('uuid', $id);
-                }
-            })
-            ->firstOrFail();
+        $server = $this->resolveServer($request, $id);
 
         /** @var VpsPlan $targetPlan */
         $targetPlan = VpsPlan::findOrFail($validated['plan_id']);
 
         // Current specs
-        $currentCpu = (int) $server->cpu;
+        $currentCpu = max(1, (int) $server->cpu);
         $currentRamMb = $server->memory > 100000
             ? (int) round($server->memory / (1024 * 1024))
             : (int) $server->memory;
+        $currentRamMb = max(1024, $currentRamMb);
+
         $currentDiskGb = $server->disk > 100000
             ? (int) round($server->disk / (1024 * 1024 * 1024))
             : (int) $server->disk;
+        $currentDiskGb = max(10, $currentDiskGb);
 
         // Current price
         $currentPrice = 0.0;
         if ($server->plan_tier === 'paid') {
+            $currentPlan = null;
             if (!empty($server->description) && preg_match('/Plan:\s*([^|]+)/i', $server->description, $matches)) {
-                $p = VpsPlan::where('name', trim($matches[1]))->first();
-                if ($p) {
-                    $currentPrice = (float) $p->price;
-                }
+                $planName = trim($matches[1]);
+                $currentPlan = VpsPlan::whereRaw('LOWER(name) = ?', [strtolower($planName)])->first();
             }
-            if ($currentPrice <= 0.0) {
-                $currentPrice = 10.00;
+
+            if (!$currentPlan && $currentRamMb > 0) {
+                $currentPlan = VpsPlan::where('ram', '<=', $currentRamMb)
+                    ->orderBy('ram', 'desc')
+                    ->first();
             }
+
+            $currentPrice = $currentPlan ? (float) $currentPlan->price : 10.00;
         }
 
         // Check disk shrinking constraint
@@ -276,11 +316,25 @@ class ServerUpgradeController extends Controller
                     $server->description = "Plan: {$targetPlan->name} | " . ($server->description ?? '');
                 }
 
+                $wasSuspended = ($server->status === 'suspended');
+
                 // If upgrading free tier to paid, convert to 30-day paid cycle and clear 72h activity check
                 if ($server->plan_tier !== 'paid') {
                     $server->plan_tier           = 'paid';
                     $server->activity_expires_at = null;
                     $server->expires_at          = Carbon::now()->addDays(30);
+                    $server->status              = null;
+                    $server->suspended_at        = null;
+                    $server->deletion_deadline_at = null;
+                    $server->reactivation_codes_completed = 0;
+                } else {
+                    if (!$server->expires_at || Carbon::parse($server->expires_at)->isPast()) {
+                        $server->expires_at = Carbon::now()->addDays(30);
+                    }
+                    if ($wasSuspended) {
+                        $server->status       = null;
+                        $server->suspended_at = null;
+                    }
                 }
 
                 $server->save();
@@ -289,6 +343,7 @@ class ServerUpgradeController extends Controller
                 try {
                     \Convoy\Facades\Activity::event('server:upgrade')
                         ->actor($freshUser)
+                        ->subject($server)
                         ->description("Upgraded VPS '{$server->name}' to plan {$targetPlan->name} for {$upgradeCost} BOLTs")
                         ->property([
                             'server_id'    => $server->id,
@@ -300,21 +355,27 @@ class ServerUpgradeController extends Controller
                                 'ram_mb'  => (int) $targetPlan->ram,
                                 'disk_gb' => (int) $targetPlan->disk,
                             ],
-                        ]);
+                        ])
+                        ->withRequestMetadata()
+                        ->log();
 
                     if ($upgradeCost > 0) {
                         \Convoy\Facades\Activity::event('bolts:spend-upgrade')
                             ->actor($freshUser)
+                            ->subject($server)
                             ->description("Spent {$upgradeCost} BOLTs upgrading VPS '{$server->name}' to {$targetPlan->name}")
-                            ->property(['amount' => $upgradeCost, 'server_name' => $server->name]);
+                            ->property(['amount' => $upgradeCost, 'server_name' => $server->name])
+                            ->withRequestMetadata()
+                            ->log();
                     }
                 } catch (\Throwable $ae) {
                     Log::warning('Failed logging upgrade activity: ' . $ae->getMessage());
                 }
 
                 return [
-                    'server'     => $server,
-                    'fresh_user' => $freshUser,
+                    'server'        => $server,
+                    'fresh_user'    => $freshUser,
+                    'was_suspended' => $wasSuspended,
                 ];
             });
 
@@ -322,10 +383,22 @@ class ServerUpgradeController extends Controller
             $updatedServer = $result['server'];
             /** @var User $updatedUser */
             $updatedUser   = $result['fresh_user'];
+            $wasSuspended  = $result['was_suspended'];
+
+            // Unsuspend in Proxmox if it was previously suspended
+            if ($wasSuspended) {
+                try {
+                    app(ServerSuspensionService::class)
+                        ->toggle($updatedServer, SuspensionAction::UNSUSPEND);
+                } catch (\Throwable $se) {
+                    Log::warning("Could not automatically unsuspend server #{$updatedServer->id} in Proxmox: " . $se->getMessage());
+                }
+            }
 
             // Sync hardware changes to Proxmox
             try {
-                $buildModificationService->handle($updatedServer);
+                $service = app(SyncBuildService::class);
+                $service->handle($updatedServer);
             } catch (\Throwable $pe) {
                 Log::error("Failed syncing build modification in Proxmox for server #{$updatedServer->id}: " . $pe->getMessage());
             }
@@ -333,7 +406,8 @@ class ServerUpgradeController extends Controller
             // Always automatically restart VM so new CPU, RAM, and expanded disk take effect immediately
             $rebootInitiated = false;
             try {
-                $powerRepository->setServer($updatedServer)->send(PowerAction::RESTART);
+                $power = app(ProxmoxPowerRepository::class);
+                $power->setServer($updatedServer)->send(PowerAction::RESTART);
                 $rebootInitiated = true;
             } catch (\Throwable $pwe) {
                 Log::warning("Could not automatically reboot server #{$updatedServer->id} after upgrade: " . $pwe->getMessage());
@@ -345,7 +419,8 @@ class ServerUpgradeController extends Controller
                 'reboot_initiated' => $rebootInitiated,
                 'remaining_bolts'  => (float) $updatedUser->credits,
                 'server'           => [
-                    'id'          => $updatedServer->id,
+                    'id'          => $updatedServer->uuid_short ?? $updatedServer->id,
+                    'internal_id' => $updatedServer->id,
                     'name'        => $updatedServer->name,
                     'plan_tier'   => $updatedServer->plan_tier,
                     'cpu'         => (int) $updatedServer->cpu,
