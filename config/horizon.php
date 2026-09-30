@@ -183,9 +183,9 @@ return [
             'connection' => 'redis',
             'queue' => ['backups'],
             'balance' => 'simple',
-            'processes' => 1,
+            'processes' => (int) env('HORIZON_BACKUP_PROCESSES', 1),
             'minProcesses' => 1,
-            'maxProcesses' => 1,
+            'maxProcesses' => (int) env('HORIZON_BACKUP_PROCESSES', 1),
             'memory' => 256,
             'tries' => 1,
             'timeout' => 3600,
@@ -202,9 +202,9 @@ return [
             ],
             'supervisor-backups' => [
                 'balance' => 'simple',
-                'processes' => 1,
+                'processes' => (int) env('HORIZON_BACKUP_PROCESSES', 1),
                 'minProcesses' => 1,
-                'maxProcesses' => 1,
+                'maxProcesses' => (int) env('HORIZON_BACKUP_PROCESSES', 1),
             ],
         ],
 
