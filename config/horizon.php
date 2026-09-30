@@ -168,12 +168,10 @@ return [
         'supervisor-general' => [
             'connection' => 'redis',
             'queue' => ['high', 'default', 'low', 'notifications'],
-            'balance' => 'auto',
-            'autoScalingStrategy' => 'time',
-            'minProcesses' => (int) env('HORIZON_MIN_PROCESSES', 1),
-            'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 2),
-            'balanceMaxShift' => 1,
-            'balanceCooldown' => 3,
+            'balance' => 'simple',
+            'processes' => (int) env('HORIZON_GENERAL_PROCESSES', 1),
+            'minProcesses' => 1,
+            'maxProcesses' => (int) env('HORIZON_GENERAL_PROCESSES', 1),
             'memory' => 128,
             'tries' => 3,
             'timeout' => 180,
@@ -196,9 +194,10 @@ return [
     'environments' => [
         'production' => [
             'supervisor-general' => [
-                'balance' => 'auto',
-                'minProcesses' => (int) env('HORIZON_MIN_PROCESSES', 1),
-                'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 2),
+                'balance' => 'simple',
+                'processes' => (int) env('HORIZON_GENERAL_PROCESSES', 1),
+                'minProcesses' => 1,
+                'maxProcesses' => (int) env('HORIZON_GENERAL_PROCESSES', 1),
             ],
             'supervisor-backups' => [
                 'balance' => 'simple',
