@@ -312,18 +312,22 @@ class ServerUpgradeController extends Controller
 
                 $wasSuspended = ($server->status === 'suspended');
 
-                // Keep plan_tier unchanged — free servers stay free, paid servers stay paid.
-                // Only handle suspension recovery for paid servers.
-                if ($server->plan_tier === 'paid') {
-                    if (!$server->expires_at || Carbon::parse($server->expires_at)->isPast()) {
+                // Upgrading to a paid plan transitions the server to 'paid' tier:
+                // Clears 72-hour activity renewal requirement, resets reactivation steps, and gives 30 days validity.
+                if ((float) $targetPlan->price > 0 || $upgradeCost > 0 || $server->plan_tier === 'paid') {
+                    $server->plan_tier = 'paid';
+                    $server->activity_expires_at = null;
+                    $server->reactivation_codes_completed = 0;
+
+                    if (!$server->expires_at || Carbon::parse($server->expires_at)->isPast() || Carbon::parse($server->expires_at)->diffInDays(Carbon::now()) < 30) {
                         $server->expires_at = Carbon::now()->addDays(30);
                     }
+
                     if ($wasSuspended) {
                         $server->status       = null;
                         $server->suspended_at = null;
                     }
                 }
-                // Free servers: hardware is upgraded but tier/lifecycle is preserved as-is.
 
                 $server->save();
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useStoreState, useStoreActions } from '@/state'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import http from '@/api/http'
@@ -6,7 +7,7 @@ import ActiveServicesTable, { ServerItem } from '@/components/dashboard/ActiveSe
 import PromoBannersRow from '@/components/dashboard/PromoBannersRow'
 import QuickServicesGrid from '@/components/dashboard/QuickServicesGrid'
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
-import { RocketLaunchIcon } from '@heroicons/react/24/outline'
+import { RocketLaunchIcon, EnvelopeIcon } from '@heroicons/react/24/outline'
 import { AlertTriangle, RotateCw } from 'lucide-react'
 import { Modal } from '@mantine/core'
 import useNotify from '@/util/useNotify'
@@ -101,6 +102,9 @@ export const DashboardContainer: React.FC = () => {
     const [upgradeServer, setUpgradeServer] = useState<ServerItem | null>(null)
     const [renewingId, setRenewingId] = useState<number | null>(null)
     const notify = useNotify()
+    const location = useLocation()
+    const navigate = useNavigate()
+    const [sendingVerification, setSendingVerification] = useState(false)
 
     const userCredits = user?.credits ?? 0
 
@@ -294,6 +298,51 @@ export const DashboardContainer: React.FC = () => {
         fetchServers()
     }, [])
 
+    useEffect(() => {
+        const params = new URLSearchParams(location.search)
+        const success = params.get('success')
+        const error = params.get('error')
+        const verified = params.get('verified')
+
+        if (success) {
+            notify({
+                title: verified ? 'Email Verified!' : 'Success',
+                message: success,
+                color: 'green',
+            })
+        }
+        if (error) {
+            notify({
+                title: 'Error',
+                message: error,
+                color: 'red',
+            })
+        }
+        if (success || error || verified) {
+            navigate('/', { replace: true })
+        }
+    }, [location.search])
+
+    const handleResendVerification = async () => {
+        setSendingVerification(true)
+        try {
+            const res = await http.post('/api/client/email/resend-verification')
+            notify({
+                title: 'Verification Link Sent',
+                message: res.data?.message || 'Check your inbox for the verification link.',
+                color: 'green',
+            })
+        } catch (err: any) {
+            notify({
+                title: 'Failed to Send',
+                message: err.response?.data?.message || 'Could not send verification email.',
+                color: 'red',
+            })
+        } finally {
+            setSendingVerification(false)
+        }
+    }
+
     const handleRenew = (srv: ServerItem) => {
         if (renewingId) return
         if (userCredits < srv.price) {
@@ -381,6 +430,31 @@ export const DashboardContainer: React.FC = () => {
                         <RocketLaunchIcon className='w-5 h-5' /> Deploy VPS
                     </button>
                 </div>
+
+                {user && user.is_email_verified === false && (
+                    <div className='mb-6 p-4 rounded-2xl bg-amber-950/30 border border-amber-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 font-sans shadow-[0px_0px_40px_-15px_rgba(245,158,11,0.2)]'>
+                        <div className='flex items-center gap-3.5'>
+                            <div className='w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0'>
+                                <EnvelopeIcon className='w-5 h-5' />
+                            </div>
+                            <div>
+                                <h4 className='text-sm font-bold text-amber-300 font-sans'>
+                                    Verify Your Email Address
+                                </h4>
+                                <p className='text-xs text-amber-200/80 mt-0.5 leading-relaxed'>
+                                    Complete email verification to claim your <span className='text-amber-400 font-bold'>10.00 BOLTs</span> welcome bonus and activate full account privileges.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            onClick={handleResendVerification}
+                            disabled={sendingVerification}
+                            className='px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold text-xs shrink-0 cursor-pointer active:scale-95 transition-all disabled:opacity-50'
+                        >
+                            {sendingVerification ? 'Sending...' : 'Resend Verification Email'}
+                        </button>
+                    </div>
+                )}
 
                 <PromoBannersRow />
 

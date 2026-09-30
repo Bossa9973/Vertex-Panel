@@ -54,7 +54,6 @@ class PublicPaymentLinkController extends Controller
                 'selling_price'          => (float) $link->selling_price,
                 'coin'                   => $link->coin,
                 'status'                 => $link->status,
-                'maxelpay_status'        => $link->maxelpay_status ?? 'pending',
                 'nowpayments_status'     => $link->nowpayments_status ?? 'pending',
                 'nowpayments_payment_id' => $link->nowpayments_payment_id,
                 'checkout_url'           => $link->checkout_url,
@@ -62,7 +61,6 @@ class PublicPaymentLinkController extends Controller
                 'pay_amount'             => $link->pay_amount ? (float) $link->pay_amount : null,
                 'pay_currency'           => $link->pay_currency,
                 'qr_code_url'            => $link->qr_code_url,
-                'maxelpay_session_id'    => $link->maxelpay_session_id,
                 'paid_at'                => $link->paid_at,
                 'reseller_name'          => $link->reseller ? $link->reseller->name : 'Vertex Host Partner',
                 'nowpayments_enabled'    => !empty(config('services.nowpayments.api_key')),
@@ -303,7 +301,9 @@ class PublicPaymentLinkController extends Controller
     }
 
     /**
-     * Complete Payment & Provision Server for End Client (Sandbox / Test Mode)
+     * Complete Payment & Provision Server for End Client.
+     * Direct unverified provisioning is disabled for public users to prevent free server exploits.
+     * All orders must be fulfilled through the verified NOWPayments gateway webhook.
      */
     public function pay(Request $request, string $uuid, ServerCreationService $creationService): JsonResponse
     {
@@ -318,12 +318,22 @@ class PublicPaymentLinkController extends Controller
             ], 400);
         }
 
+        /** @var User|null $clientUser */
+        $clientUser = $request->user();
+
+        // Enforce payment gateway requirement: only root_admin with explicit override can simulate local sandbox payments
+        $isAdminOverride = ($clientUser && $clientUser->root_admin && $request->boolean('admin_sandbox_override', false));
+        if (!$isAdminOverride) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Direct payment simulation is disabled. Payments must be completed through the official NOWPayments gateway.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'account_password' => 'required|string|min:8|max:100',
         ]);
 
-        /** @var User|null $clientUser */
-        $clientUser = $request->user();
         $targetUserId = $clientUser ? $clientUser->id : ($link->client_user_id ?? $link->reseller_id);
 
         /** @var VpsPlan $plan */

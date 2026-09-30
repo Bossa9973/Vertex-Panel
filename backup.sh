@@ -15,7 +15,7 @@
 #                           nodes, promo_codes, discord_tracking, reseller tables,
 #                           settings, admin_roles, backups, ip_addresses, etc.
 #    2. .env              вЂ” APP_KEY (encrypt/decrypt), DB creds, OAuth secrets,
-#                           payment gateway keys (Maxelpay / NowPayments)
+#                           payment gateway keys (NowPayments)
 #    3. storage/app/      вЂ” user-uploaded files and avatars
 #
 #  What is intentionally SKIPPED (all regeneratable):

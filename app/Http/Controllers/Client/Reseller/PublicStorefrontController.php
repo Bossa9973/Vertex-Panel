@@ -168,7 +168,6 @@ class PublicStorefrontController extends Controller
             'markup_amount' => $markupAmount,
             'coin' => $validated['coin'],
             'status' => 'pending',
-            'maxelpay_status' => 'pending',
             'nowpayments_status' => 'pending',
         ]);
 

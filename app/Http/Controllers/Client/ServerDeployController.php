@@ -265,60 +265,15 @@ class ServerDeployController extends Controller
             ], 403);
         }
 
-        // Enforce max VPS instances limit for non-admin users (limit = 2)
-        if (!$user->root_admin) {
-            $existingCount = Server::where('user_id', $user->id)->count();
-            if ($existingCount >= 2) {
-                return response()->json([
-                    'message' => 'Non-admin accounts are limited to a maximum of 2 active VPS instances.',
-                ], 400);
-            }
+        $deployLock = Cache::lock("deploy_lock_{$user->id}", 20);
+        if (!$deployLock->get()) {
+            return response()->json([
+                'message' => 'A server deployment is currently being processed for your account. Please wait a few seconds before trying again.',
+            ], 429);
         }
 
         /** @var VpsPlan $plan */
         $plan = VpsPlan::findOrFail($validated['plan_id']);
-
-        // Enforce resource quotas for free tier servers:
-        // Free users across non-paid instances cannot exceed: 16 CPU cores, 96 GB RAM, 800 GB SSD
-        $freeServers = Server::where('user_id', $user->id)
-            ->where(function ($q) {
-                $q->where('plan_tier', '!=', 'paid')->orWhereNull('plan_tier');
-            })
-            ->get();
-
-        $currentCores = $freeServers->sum(fn($s) => (float) $s->cpu);
-        $currentRamBytes = $freeServers->sum(fn($s) => $s->memory > 100000 ? (int) $s->memory : (int) $s->memory * 1024 * 1024);
-        $currentDiskBytes = $freeServers->sum(fn($s) => $s->disk > 100000 ? (int) $s->disk : (int) $s->disk * 1024 * 1024 * 1024);
-
-        $planCores = (float) $plan->cpu;
-        $planRamBytes = (int) $plan->ram * 1024 * 1024;           // MB -> bytes
-        $planDiskBytes = (int) $plan->disk * 1024 * 1024 * 1024;  // GB -> bytes
-
-        $maxCores = 16.0;
-        $maxRamBytes = 96 * 1024 * 1024 * 1024;    // 96 GB in bytes
-        $maxDiskBytes = 800 * 1024 * 1024 * 1024;  // 800 GB in bytes
-
-        if (($currentCores + $planCores) > $maxCores) {
-            return response()->json([
-                'message' => "Free resource allocation limit exceeded: Maximum CPU core limit is 16 cores (Currently used: {$currentCores} cores, Requested: {$planCores} cores).",
-            ], 422);
-        }
-
-        if (($currentRamBytes + $planRamBytes) > $maxRamBytes) {
-            $usedRamGb = round($currentRamBytes / (1024 * 1024 * 1024), 1);
-            $reqRamGb = round($planRamBytes / (1024 * 1024 * 1024), 1);
-            return response()->json([
-                'message' => "Free resource allocation limit exceeded: Maximum RAM limit is 96 GB (Currently used: {$usedRamGb} GB, Requested: {$reqRamGb} GB).",
-            ], 422);
-        }
-
-        if (($currentDiskBytes + $planDiskBytes) > $maxDiskBytes) {
-            $usedDiskGb = round($currentDiskBytes / (1024 * 1024 * 1024), 1);
-            $reqDiskGb = round($planDiskBytes / (1024 * 1024 * 1024), 1);
-            return response()->json([
-                'message' => "Free resource allocation limit exceeded: Maximum SSD storage limit is 800 GB (Currently used: {$usedDiskGb} GB, Requested: {$reqDiskGb} GB).",
-            ], 422);
-        }
 
         /** @var Node $node */
         $node = Node::with('location')->findOrFail($validated['node_id']);
@@ -379,8 +334,74 @@ class ServerDeployController extends Controller
 
         try {
             $result = DB::transaction(function () use ($user, $plan, $node, $template, $serverData, $validated, $creationService) {
-                // Re-read credits inside the transaction with a row lock to prevent race conditions
+                // Re-read user inside the transaction with a row lock to prevent race conditions
+                /** @var User $freshUser */
                 $freshUser = \Convoy\Models\User::lockForUpdate()->findOrFail($user->id);
+
+                // Enforce max VPS instances limit inside transaction (limit = 2)
+                if (!$freshUser->root_admin) {
+                    $existingCount = Server::where('user_id', $freshUser->id)->count();
+                    if ($existingCount >= 2) {
+                        throw new \Illuminate\Validation\ValidationException(
+                            validator([], []),
+                            response()->json([
+                                'message' => 'Non-admin accounts are limited to a maximum of 2 active VPS instances.',
+                            ], 400)
+                        );
+                    }
+                }
+
+                // Enforce resource quotas for free tier servers inside the transaction:
+                // Free users across non-paid instances cannot exceed: 16 CPU cores, 96 GB RAM, 800 GB SSD
+                $freeServers = Server::where('user_id', $freshUser->id)
+                    ->where(function ($q) {
+                        $q->where('plan_tier', '!=', 'paid')->orWhereNull('plan_tier');
+                    })
+                    ->lockForUpdate()
+                    ->get();
+
+                $currentCores = $freeServers->sum(fn($s) => (float) $s->cpu);
+                $currentRamBytes = $freeServers->sum(fn($s) => $s->memory > 100000 ? (int) $s->memory : (int) $s->memory * 1024 * 1024);
+                $currentDiskBytes = $freeServers->sum(fn($s) => $s->disk > 100000 ? (int) $s->disk : (int) $s->disk * 1024 * 1024 * 1024);
+
+                $planCores = (float) $plan->cpu;
+                $planRamBytes = (int) $plan->ram * 1024 * 1024;           // MB -> bytes
+                $planDiskBytes = (int) $plan->disk * 1024 * 1024 * 1024;  // GB -> bytes
+
+                $maxCores = 16.0;
+                $maxRamBytes = 96 * 1024 * 1024 * 1024;    // 96 GB in bytes
+                $maxDiskBytes = 800 * 1024 * 1024 * 1024;  // 800 GB in bytes
+
+                if (($currentCores + $planCores) > $maxCores) {
+                    throw new \Illuminate\Validation\ValidationException(
+                        validator([], []),
+                        response()->json([
+                            'message' => "Free resource allocation limit exceeded: Maximum CPU core limit is 16 cores (Currently used: {$currentCores} cores, Requested: {$planCores} cores).",
+                        ], 422)
+                    );
+                }
+
+                if (($currentRamBytes + $planRamBytes) > $maxRamBytes) {
+                    $usedRamGb = round($currentRamBytes / (1024 * 1024 * 1024), 1);
+                    $reqRamGb = round($planRamBytes / (1024 * 1024 * 1024), 1);
+                    throw new \Illuminate\Validation\ValidationException(
+                        validator([], []),
+                        response()->json([
+                            'message' => "Free resource allocation limit exceeded: Maximum RAM limit is 96 GB (Currently used: {$usedRamGb} GB, Requested: {$reqRamGb} GB).",
+                        ], 422)
+                    );
+                }
+
+                if (($currentDiskBytes + $planDiskBytes) > $maxDiskBytes) {
+                    $usedDiskGb = round($currentDiskBytes / (1024 * 1024 * 1024), 1);
+                    $reqDiskGb = round($planDiskBytes / (1024 * 1024 * 1024), 1);
+                    throw new \Illuminate\Validation\ValidationException(
+                        validator([], []),
+                        response()->json([
+                            'message' => "Free resource allocation limit exceeded: Maximum SSD storage limit is 800 GB (Currently used: {$usedDiskGb} GB, Requested: {$reqDiskGb} GB).",
+                        ], 422)
+                    );
+                }
 
                 if ((float) $freshUser->credits < (float) $plan->price) {
                     throw new \Illuminate\Validation\ValidationException(
@@ -501,11 +522,15 @@ class ServerDeployController extends Controller
                 'user_credits'    => (float) $user->credits,
                 'ptero_deploy_id' => $pteroDeploy?->id,
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $e->getResponse();
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("Server provisioning failed for user ID {$user->id}: " . $e->getMessage(), ['exception' => $e]);
             return response()->json([
                 'message' => 'Server provisioning failed due to a hypervisor error. Please try again or contact support.',
             ], 500);
+        } finally {
+            optional($deployLock)->release();
         }
     }
 

@@ -210,7 +210,6 @@ class ResellerController extends Controller
             'markup_amount'      => $markupAmount,
             'coin'               => $validated['coin'],
             'status'             => 'pending',
-            'maxelpay_status'    => 'pending',
             'nowpayments_status' => 'pending',
         ]);
 
@@ -266,37 +265,7 @@ class ResellerController extends Controller
 
                 $link->save();
             } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::warning('NOWPayments invoice creation failed, trying Maxelpay or local fallback', [
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        // Fallback to Maxelpay if NOWPayments was not used/failed and Maxelpay is set
-        if ($checkoutUrl === url("/pay/{$uuid}") && !empty(config('services.maxelpay.api_key'))) {
-            try {
-                $maxelpay = app(\Convoy\Services\MaxelpayService::class);
-                $session = $maxelpay->createSession([
-                    'orderId' => "RESELLER-{$uuid}",
-                    'amount' => $sellingPrice,
-                    'currency' => 'USD',
-                    'description' => "VPS: {$validated['server_name']} ({$vpsPlan->name})",
-                    'successUrl' => "{$publicBaseUrl}/pay/{$uuid}?status=success",
-                    'cancelUrl' => "{$publicBaseUrl}/pay/{$uuid}?status=cancelled",
-                    'callbackUrl' => "{$publicBaseUrl}/api/client/webhooks/maxelpay",
-                    'metadata' => [
-                        'reseller_id' => $user->id,
-                        'link_uuid' => $uuid,
-                        'coin' => $validated['coin'],
-                    ],
-                ]);
-
-                $link->maxelpay_session_id = $session['sessionId'];
-                $link->checkout_url = $session['paymentUrl'];
-                $link->save();
-                $checkoutUrl = $session['paymentUrl'];
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::warning('Maxelpay session creation failed, falling back to local checkout', [
+                \Illuminate\Support\Facades\Log::warning('NOWPayments invoice creation failed, falling back to local checkout', [
                     'error' => $e->getMessage(),
                 ]);
                 $link->checkout_url = url("/pay/{$uuid}");

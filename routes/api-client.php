@@ -28,7 +28,10 @@ Route::prefix('/account')->group(function () {
     Route::post('/profile', [Client\AccountController::class, 'updateProfile']);
     Route::post('/unlink', [Client\AccountController::class, 'unlinkProvider']);
     Route::post('/redeem', [Client\AccountController::class, 'redeemPromoCode']);
+    Route::post('/resend-verification', [\Convoy\Http\Controllers\Auth\EmailVerificationController::class, 'resend']);
 });
+
+Route::post('/email/resend-verification', [\Convoy\Http\Controllers\Auth\EmailVerificationController::class, 'resend']);
 
 Route::get('/plans', [Client\ServerDeployController::class, 'getOptions']);
 Route::post('/deploy', [Client\ServerDeployController::class, 'deploy']);
@@ -159,9 +162,6 @@ Route::prefix('/mini-panel/{token}')->group(function () {
 | Payment Gateway Webhooks (no auth, CSRF exempt вЂ” verified by HMAC signature)
 |--------------------------------------------------------------------------
 */
-Route::post('/webhooks/maxelpay', [Client\Reseller\MaxelpayWebhookController::class, 'handle'])
-    ->withoutMiddleware(['auth:sanctum', 'auth', 'verified', \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
-
 Route::post('/webhooks/nowpayments', [Client\Reseller\NowPaymentsWebhookController::class, 'handle'])
     ->withoutMiddleware(['auth:sanctum', 'auth', 'verified', \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
 

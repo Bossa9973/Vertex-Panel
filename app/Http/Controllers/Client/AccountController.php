@@ -29,6 +29,8 @@ class AccountController extends ApiController
                 'google_id' => $user->google_id,
                 'google_email' => $user->google_email,
                 'has_password' => !empty($user->password),
+                'email_verified_at' => $user->email_verified_at ? $user->email_verified_at->toIso8601String() : null,
+                'is_email_verified' => !is_null($user->email_verified_at),
             ],
         ]);
     }
@@ -50,8 +52,19 @@ class AccountController extends ApiController
             ],
         ]);
 
+        $newEmail = strtolower(trim($request->input('email')));
+        $emailChanged = ($user->email !== $newEmail);
+
         $user->name = trim($request->input('name'));
-        $user->email = strtolower(trim($request->input('email')));
+        $user->email = $newEmail;
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+            try {
+                $user->sendEmailVerificationNotification();
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Failed sending verification email after profile email update: ' . $e->getMessage());
+            }
+        }
         $user->save();
 
         \Convoy\Facades\Activity::event('account:profile-update')
@@ -90,10 +103,13 @@ class AccountController extends ApiController
         }
 
         if ($provider === 'discord') {
-            $user->discord_id = null;
-            $user->discord_username = null;
-            $user->save();
-        } elseif ($provider === 'google') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Discord accounts cannot be unlinked once connected. This is enforced to prevent reward abuse and maintain account integrity.',
+            ], 403);
+        }
+
+        if ($provider === 'google') {
             $user->google_id = null;
             $user->google_email = null;
             $user->save();

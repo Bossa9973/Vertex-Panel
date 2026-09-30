@@ -48,7 +48,7 @@ class CreditsController extends Controller
         if (!$user->root_admin) {
             return response()->json([
                 'success' => false,
-                'message' => 'Direct client top-ups are disabled. Please use an official payment gateway (NowPayments or MaxelPay) to add BOLTs credits.',
+                'message' => 'Direct client top-ups are disabled. Please use NOWPayments to add BOLTs credits.',
             ], 403);
         }
 

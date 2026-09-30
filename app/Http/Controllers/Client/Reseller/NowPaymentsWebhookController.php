@@ -179,12 +179,26 @@ class NowPaymentsWebhookController extends Controller
                     Log::warning('NOWPayments IPN: failed creating customer mini panel token', ['error' => $tokenErr->getMessage()]);
                 }
 
-                // Credit reseller profit in the exact coin
+                // Credit reseller profit in the exact coin units
                 $resellerId   = $link->reseller_id;
                 $coin         = strtoupper($link->coin);
-                $profitAmount = $link->model_type === 'own_inventory'
-                    ? (float) $link->selling_price
-                    : (float) $link->markup_amount;
+                $sellingPrice = (float) $link->selling_price;
+                $markupAmount = (float) $link->markup_amount;
+                $isOwnInventory = ($link->model_type === 'own_inventory');
+
+                // Determine crypto units paid
+                $cryptoPaid = (float) ($data['actually_paid'] ?? $data['pay_amount'] ?? $link->pay_amount ?? 0);
+
+                if ($coin === 'USDT') {
+                    $profitAmount = $isOwnInventory ? $sellingPrice : $markupAmount;
+                } else {
+                    if ($cryptoPaid > 0) {
+                        $markupRatio = $sellingPrice > 0 ? ($markupAmount / $sellingPrice) : 0;
+                        $profitAmount = $isOwnInventory ? $cryptoPaid : round($cryptoPaid * $markupRatio, 8);
+                    } else {
+                        $profitAmount = 0.0;
+                    }
+                }
 
                 if ($profitAmount > 0) {
                     $coinBalance = ResellerCoinBalance::where('user_id', $resellerId)

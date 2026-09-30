@@ -16,6 +16,8 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Model as IlluminateModel;
+use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
+use Illuminate\Auth\MustVerifyEmail;
 use Laravel\Sanctum\HasApiTokens;
 use Laravel\Sanctum\NewAccessToken;
 use Convoy\Models\ResellerCoinBalance;
@@ -23,9 +25,9 @@ use Convoy\Models\ResellerCoinBalance;
 /**
  * @mixin Eloquent
  */
-class User extends Model implements AuthenticatableContract, AuthorizableContract
+class User extends Model implements AuthenticatableContract, AuthorizableContract, MustVerifyEmailContract
 {
-    use Authenticatable, Authorizable, HasApiTokens, HasFactory, Notifiable;
+    use Authenticatable, Authorizable, HasApiTokens, HasFactory, Notifiable, MustVerifyEmail;
 
     /**
      * Rules specifically for updating the User model.
@@ -114,6 +116,8 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         }
 
         $data['credits'] = (float) ($this->credits ?? 0);
+        $data['email_verified_at'] = $this->email_verified_at ? $this->email_verified_at->toIso8601String() : null;
+        $data['is_email_verified'] = !is_null($this->email_verified_at);
         $data['discord_id'] = $this->discord_id ?? null;
         $data['discord_username'] = $this->discord_username ?? null;
         $data['google_id'] = $this->google_id ?? null;

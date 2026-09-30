@@ -321,12 +321,20 @@ class SocialLoginController extends Controller
 
                 // Link Discord
                 if ($provider === 'discord' && !empty($socialUser['discord_id'])) {
+                    // Check if current user already has a discord linked
+                    if (!empty($currentUser->discord_id)) {
+                        if ($currentUser->discord_id !== $socialUser['discord_id']) {
+                            return redirect('/account?error=' . urlencode('A Discord account is already permanently bound to your Vertex profile and cannot be changed.'));
+                        }
+                        return redirect('/account?success=' . urlencode('This Discord account is already bound to your profile.'));
+                    }
+
                     $discordConflict = User::where('discord_id', $socialUser['discord_id'])
                         ->where('id', '!=', $currentUser->id)
                         ->first();
 
                     if ($discordConflict) {
-                        $errMsg = 'This Discord account is already linked to another Vertex account. Unlink it there first.';
+                        $errMsg = 'This Discord account is permanently linked to another Vertex account and cannot be transferred or unlinked.';
                         return redirect('/account?error=' . urlencode($errMsg));
                     }
 
@@ -356,21 +364,34 @@ class SocialLoginController extends Controller
                     'name'                  => $socialUser['name'],
                     'email'                 => $socialUser['email'],
                     'password'              => Hash::make(Str::random(32)),
-                    'credits'               => 10.00,
+                    'credits'               => 0.00, // Starts at 0.00 BOLTs; welcome bonus released upon email verification
                     'primary_auth_provider' => $provider,
                     'root_admin'            => false,
                 ]);
 
-                $user->creditTransactions()->create([
-                    'amount'       => 10.00,
-                    'type'         => 'bonus',
-                    'description'  => ucfirst($provider) . ' Social Sign-Up Bonus',
-                    'reference_id' => 'SOCIAL-' . Str::upper(Str::random(8)),
-                ]);
+                // Send email verification notification to release welcome bonus
+                try {
+                    $user->sendEmailVerificationNotification();
+                } catch (\Throwable $e) {
+                    Log::warning('Failed sending verification email on social registration: ' . $e->getMessage());
+                }
             }
 
             // Persist social provider IDs on the user record
             if ($provider === 'discord' && !empty($socialUser['discord_id'])) {
+                // If user already has a different Discord account linked, prevent overwriting
+                if (!empty($user->discord_id) && $user->discord_id !== $socialUser['discord_id']) {
+                    return redirect('/auth/login?error=' . urlencode('Your account is already permanently bound to a different Discord account.'));
+                }
+
+                // If this Discord account belongs to another user, prevent hijacking
+                $discordConflict = User::where('discord_id', $socialUser['discord_id'])
+                    ->where('id', '!=', $user->id)
+                    ->first();
+                if ($discordConflict) {
+                    return redirect('/auth/login?error=' . urlencode('This Discord account is permanently linked to another Vertex account.'));
+                }
+
                 $user->discord_id       = $socialUser['discord_id'];
                 $user->discord_username = $socialUser['discord_username'];
                 $user->save();

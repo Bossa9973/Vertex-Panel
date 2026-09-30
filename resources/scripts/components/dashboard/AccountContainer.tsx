@@ -142,6 +142,14 @@ export const AccountContainer: React.FC = () => {
     }
 
     const handleUnlink = (provider: 'discord' | 'google') => {
+        if (provider === 'discord') {
+            notify({
+                title: 'Action Not Allowed',
+                message: 'Discord accounts cannot be unlinked once connected.',
+                color: 'yellow',
+            })
+            return
+        }
         if (account?.primary_auth_provider === provider) {
             notify({
                 title: 'Action Not Allowed',
@@ -483,13 +491,8 @@ export const AccountContainer: React.FC = () => {
                                             <LockClosedIcon className='w-3.5 h-3.5' /> Primary Method (Locked)
                                         </button>
                                     ) : account.discord_id ? (
-                                        <button
-                                            onClick={() => handleUnlink('discord')}
-                                            disabled={unlinking === 'discord'}
-                                            className='w-full py-2 rounded-xl font-bold text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/25 transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-95'
-                                        >
-                                            <TrashIcon className='w-3.5 h-3.5' />
-                                            {unlinking === 'discord' ? 'Unlinking...' : 'Unlink Discord Account'}
+                                        <button disabled className='w-full py-2 rounded-xl font-bold text-xs bg-neutral-900 text-slate-400 border border-white/5 cursor-not-allowed flex items-center justify-center gap-1.5' title='Discord accounts are permanently bound to your profile for security.'>
+                                            <LockClosedIcon className='w-3.5 h-3.5 text-blue-400' /> Permanently Bound (Locked)
                                         </button>
                                     ) : (
                                         <a

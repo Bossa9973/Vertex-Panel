@@ -180,6 +180,16 @@ class FreeServerActivityService
             throw new Exception('Security Error: This verification link has expired.');
         }
 
+        // Enforce IP matching between session initiation and landing
+        $currentIp = $request->ip();
+        if (!empty($renewal->ip_address) && $currentIp && !in_array($currentIp, ['127.0.0.1', '::1', 'localhost'])) {
+            if ($renewal->ip_address !== $currentIp) {
+                $renewal->update(['status' => ServerActivityRenewal::STATUS_BYPASSED_REJECTED]);
+                Log::warning("Anti-Bypass [Landing Gate]: IP mismatch for renewal session #{$renewal->id}. Session IP: {$renewal->ip_address}, Landing IP: {$currentIp}");
+                throw new Exception('Verification Failed: Network environment mismatch. Verification must be completed on the same device/network where the link was generated.');
+            }
+        }
+
         $shrinkmeEnabled = DB::table('settings')->where('key', 'shrinkme_enabled')->value('value');
         $shrinkmeActive  = ($shrinkmeEnabled !== 'false' && $shrinkmeEnabled !== '0');
         $shrinkmeApiKey  = DB::table('settings')->where('key', 'shrinkme_api_key')->value('value')
@@ -375,17 +385,26 @@ class FreeServerActivityService
             }
         }
 
-        // Minimal Sanity Floor (5 seconds) — prevent microsecond spam attacks
-        // Use shrinkme_landed_at if available (time user arrived at claim page),
-        // otherwise fall back to started_at (time session was created).
+        // Enforce IP matching between session initiation and verification
+        $currentIp = $request->ip();
+        if (!empty($renewal->ip_address) && $currentIp && !in_array($currentIp, ['127.0.0.1', '::1', 'localhost'])) {
+            if ($renewal->ip_address !== $currentIp) {
+                $renewal->update(['status' => ServerActivityRenewal::STATUS_BYPASSED_REJECTED]);
+                Log::warning("Anti-Bypass: IP mismatch for renewal session #{$renewal->id}. Session IP: {$renewal->ip_address}, Verify IP: {$currentIp}");
+                throw new Exception('Verification Failed: Network environment mismatch. Verification must be finished on the same device and IP where the session was initiated.');
+            }
+        }
+
+        // Sanity Floor (30 seconds) — prevent automated bypass services and instant skip bots
+        // Sponsored links require user attention, interstitial page interaction, and waiting out the timer.
         $floorBase = $renewal->shrinkme_landed_at
             ? Carbon::parse($renewal->shrinkme_landed_at)->getTimestamp()
             : Carbon::parse($renewal->started_at)->getTimestamp();
         $elapsed = (int) max(0, Carbon::now()->getTimestamp() - $floorBase);
-        if ($elapsed < 5) {
-            // Do NOT burn the session — a real human could just be fast on a short Shrinkme page.
-            // Just throw without updating status so they can retry in a few seconds.
-            throw new Exception('Verification Failed: Please wait a moment and try again.');
+        if ($elapsed < 30) {
+            $remaining = 30 - $elapsed;
+            // Do NOT burn the session — human is simply navigating the sponsored interstitial.
+            throw new Exception("Verification in progress: Please complete the sponsored steps naturally. You may finalize verification in {$remaining} seconds.");
         }
 
         // ─── Pillar 6: Shrinkme Landing Stamp Gate ────────────────────────────────────

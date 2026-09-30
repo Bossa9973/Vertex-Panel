@@ -47,6 +47,10 @@ class RouteServiceProvider extends ServiceProvider
                 Route::get('/auth/social/{provider}/redirect', [\Convoy\Http\Controllers\Auth\SocialLoginController::class, 'redirect']);
                 Route::get('/auth/social/{provider}/callback', [\Convoy\Http\Controllers\Auth\SocialLoginController::class, 'callback']);
 
+                // Email Verification signed route
+                Route::get('/email/verify/{id}/{hash}', [\Convoy\Http\Controllers\Auth\EmailVerificationController::class, 'verify'])
+                    ->name('verification.verify');
+
                 Route::middleware('guest')->group(base_path('routes/auth.php'));
 
                 Route::middleware(['auth.session'])

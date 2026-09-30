@@ -66,8 +66,17 @@ class BackupController extends ApiController
         return fractal($backup, new BackupTransformer())->respond();
     }
 
+    private function validateBackupServer(Server $server, Backup $backup): void
+    {
+        if ((int) $backup->server_id !== (int) $server->id) {
+            abort(404, 'Backup not found for this server.');
+        }
+    }
+
     public function restore(RestoreBackupRequest $request, Server $server, Backup $backup)
     {
+        $this->validateBackupServer($server, $backup);
+
         $this->restoreFromBackupService->handle($server, $backup);
 
         \Convoy\Facades\Activity::event('server:backup-restore')
@@ -87,6 +96,8 @@ class BackupController extends ApiController
      */
     public function download(Request $request, Server $server, Backup $backup): JsonResponse
     {
+        $this->validateBackupServer($server, $backup);
+
         if ($backup->cloud_status !== 'uploaded') {
             abort(409, 'This backup is not yet available for download. Current status: ' . $backup->cloud_status);
         }
@@ -109,6 +120,8 @@ class BackupController extends ApiController
 
     public function destroy(DeleteBackupRequest $request, Server $server, Backup $backup)
     {
+        $this->validateBackupServer($server, $backup);
+
         $backupName = $backup->name;
         $this->backupDeletionService->handle($backup);
 

@@ -154,41 +154,15 @@ class EarnBoltsController extends ApiController
 
     /**
      * Link / connect user's Discord account.
+     * Manual ID entry is disabled to prevent account spoofing and reward theft.
+     * Official linking is performed exclusively via Discord OAuth (/auth/login/discord).
      */
     public function connectDiscord(Request $request): JsonResponse
     {
-        $request->validate([
-            'discord_id' => 'required|string|digits_between:17,19',
-        ]);
-
-        $user = $request->user();
-        $discordId = trim($request->input('discord_id'));
-        $discordUsername = trim($request->input('discord_username', $discordId));
-
-        // Prevent Discord ID hijacking: check if another user already has this discord_id
-        $existingOtherUser = \Convoy\Models\User::where('discord_id', $discordId)
-            ->where('id', '!=', $user->id)
-            ->first();
-
-        if ($existingOtherUser) {
-            return response()->json([
-                'success' => false,
-                'message' => 'This Discord account is already linked to another Vertex Panel account.',
-            ], 422);
-        }
-
-        $user->discord_id = $discordId;
-        $user->discord_username = $discordUsername;
-        $user->save();
-
         return response()->json([
-            'success' => true,
-            'message' => 'Discord account successfully linked to your profile!',
-            'data' => [
-                'discord_id' => $user->discord_id,
-                'discord_username' => $user->discord_username,
-            ],
-        ]);
+            'success' => false,
+            'message' => 'Manual Discord ID entry is disabled to prevent reward theft. Please authorize using the official Discord OAuth button to link your account securely.',
+        ], 403);
     }
 
     /**

@@ -41,17 +41,16 @@ class RegisterController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'credits' => 10.00, // Welcome bonus credits
+            'credits' => 0.00, // Starts at 0.00 BOLTs; welcome bonus is released upon email verification
             'root_admin' => false,
         ]);
 
-        // Record welcome bonus transaction
-        $user->creditTransactions()->create([
-            'amount' => 10.00,
-            'type' => 'bonus',
-            'description' => 'Welcome Bonus Credits',
-            'reference_id' => 'BONUS-' . Str::upper(Str::random(8)),
-        ]);
+        // Send email verification notification to claim welcome bonus
+        try {
+            $user->sendEmailVerificationNotification();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Failed sending verification email on registration: ' . $e->getMessage());
+        }
 
         Auth::login($user);
         $request->session()->regenerate();

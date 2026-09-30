@@ -144,67 +144,33 @@ export const ConnectDiscordModal: React.FC<Props> = ({
                     )}
 
                     {/* OAuth 1-Click Button */}
-                    <div className='mb-6 p-4 rounded-2xl bg-neutral-900/80 border border-white/10 backdrop-blur-md shadow-lg'>
-                        <div className='flex items-center justify-between gap-4'>
-                            <div>
-                                <h4 className='text-xs font-bold text-white flex items-center gap-1.5'>
-                                    <ShieldCheckIcon className='w-4 h-4 text-[#5865F2]' /> 1-Click Discord OAuth
-                                </h4>
-                                <p className='text-[11px] text-gray-400 mt-0.5'>
-                                    Official authorization via Discord login.
-                                </p>
-                            </div>
+                    <div className='mb-6 p-6 rounded-2xl bg-neutral-900/80 border border-white/10 backdrop-blur-md shadow-lg text-center space-y-4'>
+                        <div className='w-12 h-12 rounded-2xl bg-[#5865F2]/20 border border-[#5865F2]/30 flex items-center justify-center text-[#5865F2] mx-auto shadow-inner'>
+                            <ShieldCheckIcon className='w-6 h-6' />
+                        </div>
+                        <div>
+                            <h4 className='text-sm font-bold text-white'>
+                                Verified Discord Connection
+                            </h4>
+                            <p className='text-xs text-gray-400 mt-1 max-w-sm mx-auto leading-relaxed'>
+                                Authorize securely with your Discord account via OAuth. Manual ID entry is disabled to protect community rewards and prevent account impersonation.
+                            </p>
+                        </div>
+                        <div className='pt-2'>
                             <button
                                 type='button'
                                 onClick={handleOAuthClick}
-                                className='px-4 py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-bold shadow-lg shadow-[#5865F2]/30 transition cursor-pointer flex items-center gap-1.5 shrink-0 active:scale-95'
+                                className='w-full py-3 px-6 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-bold shadow-lg shadow-[#5865F2]/30 transition cursor-pointer flex items-center justify-center gap-2 active:scale-95'
                             >
-                                Authorize <ArrowRightIcon className='w-3.5 h-3.5' />
+                                Authorize via Discord <ArrowRightIcon className='w-4 h-4' />
                             </button>
                         </div>
                     </div>
 
-                    <div className='relative flex py-1 items-center mb-6'>
-                        <div className='flex-grow border-t border-neutral-800'></div>
-                        <span className='flex-shrink mx-3 text-[10px] text-gray-500 font-bold uppercase tracking-wider'>
-                            or enter manually
-                        </span>
-                        <div className='flex-grow border-t border-neutral-800'></div>
+                    <div className='flex items-center justify-center gap-2 text-[11px] text-gray-500 text-center pb-2'>
+                        <ShieldCheckIcon className='w-3.5 h-3.5 text-[#5865F2] shrink-0' />
+                        <span>Protected by Vertex OAuth Guard • Single-account binding</span>
                     </div>
-
-                    {/* Manual ID Input Form */}
-                    <form onSubmit={handleSave} className='space-y-4'>
-                        <div>
-                            <label className='block text-xs font-semibold text-gray-300 mb-1.5'>
-                                Discord User ID or Username:
-                            </label>
-                            <input
-                                type='text'
-                                value={discordInput}
-                                onChange={e => setDiscordInput(e.target.value)}
-                                placeholder='e.g. 102938475610293847 or @username'
-                                className='w-full px-4 py-2.5 rounded-xl text-xs font-mono bg-neutral-950 border border-neutral-800 text-white placeholder:text-gray-600 focus:border-blue-500 focus:outline-none transition'
-                                required
-                            />
-                        </div>
-
-                        <div className='flex items-center justify-end gap-3 pt-2'>
-                            <button
-                                type='button'
-                                onClick={onClose}
-                                className='px-4 py-2.5 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition cursor-pointer'
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type='submit'
-                                disabled={loading}
-                                className='px-6 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-t from-blue-500 to-blue-600 border border-blue-500 text-white shadow-lg shadow-blue-800/40 transition cursor-pointer active:scale-95 disabled:opacity-50'
-                            >
-                                {loading ? 'Saving...' : 'Link Discord Account'}
-                            </button>
-                        </div>
-                    </form>
                 </div>
             </div>
         </Modal>
