@@ -109,10 +109,20 @@ export const ActivityClaimPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session, sig])
 
-    // Request client_nonce from the original dashboard tab via BroadcastChannel (Pillar 1)
+    // Request client_nonce from storage or original dashboard tab via BroadcastChannel (Pillar 1)
     const requestClientNonce = async (targetSession: string): Promise<string | null> => {
-        const localNonce = sessionStorage.getItem('vertex_activity_client_nonce')
-        if (localNonce) return localNonce
+        try {
+            const sessionSpecificNonce = localStorage.getItem(`vertex_activity_client_nonce_${targetSession}`)
+            if (sessionSpecificNonce) return sessionSpecificNonce
+
+            const globalLocalNonce = localStorage.getItem('vertex_activity_client_nonce')
+            if (globalLocalNonce) return globalLocalNonce
+
+            const localNonce = sessionStorage.getItem('vertex_activity_client_nonce')
+            if (localNonce) return localNonce
+        } catch {
+            // Storage access might be restricted in some browsers
+        }
 
         if (typeof BroadcastChannel === 'undefined') return null
 
@@ -126,7 +136,7 @@ export const ActivityClaimPage: React.FC = () => {
                 timer = setTimeout(() => {
                     channel?.close()
                     resolve(null)
-                }, 1200)
+                }, 2000)
 
                 channel.onmessage = (evt) => {
                     if (evt.data?.type === 'CHALLENGE_RESPONSE' && evt.data?.clientNonce) {
@@ -201,6 +211,11 @@ export const ActivityClaimPage: React.FC = () => {
 
             const data = await verifyActivityCallback(session, sig, clientNonce || undefined, gesture, integrity)
             setResult(data)
+            try {
+                localStorage.removeItem(`vertex_activity_client_nonce_${session}`)
+                localStorage.removeItem('vertex_activity_client_nonce')
+                sessionStorage.removeItem('vertex_activity_client_nonce')
+            } catch {}
 
             // Notify dashboard tab that the grant is complete (so it can stop polling early)
             if (typeof BroadcastChannel !== 'undefined') {

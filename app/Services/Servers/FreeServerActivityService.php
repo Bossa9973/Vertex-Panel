@@ -69,7 +69,7 @@ class FreeServerActivityService
             ->first();
 
         if ($recent) {
-            if ($clientNonceHash && empty($recent->client_nonce_hash)) {
+            if ($clientNonceHash) {
                 $recent->update(['client_nonce_hash' => $clientNonceHash]);
             }
 
@@ -238,7 +238,7 @@ class FreeServerActivityService
      * No claim code is returned. The dashboard polls getStatus() to detect completion.
      *
      * Security Pillars:
-     *   1. Two-Tab Active Browser Handshake (client_nonce)
+     *   1. Two-Tab Active Browser Handshake (client_nonce — soft telemetry, does not burn session)
      *   2. Hardware Physical Interaction (isTrusted — synthetic click detection only; trajectory is logged but does not burn)
      *   3. [REMOVED] HTTP Referer check — the verify POST Referer is always the panel domain, never a bypass tool
      *   4. Datacenter / Cloud Proxy ASN Blocker (soft log only, does not burn)
@@ -287,12 +287,19 @@ class FreeServerActivityService
         }
 
         // Pillar 1: Two-Tab Active Browser Handshake (Client Nonce Check)
+        // NOTE: We log client nonce verification for diagnostics but do NOT burn sessions on failure.
+        // Legitimate users frequently hit handshake timeouts or missing nonces due to:
+        //  - Background tab sleeping / memory saver in Chrome/Edge suspends BroadcastChannel
+        //  - Mobile browsers (iOS Safari) freeze background tabs immediately
+        //  - Users close the renewal modal or tab while completing the 1-2 min sponsor link
+        //  - Private browsing or partitioned storage isolates tabs
+        // Pillar 6 (shrinkme_landed_at stamp) + signed token + user auth is the authoritative gate.
         if (!empty($renewal->client_nonce_hash)) {
             $clientNonce = $request->input('client_nonce');
-            if (empty($clientNonce) || !hash_equals($renewal->client_nonce_hash, hash('sha256', (string) $clientNonce))) {
-                $renewal->update(['status' => ServerActivityRenewal::STATUS_BYPASSED_REJECTED]);
-                Log::warning("Anti-Bypass: Client nonce handshake failed for user #{$user->id}");
-                throw new Exception('Verification Failed: Active browser session handshake failed. Links must be completed from the dashboard session where they originated.');
+            if (!empty($clientNonce) && hash_equals($renewal->client_nonce_hash, hash('sha256', (string) $clientNonce))) {
+                Log::info("Anti-Bypass [Pillar 1]: Client nonce handshake verified for user #{$user->id}");
+            } else {
+                Log::info("Anti-Bypass [Pillar 1 - Soft]: Client nonce handshake not available or mismatched for user #{$user->id} — not burning session, Pillar 6 is authoritative.");
             }
         }
 

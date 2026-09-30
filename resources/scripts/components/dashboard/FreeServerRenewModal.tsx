@@ -62,7 +62,10 @@ export const FreeServerRenewModal: React.FC<Props> = ({ opened, server, onClose,
                 const data = evt.data
                 if (!data) return
                 if (data.type === 'CHALLENGE_REQUEST') {
-                    const currentNonce = sessionStorage.getItem('vertex_activity_client_nonce')
+                    const currentNonce =
+                        (data.session ? localStorage.getItem(`vertex_activity_client_nonce_${data.session}`) : null) ||
+                        localStorage.getItem('vertex_activity_client_nonce') ||
+                        sessionStorage.getItem('vertex_activity_client_nonce')
                     if (currentNonce && channel) {
                         channel.postMessage({
                             type: 'CHALLENGE_RESPONSE',
@@ -150,10 +153,19 @@ export const FreeServerRenewModal: React.FC<Props> = ({ opened, server, onClose,
                 typeof crypto !== 'undefined' && crypto.randomUUID
                     ? crypto.randomUUID()
                     : Math.random().toString(36).substring(2) + Date.now().toString(36)
-            sessionStorage.setItem('vertex_activity_client_nonce', clientNonce)
+            try {
+                sessionStorage.setItem('vertex_activity_client_nonce', clientNonce)
+                localStorage.setItem('vertex_activity_client_nonce', clientNonce)
+            } catch {}
 
             const data = await startServerActivitySession(server.internal_id, clientNonce)
             setSession(data)
+
+            if (data?.token) {
+                try {
+                    localStorage.setItem(`vertex_activity_client_nonce_${data.token}`, clientNonce)
+                } catch {}
+            }
 
             // Open Shrinkme link in a new tab
             if (data.shrinkme_url) {
