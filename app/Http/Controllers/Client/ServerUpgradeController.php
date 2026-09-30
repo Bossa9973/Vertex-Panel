@@ -295,21 +295,15 @@ class ServerUpgradeController extends Controller
                     ]);
                 }
 
-                // Update server limits & specifications
+                // Update server hardware specifications (cpu/memory/disk are direct columns)
                 $memoryBytes = (int) $targetPlan->ram * 1024 * 1024;
                 $diskBytes   = (int) $targetPlan->disk * 1024 * 1024 * 1024;
-
-                $limits = is_array($server->limits) ? $server->limits : (json_decode($server->limits, true) ?? []);
-                $limits['cpu']    = (int) $targetPlan->cpu;
-                $limits['memory'] = $memoryBytes;
-                $limits['disk']   = $diskBytes;
 
                 $server->cpu    = (int) $targetPlan->cpu;
                 $server->memory = $memoryBytes;
                 $server->disk   = $diskBytes;
-                $server->limits = $limits;
 
-                // Update description metadata with new plan
+                // Update description metadata with new plan name
                 if (!empty($server->description) && preg_match('/Plan:\s*[^|]+/i', $server->description)) {
                     $server->description = preg_replace('/Plan:\s*[^|]+/i', "Plan: {$targetPlan->name} ", $server->description);
                 } else {
@@ -318,16 +312,9 @@ class ServerUpgradeController extends Controller
 
                 $wasSuspended = ($server->status === 'suspended');
 
-                // If upgrading free tier to paid, convert to 30-day paid cycle and clear 72h activity check
-                if ($server->plan_tier !== 'paid') {
-                    $server->plan_tier           = 'paid';
-                    $server->activity_expires_at = null;
-                    $server->expires_at          = Carbon::now()->addDays(30);
-                    $server->status              = null;
-                    $server->suspended_at        = null;
-                    $server->deletion_deadline_at = null;
-                    $server->reactivation_codes_completed = 0;
-                } else {
+                // Keep plan_tier unchanged — free servers stay free, paid servers stay paid.
+                // Only handle suspension recovery for paid servers.
+                if ($server->plan_tier === 'paid') {
                     if (!$server->expires_at || Carbon::parse($server->expires_at)->isPast()) {
                         $server->expires_at = Carbon::now()->addDays(30);
                     }
@@ -336,6 +323,7 @@ class ServerUpgradeController extends Controller
                         $server->suspended_at = null;
                     }
                 }
+                // Free servers: hardware is upgraded but tier/lifecycle is preserved as-is.
 
                 $server->save();
 
