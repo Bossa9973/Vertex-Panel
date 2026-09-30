@@ -15,6 +15,7 @@ import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 const FreeServerRenewModal = lazy(() => import('@/components/dashboard/FreeServerRenewModal'))
 const SuspendedClaimBackModal = lazy(() => import('@/components/dashboard/SuspendedClaimBackModal'))
+const VpsUpgradeModal = lazy(() => import('@/components/dashboard/VpsUpgradeModal'))
 
 const LOCATION_FLAGS: Record<string, string> = {
     'India': 'https://flagcdn.com/in.svg',
@@ -97,6 +98,7 @@ export const DashboardContainer: React.FC = () => {
     const [freeRenewServer, setFreeRenewServer] = useState<ServerItem | null>(null)
     const [suspendedServer, setSuspendedServer] = useState<ServerItem | null>(null)
     const [renewConfirmServer, setRenewConfirmServer] = useState<ServerItem | null>(null)
+    const [upgradeServer, setUpgradeServer] = useState<ServerItem | null>(null)
     const [renewingId, setRenewingId] = useState<number | null>(null)
     const notify = useNotify()
 
@@ -466,6 +468,7 @@ export const DashboardContainer: React.FC = () => {
                     onDeploy={handleOpenDeploy}
                     onRenewFree={handleRenewFree}
                     onClaimBackSuspended={handleClaimBackSuspended}
+                    onUpgrade={(srv) => setUpgradeServer(srv)}
                 />
 
                 <QuickServicesGrid
@@ -478,6 +481,21 @@ export const DashboardContainer: React.FC = () => {
                             opened={deployModalOpen}
                             onClose={() => setDeployModalOpen(false)}
                             onSuccess={() => {
+                                fetchServers()
+                            }}
+                        />
+                    </Suspense>
+                )}
+
+                {upgradeServer && (
+                    <Suspense fallback={null}>
+                        <VpsUpgradeModal
+                            serverId={upgradeServer.id}
+                            serverName={upgradeServer.name}
+                            opened={!!upgradeServer}
+                            onClose={() => setUpgradeServer(null)}
+                            onSuccess={() => {
+                                setUpgradeServer(null)
                                 fetchServers()
                             }}
                         />

@@ -11,6 +11,7 @@ import ServerTerminalBlock from '@/components/servers/overview/ServerTerminalBlo
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
 import FreeServerRenewModal from '@/components/dashboard/FreeServerRenewModal'
 import SuspendedClaimBackModal from '@/components/dashboard/SuspendedClaimBackModal'
+import VpsUpgradeModal from '@/components/dashboard/VpsUpgradeModal'
 import { Clock, ShieldAlert, AlertTriangle, Sparkles } from 'lucide-react'
 
 const formatTimeRemaining = (totalSecs: number): string => {
@@ -31,6 +32,7 @@ const ServerOverviewContainer = () => {
 
     const [renewModalOpen, setRenewModalOpen] = useState(false)
     const [claimModalOpen, setClaimModalOpen] = useState(false)
+    const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
     const [countdown, setCountdown] = useState<number | null>(null)
 
     const isFree = server && server.planTier !== 'paid'
@@ -151,15 +153,55 @@ const ServerOverviewContainer = () => {
                                         </p>
                                     </div>
                                 </div>
-                                <button
-                                    onClick={() => setRenewModalOpen(true)}
-                                    className='py-2 px-4 rounded-xl bg-neutral-800 hover:bg-neutral-750 border border-neutral-700 hover:border-blue-500/50 text-gray-200 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95'
-                                >
-                                    <Sparkles className='w-3.5 h-3.5 text-blue-400' />
-                                    <span>Renew Activity (72h)</span>
-                                </button>
+                                <div className='flex items-center gap-2 shrink-0'>
+                                    <button
+                                        onClick={() => setRenewModalOpen(true)}
+                                        className='py-2 px-4 rounded-xl bg-neutral-800 hover:bg-neutral-750 border border-neutral-700 hover:border-blue-500/50 text-gray-200 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95'
+                                    >
+                                        <Clock className='w-3.5 h-3.5 text-blue-400' />
+                                        <span>Renew Activity (72h)</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setUpgradeModalOpen(true)}
+                                        className='py-2 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 border border-blue-400 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95 shadow-md shadow-blue-900/40'
+                                    >
+                                        <Sparkles className='w-3.5 h-3.5' />
+                                        <span>Upgrade Plan</span>
+                                    </button>
+                                </div>
                             </div>
                         )}
+                    </div>
+                )}
+
+                {!isFree && server && (
+                    <div className='mb-6 p-4 rounded-2xl bg-neutral-900/70 border border-neutral-800 shadow-[0px_0px_50px_-15px_rgba(59,130,246,0.15)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 backdrop-blur-xl'>
+                        <div className='flex items-center gap-3'>
+                            <div className='p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0'>
+                                <Sparkles className='w-5 h-5' />
+                            </div>
+                            <div>
+                                <div className='flex items-center gap-2'>
+                                    <span className='text-xs font-bold uppercase tracking-wider text-white'>
+                                        Hardware Plan & Scaling
+                                    </span>
+                                    <span className='text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-semibold'>
+                                        Paid Plan Active
+                                    </span>
+                                </div>
+                                <p className='text-xs text-gray-400 mt-0.5'>
+                                    Need more vCPU cores, RAM, or NVMe storage? Upgrade your VPS plan with BOLTs.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type='button'
+                            onClick={() => setUpgradeModalOpen(true)}
+                            className='py-2 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 border border-blue-400 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95 shadow-md shadow-blue-900/40'
+                        >
+                            <Sparkles className='w-3.5 h-3.5' />
+                            <span>Upgrade VPS Plan</span>
+                        </button>
                     </div>
                 )}
 
@@ -170,6 +212,19 @@ const ServerOverviewContainer = () => {
                     <ServerTerminalBlock />
                     {rootAdmin && <ServerAdminBlock />}
                 </div>
+
+                {server && (
+                    <VpsUpgradeModal
+                        serverId={server.id}
+                        serverName={server.name}
+                        opened={upgradeModalOpen}
+                        onClose={() => setUpgradeModalOpen(false)}
+                        onSuccess={() => {
+                            setUpgradeModalOpen(false)
+                            if (server?.uuid) getServer(server.uuid)
+                        }}
+                    />
+                )}
 
                 {isFree && modalServer && (
                     <>

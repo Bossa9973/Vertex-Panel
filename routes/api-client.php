@@ -34,6 +34,8 @@ Route::get('/plans', [Client\ServerDeployController::class, 'getOptions']);
 Route::post('/deploy', [Client\ServerDeployController::class, 'deploy']);
 Route::delete('/servers/{uuid}', [Client\ServerDeployController::class, 'destroy']);
 Route::post('/servers/{id}/renew', [Client\ServerDeployController::class, 'renew']);
+Route::get('/servers/{id}/upgrade-options', [Client\ServerUpgradeController::class, 'getUpgradeOptions']);
+Route::post('/servers/{id}/upgrade', [Client\ServerUpgradeController::class, 'upgrade']);
 Route::post('/servers/{id}/activity/start', [Client\ServerActivityController::class, 'startSession']);
 Route::post('/servers/{id}/activity/claim-code', [Client\ServerActivityController::class, 'claimCode']); // deprecated — returns 410
 Route::get('/servers/{id}/activity/status', [Client\ServerActivityController::class, 'getStatus']);

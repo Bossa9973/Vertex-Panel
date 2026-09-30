@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { RotateCw, Plus, Copy, Check, Layers, EyeOff, AlertTriangle, Clock, ShieldAlert } from 'lucide-react'
+import { RotateCw, Plus, Copy, Check, Layers, EyeOff, AlertTriangle, Clock, ShieldAlert, Sparkles } from 'lucide-react'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 
 export interface ServerItem {
@@ -37,6 +37,7 @@ interface Props {
     onRenew: (srv: ServerItem) => void
     onRenewFree?: (srv: ServerItem) => void
     onClaimBackSuspended?: (srv: ServerItem) => void
+    onUpgrade?: (srv: ServerItem) => void
     renewingId: number | null
 }
 
@@ -313,38 +314,51 @@ const ActiveServicesTable = ({
 
                                             {/* Action */}
                                             <td className='py-3 px-4 text-right align-middle whitespace-nowrap'>
-                                                {srv.plan_tier === 'paid' ? (
-                                                    <button
-                                                        onClick={() => onRenew(srv)}
-                                                        disabled={renewingId === srv.internal_id}
-                                                        className='py-1.5 px-3.5 rounded-xl bg-neutral-900 border border-neutral-700 hover:border-neutral-500 text-gray-300 hover:text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 disabled:opacity-50'
-                                                    >
-                                                        {renewingId === srv.internal_id && (
-                                                            <RotateCw className='w-3 h-3 animate-spin text-blue-400' />
-                                                        )}
-                                                        <span>Renew</span>
-                                                    </button>
-                                                ) : srv.status === 'Suspended' || srv.lifecycle_phase === 'suspended_recovery' || srv.lifecycle_phase === 'pre_delete_critical' ? (
-                                                    <button
-                                                        onClick={() => (onClaimBackSuspended ? onClaimBackSuspended(srv) : onRenew(srv))}
-                                                        className='py-1.5 px-3.5 rounded-xl bg-gradient-to-t from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 shadow-md shadow-blue-900/40 border border-blue-400 active:scale-95 whitespace-nowrap'
-                                                    >
-                                                        <ShieldAlert className='w-3.5 h-3.5' />
-                                                        <span>Claim Back ({srv.reactivation_progress?.display || '3 Links'})</span>
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        onClick={() => (onRenewFree ? onRenewFree(srv) : onRenew(srv))}
-                                                        className={`py-2 px-3.5 rounded-xl border text-xs font-bold cursor-pointer transition-all inline-flex items-center gap-1.5 active:scale-95 ${
-                                                            srv.lifecycle_phase === 'pre_suspend_critical'
-                                                                ? 'bg-gradient-to-t from-rose-600 to-rose-500 text-white border-rose-400 shadow-md shadow-rose-900/40 animate-pulse'
-                                                                : 'bg-neutral-900 border-neutral-700 hover:border-blue-500 text-gray-200 hover:text-white'
-                                                        }`}
-                                                    >
-                                                        <Clock className='w-3.5 h-3.5 text-blue-400' />
-                                                        <span>{srv.lifecycle_phase === 'pre_suspend_critical' ? 'Urgent Renew' : 'Renew (72h)'}</span>
-                                                    </button>
-                                                )}
+                                                <div className='flex items-center justify-end gap-2'>
+                                                    {onUpgrade && (
+                                                        <button
+                                                            type='button'
+                                                            onClick={() => onUpgrade(srv)}
+                                                            title='Upgrade VPS Plan with BOLTs'
+                                                            className='py-1.5 px-3 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 hover:border-blue-400 text-blue-400 hover:text-blue-300 font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 active:scale-95'
+                                                        >
+                                                            <Sparkles className='w-3.5 h-3.5 text-blue-400' />
+                                                            <span>Upgrade</span>
+                                                        </button>
+                                                    )}
+                                                    {srv.plan_tier === 'paid' ? (
+                                                        <button
+                                                            onClick={() => onRenew(srv)}
+                                                            disabled={renewingId === srv.internal_id}
+                                                            className='py-1.5 px-3.5 rounded-xl bg-neutral-900 border border-neutral-700 hover:border-neutral-500 text-gray-300 hover:text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 disabled:opacity-50'
+                                                        >
+                                                            {renewingId === srv.internal_id && (
+                                                                <RotateCw className='w-3 h-3 animate-spin text-blue-400' />
+                                                            )}
+                                                            <span>Renew</span>
+                                                        </button>
+                                                    ) : srv.status === 'Suspended' || srv.lifecycle_phase === 'suspended_recovery' || srv.lifecycle_phase === 'pre_delete_critical' ? (
+                                                        <button
+                                                            onClick={() => (onClaimBackSuspended ? onClaimBackSuspended(srv) : onRenew(srv))}
+                                                            className='py-1.5 px-3.5 rounded-xl bg-gradient-to-t from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-xs cursor-pointer transition-all inline-flex items-center gap-1.5 shadow-md shadow-blue-900/40 border border-blue-400 active:scale-95 whitespace-nowrap'
+                                                        >
+                                                            <ShieldAlert className='w-3.5 h-3.5' />
+                                                            <span>Claim Back ({srv.reactivation_progress?.display || '3 Links'})</span>
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => (onRenewFree ? onRenewFree(srv) : onRenew(srv))}
+                                                            className={`py-2 px-3.5 rounded-xl border text-xs font-bold cursor-pointer transition-all inline-flex items-center gap-1.5 active:scale-95 ${
+                                                                srv.lifecycle_phase === 'pre_suspend_critical'
+                                                                    ? 'bg-gradient-to-t from-rose-600 to-rose-500 text-white border-rose-400 shadow-md shadow-rose-900/40 animate-pulse'
+                                                                    : 'bg-neutral-900 border-neutral-700 hover:border-blue-500 text-gray-200 hover:text-white'
+                                                            }`}
+                                                        >
+                                                            <Clock className='w-3.5 h-3.5 text-blue-400' />
+                                                            <span>{srv.lifecycle_phase === 'pre_suspend_critical' ? 'Urgent Renew' : 'Renew (72h)'}</span>
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     )
