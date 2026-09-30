@@ -12,16 +12,19 @@ import {
     CheckCircleIcon,
     SparklesIcon,
     ArrowPathIcon,
+    ArrowRightIcon,
+    ServerStackIcon,
+    RocketLaunchIcon,
     XMarkIcon,
     ExclamationTriangleIcon,
-    ShieldCheckIcon,
-    RocketLaunchIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
+    ShieldCheckIcon,
 } from '@heroicons/react/24/outline'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 import { Sparkles as SparklesComp } from '@/components/ui/sparkles'
 import { VerticalCutReveal } from '@/components/ui/vertical-cut-reveal'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 export interface UpgradePlanOption {
@@ -36,7 +39,11 @@ export interface UpgradePlanOption {
     diff: { cpu: number; ram: number; disk: number }
 }
 
-export interface CurrentServerSpecs { cpu: number; ram: number; disk: number }
+export interface CurrentServerSpecs {
+    cpu: number
+    ram: number
+    disk: number
+}
 
 export interface UpgradeOptionsResponse {
     server: {
@@ -63,32 +70,52 @@ interface Props {
     onSuccess: () => void
 }
 
-const stepVariants = {
-    enter: (dir: number) => ({ x: dir > 0 ? 35 : -35, opacity: 0, scale: 0.98 }),
-    center: { x: 0, opacity: 1, scale: 1, transition: { duration: 0.38, ease: [0.16, 1, 0.3, 1] } },
-    exit: (dir: number) => ({ x: dir > 0 ? -35 : 35, opacity: 0, scale: 0.98, transition: { duration: 0.22, ease: [0.7, 0, 0.84, 0] } }),
+const stepTitles = [
+    { num: 1, label: '1. Select Plan' },
+    { num: 2, label: '2. Review & Upgrade' },
+]
+
+const StepPillSwitch = ({
+    currentStep,
+    onSelectStep,
+}: {
+    currentStep: number
+    onSelectStep: (step: number) => void
+}) => {
+    return (
+        <div className='flex justify-center my-3'>
+            <div className='relative z-10 mx-auto flex w-fit rounded-full bg-neutral-900/90 border border-gray-700/80 p-1 backdrop-blur-md'>
+                {stepTitles.map(s => {
+                    const isActive = currentStep === s.num
+                    return (
+                        <button
+                            key={s.num}
+                            type='button'
+                            onClick={() => onSelectStep(s.num)}
+                            className={cn(
+                                'relative z-10 w-fit h-9 rounded-full sm:px-5 px-3 py-1 text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5',
+                                isActive ? 'text-white font-bold' : 'text-gray-400 hover:text-gray-200'
+                            )}
+                        >
+                            {isActive && (
+                                <motion.span
+                                    layoutId='upgradeStepSwitch'
+                                    className='absolute top-0 left-0 h-9 w-full rounded-full border-2 shadow-sm shadow-blue-600 border-blue-500 bg-gradient-to-t from-blue-600 to-blue-500'
+                                    transition={{ type: 'spring', stiffness: 400, damping: 30, mass: 0.8 }}
+                                />
+                            )}
+                            <span className='relative flex items-center gap-1.5'>
+                                {s.label}
+                            </span>
+                        </button>
+                    )
+                })}
+            </div>
+        </div>
+    )
 }
 
 const PLANS_PER_PAGE = 3
-const STEP_TITLES = [{ num: 1, label: '1. Select Plan' }, { num: 2, label: '2. Review Specs' }, { num: 3, label: '3. Confirm' }]
-
-const StepPillSwitch = ({ step, onSelectStep, selectedPlan }: { step: number; onSelectStep: (s: number) => void; selectedPlan: UpgradePlanOption | null }) => (
-    <div className='flex justify-center my-3'>
-        <div className='relative z-10 mx-auto flex w-fit rounded-full bg-neutral-900/90 border border-gray-700/80 p-1 backdrop-blur-md'>
-            {STEP_TITLES.map(s => {
-                const isActive = step === s.num
-                const isAccessible = s.num <= step || (s.num === step + 1 && !!selectedPlan)
-                return (
-                    <button key={s.num} type='button' disabled={!isAccessible} onClick={() => isAccessible && onSelectStep(s.num)}
-                        className={cn('relative z-10 w-fit h-9 rounded-full sm:px-5 px-3 py-1 text-xs font-medium transition-all duration-200 flex items-center gap-1.5', isActive ? 'text-white font-bold cursor-pointer' : isAccessible ? 'text-gray-400 hover:text-gray-200 cursor-pointer' : 'text-gray-600 cursor-not-allowed')}>
-                        {isActive && <motion.span layoutId='upgradeStepSwitch' className='absolute top-0 left-0 h-9 w-full rounded-full border-2 shadow-sm shadow-blue-600 border-blue-500 bg-gradient-to-t from-blue-600 to-blue-500' transition={{ type: 'spring', stiffness: 400, damping: 30, mass: 0.8 }} />}
-                        <span className='relative flex items-center gap-1.5'>{s.label}</span>
-                    </button>
-                )
-            })}
-        </div>
-    </div>
-)
 
 export const VpsUpgradeModal: React.FC<Props> = ({ serverId, opened, onClose, onSuccess }) => {
     const navigate = useNavigate()
@@ -96,7 +123,6 @@ export const VpsUpgradeModal: React.FC<Props> = ({ serverId, opened, onClose, on
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
     const [step, setStep] = useState<number>(1)
-    const [dir, setDir] = useState<number>(1)
     const [loading, setLoading] = useState(true)
     const [submitting, setSubmitting] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -111,10 +137,24 @@ export const VpsUpgradeModal: React.FC<Props> = ({ serverId, opened, onClose, on
 
     useEffect(() => {
         if (!opened || !serverId) return
-        setLoading(true); setError(null); setStep(1); setDir(1); setPlanPage(1); setPlanPageDir(1); setSelectedPlanId(null); setUpgradeComplete(false)
+        setLoading(true)
+        setError(null)
+        setStep(1)
+        setPlanPage(1)
+        setPlanPageDir(1)
+        setSelectedPlanId(null)
+        setUpgradeComplete(false)
+
         http.get<UpgradeOptionsResponse>(`/api/client/servers/${serverId}/upgrade-options`)
-            .then(res => { setUpgradeData(res.data); if (res.data.upgrade_plans.length > 0) setSelectedPlanId(res.data.upgrade_plans[0].id) })
-            .catch(err => setError(err.response?.data?.message || err.message || 'Failed to load upgrade options.'))
+            .then(res => {
+                setUpgradeData(res.data)
+                if (res.data.upgrade_plans.length > 0) {
+                    setSelectedPlanId(res.data.upgrade_plans[0].id)
+                }
+            })
+            .catch(err => {
+                setError(err.response?.data?.message || err.message || 'Failed to load upgrade options.')
+            })
             .finally(() => setLoading(false))
     }, [opened, serverId])
 
@@ -124,276 +164,664 @@ export const VpsUpgradeModal: React.FC<Props> = ({ serverId, opened, onClose, on
     const hasEnoughBolts = userCredits >= upgradeCost
     const boltsShortfall = Math.max(0, upgradeCost - userCredits)
     const totalPlans = upgradeData?.upgrade_plans.length ?? 0
-    const totalPages = Math.ceil(totalPlans / PLANS_PER_PAGE)
-    const pagedPlans = upgradeData?.upgrade_plans.slice((planPage - 1) * PLANS_PER_PAGE, planPage * PLANS_PER_PAGE) ?? []
+    const totalPlanPages = Math.max(1, Math.ceil(totalPlans / PLANS_PER_PAGE))
+    const currentPlans = upgradeData?.upgrade_plans.slice((planPage - 1) * PLANS_PER_PAGE, planPage * PLANS_PER_PAGE) ?? []
 
-    const goToStep = (t: number) => { if (t < 1 || t > 3 || (t > step && !selectedPlan)) return; setDir(t > step ? 1 : -1); setStep(t); setError(null) }
+    const handlePlanPageChange = (newPage: number) => {
+        if (newPage < 1 || newPage > totalPlanPages || newPage === planPage) return
+        setPlanPageDir(newPage > planPage ? 1 : -1)
+        setPlanPage(newPage)
+    }
+
+    const goToStep = (t: number) => {
+        if (t === 2 && !selectedPlan) return
+        setStep(t)
+        setError(null)
+    }
 
     const handleExecuteUpgrade = async () => {
-        if (!selectedPlanId || !serverId || !hasEnoughBolts) { if (!hasEnoughBolts) setError(`Insufficient BOLTs. Need ${boltsShortfall.toFixed(2)} more.`); return }
-        setSubmitting(true); setError(null)
+        if (!selectedPlanId || !serverId || !hasEnoughBolts) {
+            if (!hasEnoughBolts) setError(`Insufficient BOLTs balance. Need ${boltsShortfall.toFixed(2)} more.`)
+            return
+        }
+        setSubmitting(true)
+        setError(null)
         const targetId = upgradeData?.server.internal_id || upgradeData?.server.id || serverId
+
         try {
-            const res = await http.post(`/api/client/servers/${targetId}/upgrade`, { plan_id: selectedPlanId })
-            if (res.data.remaining_bolts !== undefined) updateCredits(res.data.remaining_bolts)
+            const res = await http.post(`/api/client/servers/${targetId}/upgrade`, {
+                plan_id: selectedPlanId,
+            })
+            if (res.data.remaining_bolts !== undefined) {
+                updateCredits(res.data.remaining_bolts)
+            }
             setSuccessMessage(res.data.message || 'Server successfully upgraded!')
             setUpgradeComplete(true)
         } catch (err: any) {
             setError(err.response?.data?.message || err.message || 'Failed to complete upgrade.')
-        } finally { setSubmitting(false) }
+        } finally {
+            setSubmitting(false)
+        }
     }
 
     return (
-        <Modal opened={opened} onClose={() => { if (!submitting) { if (upgradeComplete) onSuccess(); onClose() } }} withCloseButton={false} centered size='xl' padding={0} radius={24}
-            styles={{ modal: { backgroundColor: '#000000', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0px 0px 80px 0px rgba(9,0,255,0.3)', overflow: 'hidden' }, inner: { overflow: 'hidden', padding: 0 }, body: { overflow: 'hidden', padding: 0 }, overlay: { backgroundColor: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(16px)' } }}>
-            <div className='relative bg-black min-h-[600px] overflow-hidden text-white rounded-[24px]'>
-                <style>{'.upgrade-scrollbar::-webkit-scrollbar{width:6px}.upgrade-scrollbar::-webkit-scrollbar-track{background:rgba(0,0,0,0.25);border-radius:9999px}.upgrade-scrollbar::-webkit-scrollbar-thumb{background:rgba(59,130,246,0.4);border-radius:9999px;border:1px solid rgba(255,255,255,0.1)}.upgrade-scrollbar::-webkit-scrollbar-thumb:hover{background:rgba(59,130,246,0.75)}'}</style>
+        <Modal
+            opened={opened}
+            onClose={() => {
+                if (!submitting) {
+                    if (upgradeComplete) onSuccess()
+                    onClose()
+                }
+            }}
+            title={null}
+            size='xl'
+            centered
+            withCloseButton={false}
+            padding={0}
+            radius={24}
+            styles={{
+                modal: {
+                    backgroundColor: '#000000',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    boxShadow: '0px 0px 80px 0px rgba(9, 0, 255, 0.3)',
+                    overflow: 'hidden',
+                },
+                inner: {
+                    overflow: 'hidden',
+                    padding: 0,
+                },
+                body: {
+                    overflow: 'hidden',
+                    padding: 0,
+                },
+                overlay: {
+                    backgroundColor: 'rgba(0,0,0,0.85)',
+                    backdropFilter: 'blur(16px)',
+                },
+            }}
+        >
+            <div className='relative bg-black min-h-[620px] overflow-hidden text-white rounded-[24px]'>
+                <style>{`
+                    .custom-vps-scrollbar::-webkit-scrollbar {
+                        width: 6px;
+                    }
+                    .custom-vps-scrollbar::-webkit-scrollbar-track {
+                        background: rgba(0, 0, 0, 0.25);
+                        border-radius: 9999px;
+                    }
+                    .custom-vps-scrollbar::-webkit-scrollbar-thumb {
+                        background: rgba(59, 130, 246, 0.4);
+                        border-radius: 9999px;
+                        border: 1px solid rgba(255, 255, 255, 0.1);
+                    }
+                    .custom-vps-scrollbar::-webkit-scrollbar-thumb:hover {
+                        background: rgba(59, 130, 246, 0.75);
+                    }
+                `}</style>
+
                 {/* Sparkles */}
                 <div className='absolute top-0 left-0 right-0 h-96 w-full overflow-hidden [mask-image:radial-gradient(50%_50%,white,transparent)] pointer-events-none z-0'>
-                    <SparklesComp id='vps-upgrade-sparkles' density={1800} direction='bottom' speed={1} color='#FFFFFF' className='absolute inset-x-0 bottom-0 h-full w-full [mask-image:radial-gradient(50%_50%,white,transparent_85%)]' />
+                    <SparklesComp
+                        id='vps-upgrade-sparkles'
+                        density={1800}
+                        direction='bottom'
+                        speed={1}
+                        color='#FFFFFF'
+                        className='absolute inset-x-0 bottom-0 h-full w-full [mask-image:radial-gradient(50%_50%,white,transparent_85%)]'
+                    />
                 </div>
-                {/* Blue ring glow */}
+
+                {/* Blue Ring Glow */}
                 <div className='absolute left-0 top-[-114px] w-full h-full flex flex-col items-start justify-start overflow-hidden p-0 z-0 pointer-events-none'>
                     <div className='framer-1i5axl2 w-full'>
-                        <div className='absolute left-[-568px] right-[-568px] top-0 h-[2053px] flex-none rounded-full' style={{ border: '200px solid #3131f5', filter: 'blur(92px)', WebkitFilter: 'blur(92px)', opacity: 0.25 }} />
-                        <div className='absolute left-[-568px] right-[-568px] top-0 h-[2053px] flex-none rounded-full' style={{ border: '200px solid #3131f5', filter: 'blur(92px)', WebkitFilter: 'blur(92px)', opacity: 0.25 }} />
+                        <div
+                            className='absolute left-[-568px] right-[-568px] top-0 h-[2053px] flex-none rounded-full'
+                            style={{
+                                border: '200px solid #3131f5',
+                                filter: 'blur(92px)',
+                                WebkitFilter: 'blur(92px)',
+                                opacity: 0.25,
+                            }}
+                        />
+                        <div
+                            className='absolute left-[-568px] right-[-568px] top-0 h-[2053px] flex-none rounded-full'
+                            style={{
+                                border: '200px solid #3131f5',
+                                filter: 'blur(92px)',
+                                WebkitFilter: 'blur(92px)',
+                                opacity: 0.25,
+                            }}
+                        />
                     </div>
                 </div>
-                <div className='absolute top-0 left-[10%] right-[10%] w-[80%] h-full z-0 pointer-events-none' style={{ backgroundImage: 'radial-gradient(circle at center, #206ce8 0%, transparent 70%)', opacity: 0.5, mixBlendMode: 'multiply' }} />
-                <LoadingOverlay visible={loading} overlayBlur={2} />
 
-                <div className='relative z-10 px-5 pt-3 pb-6 sm:px-7 sm:pt-4 sm:pb-6 flex flex-col min-h-[600px]'>
+                <div
+                    className='absolute top-0 left-[10%] right-[10%] w-[80%] h-full z-0 pointer-events-none'
+                    style={{
+                        backgroundImage: `radial-gradient(circle at center, #206ce8 0%, transparent 70%)`,
+                        opacity: 0.5,
+                        mixBlendMode: 'multiply',
+                    }}
+                />
+
+                <div className='relative z-10 px-5 pt-3 pb-6 sm:px-7 sm:pt-4 sm:pb-6 flex flex-col justify-between min-h-[620px]'>
                     {/* Header */}
                     <div>
-                        <div className='flex items-center justify-between mb-1'>
-                            <div className='hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-900/90 border border-neutral-700/80 text-xs font-mono font-medium'>
-                                <BoltSvgIcon className='w-3.5 h-3.5 text-amber-400' />
-                                <span className='text-gray-300'>Balance:</span>
-                                <span className='text-amber-400 font-bold'><NumberFlow value={userCredits} format={{ minimumFractionDigits: 0, maximumFractionDigits: 2 }} /> BOLTs</span>
-                            </div>
-                            <button type='button' onClick={() => { if (!submitting) { if (upgradeComplete) onSuccess(); onClose() } }} className='group w-8 h-8 rounded-full bg-neutral-900/60 hover:bg-neutral-800/80 border border-neutral-800 hover:border-neutral-700 text-gray-400 hover:text-white backdrop-blur-md shadow-md transition-all duration-200 flex items-center justify-center cursor-pointer active:scale-95 ml-auto' aria-label='Close modal'>
+                        <div className='flex items-center justify-end mb-1'>
+                            <button
+                                type='button'
+                                onClick={() => {
+                                    if (!submitting) {
+                                        if (upgradeComplete) onSuccess()
+                                        onClose()
+                                    }
+                                }}
+                                className='group w-8 h-8 rounded-full bg-neutral-900/60 hover:bg-neutral-800/80 border border-neutral-800 hover:border-neutral-700 text-gray-400 hover:text-white backdrop-blur-md shadow-md transition-all duration-200 flex items-center justify-center cursor-pointer active:scale-95'
+                                aria-label='Close modal'
+                            >
                                 <XMarkIcon className='w-4 h-4 text-gray-300 group-hover:text-white transition-transform duration-200 group-hover:rotate-90' />
                             </button>
                         </div>
+
                         {!upgradeComplete && (
                             <>
                                 <div className='text-center max-w-xl mx-auto mt-0 mb-2 space-y-1'>
                                     <h2 className='text-2xl sm:text-3xl font-medium text-white flex justify-center'>
-                                        <VerticalCutReveal splitBy='words' staggerDuration={0.12} staggerFrom='first' reverse={true} containerClassName='justify-center gap-1.5' transition={{ type: 'spring', stiffness: 250, damping: 40, delay: 0 }}>Upgrade VPS Plan</VerticalCutReveal>
+                                        <VerticalCutReveal
+                                            splitBy='words'
+                                            staggerDuration={0.12}
+                                            staggerFrom='first'
+                                            reverse={true}
+                                            containerClassName='justify-center gap-1.5'
+                                            transition={{
+                                                type: 'spring',
+                                                stiffness: 250,
+                                                damping: 40,
+                                                delay: 0,
+                                            }}
+                                        >
+                                            Upgrade VPS Plan
+                                        </VerticalCutReveal>
                                     </h2>
-                                    <p className='text-xs text-gray-300 font-normal'>Scale up vCPU, RAM, and storage — changes apply immediately with an automated safe reboot.{upgradeData && <span className='ml-1 text-gray-400'>({upgradeData.server.name})</span>}</p>
+                                    <p className='text-xs text-gray-300 font-normal'>
+                                        Scale up vCPU, RAM, and storage — changes apply immediately with an automated safe reboot.
+                                    </p>
                                 </div>
-                                <StepPillSwitch step={step} onSelectStep={goToStep} selectedPlan={selectedPlan} />
+
+                                <StepPillSwitch currentStep={step} onSelectStep={goToStep} />
                             </>
                         )}
                     </div>
 
-                    {/* Error */}
+                    {/* Error Notice */}
                     <AnimatePresence>
                         {error && (
-                            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className='mx-auto my-2 p-3 max-w-lg w-full bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-400 font-semibold flex items-center justify-between gap-3'>
-                                <div className='flex items-center gap-2'><ExclamationTriangleIcon className='w-4 h-4 shrink-0' /><span>{error}</span></div>
-                                <button type='button' onClick={() => setError(null)} className='text-rose-400 hover:text-rose-200 shrink-0 cursor-pointer'><XMarkIcon className='w-4 h-4' /></button>
+                            <motion.div
+                                initial={{ opacity: 0, y: -10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -10 }}
+                                className='mx-auto my-2 p-3 max-w-lg w-full bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-400 font-semibold flex items-center justify-between gap-3'
+                            >
+                                <div className='flex items-center gap-2'>
+                                    <ExclamationTriangleIcon className='w-4 h-4 shrink-0' />
+                                    <span>{error}</span>
+                                </div>
+                                <button
+                                    type='button'
+                                    onClick={() => setError(null)}
+                                    className='text-rose-400 hover:text-rose-200 shrink-0 cursor-pointer'
+                                >
+                                    <XMarkIcon className='w-4 h-4' />
+                                </button>
                             </motion.div>
                         )}
                     </AnimatePresence>
 
-                    {/* Content */}
-                    <div className='relative flex-1 flex flex-col justify-between mt-2'>
+                    {/* Body */}
+                    <div className='relative flex-1 flex flex-col justify-center mt-2 mb-1'>
+                        <LoadingOverlay visible={loading} overlayBlur={2} radius='lg' />
+
                         {upgradeComplete ? (
-                            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className='flex flex-col items-center justify-center text-center space-y-5 py-10 my-auto'>
-                                <div className='relative'>
-                                    <div className='w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-500 flex items-center justify-center text-emerald-400 shadow-[0_0_50px_rgba(16,185,129,0.4)]'><CheckCircleIcon className='w-12 h-12' /></div>
-                                    <div className='absolute -inset-1 rounded-full border border-emerald-400/40 animate-ping opacity-30 pointer-events-none' />
+                            <motion.div
+                                initial={{ opacity: 0, scale: 0.95 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                className='flex flex-col items-center justify-center text-center space-y-4 py-8 my-auto'
+                            >
+                                <div className='w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto shadow-lg shadow-emerald-950/60 ring-2 ring-emerald-500/30'>
+                                    <CheckCircleIcon className='w-8 h-8' />
                                 </div>
-                                <div className='space-y-2 max-w-md'>
-                                    <h3 className='text-2xl font-extrabold text-white tracking-tight'>VPS Upgrade Completed!</h3>
-                                    <p className='text-sm text-gray-300 leading-relaxed'>{successMessage}</p>
+                                <div className='space-y-1.5 max-w-md'>
+                                    <h3 className='text-xl font-bold text-white tracking-tight'>
+                                        Upgrade Applied Successfully!
+                                    </h3>
+                                    <p className='text-xs text-gray-300 leading-relaxed'>
+                                        {successMessage || 'Your server hardware has been upgraded and a safe reboot has been triggered.'}
+                                    </p>
                                 </div>
-                                <div className='p-4 rounded-2xl bg-neutral-900/80 border border-neutral-700/80 max-w-md w-full space-y-2 text-xs text-left'>
-                                    <div className='flex items-center justify-between text-gray-300'><span className='text-gray-400'>New Plan</span><span className='font-bold text-white'>{selectedPlan?.name}</span></div>
-                                    <div className='flex items-center justify-between text-gray-300'><span className='text-gray-400'>Allocated Specs</span><span className='font-mono font-semibold text-emerald-400'>{selectedPlan?.cpu} vCPU · {((selectedPlan?.ram ?? 0) / 1024).toFixed(0)} GB RAM · {selectedPlan?.disk} GB SSD</span></div>
-                                    <div className='flex items-center justify-between text-gray-300 border-t border-neutral-800 pt-2'><span className='text-gray-400'>Reboot</span><span className='text-blue-400 font-semibold flex items-center gap-1'><ArrowPathIcon className='w-3.5 h-3.5 animate-spin' /> Restarting in background</span></div>
+
+                                <div className='p-4 rounded-2xl bg-neutral-900/80 border border-neutral-700/80 max-w-md w-full space-y-2 text-xs text-left shadow-inner'>
+                                    <div className='flex items-center justify-between text-gray-300'>
+                                        <span className='text-gray-400'>Target Plan</span>
+                                        <span className='font-bold text-white'>{selectedPlan?.name}</span>
+                                    </div>
+                                    <div className='flex items-center justify-between text-gray-300'>
+                                        <span className='text-gray-400'>New Allocation</span>
+                                        <span className='font-mono font-semibold text-emerald-400'>
+                                            {selectedPlan?.cpu} vCPU · {((selectedPlan?.ram ?? 0) / 1024).toFixed(0)} GB RAM · {selectedPlan?.disk} GB SSD
+                                        </span>
+                                    </div>
+                                    <div className='flex items-center justify-between text-gray-300 border-t border-neutral-800 pt-2'>
+                                        <span className='text-gray-400'>Hypervisor Status</span>
+                                        <span className='text-blue-400 font-semibold flex items-center gap-1.5'>
+                                            <ArrowPathIcon className='w-3.5 h-3.5 animate-spin' /> Rebooting with new specs
+                                        </span>
+                                    </div>
                                 </div>
-                                <button type='button' onClick={() => { onSuccess(); onClose() }} className='px-8 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-sm shadow-xl shadow-blue-900/50 border border-blue-400 cursor-pointer active:scale-95 transition-all'>
-                                    Done &amp; Refresh Overview
-                                </button>
+
+                                <div className='pt-2'>
+                                    <button
+                                        type='button'
+                                        onClick={() => {
+                                            onSuccess()
+                                            onClose()
+                                        }}
+                                        className='py-2.5 px-8 rounded-xl bg-gradient-to-t from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 shadow-lg shadow-blue-800/50 border border-blue-400 text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer active:scale-95'
+                                    >
+                                        Done &amp; View Server <ArrowRightIcon className='w-4 h-4' />
+                                    </button>
+                                </div>
                             </motion.div>
                         ) : upgradeData ? (
-                            <AnimatePresence mode='wait' custom={dir}>
+                            <AnimatePresence mode='wait'>
+                                {/* ── STEP 1: Select Plan ── */}
                                 {step === 1 && (
-                                    <motion.div key='step-1' custom={dir} variants={stepVariants} initial='enter' animate='center' exit='exit' className='space-y-4'>
-                                        {/* Current plan row */}
-                                        <div className='p-3.5 rounded-2xl bg-neutral-900/70 border border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3'>
-                                            <div>
-                                                <div className='flex items-center gap-2 mb-1'>
-                                                    <span className='text-[10px] font-bold uppercase tracking-wider text-gray-400'>Current Plan</span>
-                                                    <span className={cn('text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border', isFreeTier ? 'bg-blue-500/10 text-blue-300 border-blue-500/30' : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30')}>{isFreeTier ? 'FREE' : 'PAID'}</span>
-                                                </div>
-                                                <div className='font-bold text-sm text-white'>{upgradeData.server.current_plan?.name || (isFreeTier ? 'Free Tier VPS' : 'Custom Plan')}</div>
+                                    <motion.div
+                                        key='step-1'
+                                        initial={{ opacity: 0, y: 8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -8 }}
+                                        transition={{ duration: 0.22, ease: 'easeOut' }}
+                                        className='space-y-4 max-w-4xl mx-auto w-full'
+                                    >
+                                        {/* Current Plan Compact Bar */}
+                                        <div className='flex items-center justify-between px-2 text-xs text-gray-400'>
+                                            <div className='flex items-center gap-2'>
+                                                <span className='text-gray-400 text-[11px] font-medium'>Current Instance:</span>
+                                                <span className='font-bold text-white'>{upgradeData.server.name}</span>
+                                                <span className='px-2.5 py-0.5 rounded-full bg-neutral-800/90 border border-neutral-700 text-gray-200 font-semibold text-[11px]'>
+                                                    {upgradeData.server.current_plan?.name || (isFreeTier ? 'Free Tier VPS' : 'Custom Plan')}
+                                                </span>
+                                                <span className={cn(
+                                                    'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border',
+                                                    isFreeTier ? 'bg-blue-500/10 text-blue-300 border-blue-500/30' : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                                                )}>
+                                                    {isFreeTier ? 'FREE' : 'PAID'}
+                                                </span>
                                             </div>
-                                            <div className='flex items-center gap-2 text-xs font-mono text-gray-300'>
-                                                {([{ icon: <CpuChipIcon className='w-3.5 h-3.5 text-blue-400' />, v: String(upgradeData.server.current_specs.cpu) + ' vCPU' }, { icon: <ServerIcon className='w-3.5 h-3.5 text-indigo-400' />, v: (upgradeData.server.current_specs.ram / 1024).toFixed(0) + ' GB' }, { icon: <CircleStackIcon className='w-3.5 h-3.5 text-purple-400' />, v: String(upgradeData.server.current_specs.disk) + ' GB' }] as Array<{icon: React.ReactNode; v: string}>).map((row, i) => (
-                                                    <div key={i} className='flex items-center gap-1 bg-black/40 px-2.5 py-1 rounded-lg border border-neutral-800'>{row.icon}<span>{row.v}</span></div>
-                                                ))}
+                                            <div className='hidden sm:flex items-center gap-3 text-gray-400 font-mono text-[11px]'>
+                                                <span>{upgradeData.server.current_specs.cpu} vCPU</span>
+                                                <span>·</span>
+                                                <span>{(upgradeData.server.current_specs.ram / 1024).toFixed(0)} GB RAM</span>
+                                                <span>·</span>
+                                                <span>{upgradeData.server.current_specs.disk} GB NVMe</span>
                                             </div>
                                         </div>
-                                        {/* Header + pagination */}
-                                        <div className='flex items-center justify-between px-0.5'>
-                                            <span className='text-xs font-bold uppercase tracking-wider text-gray-400'>Available Upgrades ({totalPlans})</span>
-                                            {totalPages > 1 && (
-                                                <div className='flex items-center gap-1.5'>
-                                                    <button type='button' disabled={planPage <= 1} onClick={() => { setPlanPageDir(-1); setPlanPage(p => p - 1) }} className='w-6 h-6 rounded-lg border border-neutral-700 bg-neutral-900 flex items-center justify-center text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition'><ChevronLeftIcon className='w-3.5 h-3.5' /></button>
-                                                    <span className='text-xs text-gray-500 font-mono'>{planPage}/{totalPages}</span>
-                                                    <button type='button' disabled={planPage >= totalPages} onClick={() => { setPlanPageDir(1); setPlanPage(p => p + 1) }} className='w-6 h-6 rounded-lg border border-neutral-700 bg-neutral-900 flex items-center justify-center text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition'><ChevronRightIcon className='w-3.5 h-3.5' /></button>
-                                                </div>
-                                            )}
-                                        </div>
+
                                         {totalPlans === 0 ? (
-                                            <div className='p-10 rounded-2xl bg-neutral-900/50 border border-neutral-800 text-center space-y-2'>
+                                            <div className='p-12 rounded-2xl bg-neutral-900/50 border border-neutral-800 text-center space-y-2 my-auto'>
                                                 <SparklesIcon className='w-8 h-8 text-amber-400 mx-auto' />
-                                                <h4 className='text-sm font-bold text-white'>Maximum Plan Reached</h4>
-                                                <p className='text-xs text-gray-400 max-w-sm mx-auto'>This VPS is already running the highest available tier on this hypervisor node.</p>
+                                                <h4 className='text-sm font-bold text-white'>Maximum Hardware Tier Reached</h4>
+                                                <p className='text-xs text-gray-400 max-w-sm mx-auto'>
+                                                    This instance is currently configured with the highest hardware tier available on this node.
+                                                </p>
                                             </div>
                                         ) : (
-                                            <AnimatePresence mode='wait' custom={planPageDir}>
-                                                <motion.div key={'pp-' + planPage} custom={planPageDir} variants={stepVariants} initial='enter' animate='center' exit='exit' className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5'>
-                                                    {pagedPlans.map(plan => {
-                                                        const isSel = selectedPlanId === plan.id
-                                                        return (
-                                                            <div key={plan.id} onClick={() => setSelectedPlanId(plan.id)} className={cn('relative p-4 rounded-2xl border transition-all cursor-pointer flex flex-col gap-3 group', isSel ? 'bg-blue-950/30 border-blue-500 shadow-[0_0_30px_rgba(59,130,246,0.25)] ring-1 ring-blue-500' : 'bg-neutral-900/60 hover:bg-neutral-900/90 border-white/[0.08] hover:border-neutral-600')}>
-                                                                <div className='flex items-center justify-between'>
-                                                                    <h4 className='font-bold text-sm text-white group-hover:text-blue-300 transition-colors'>{plan.name}</h4>
-                                                                    <div className={cn('w-5 h-5 rounded-full flex items-center justify-center border transition-all', isSel ? 'bg-blue-500 border-blue-400 text-white' : 'border-neutral-700 bg-neutral-800 text-transparent')}><CheckCircleIcon className='w-4 h-4' /></div>
-                                                                </div>
-                                                                <p className='text-[11px] text-gray-400 line-clamp-2 leading-relaxed -mt-2'>{plan.description}</p>
-                                                                <div className='space-y-1.5'>
-                                                                    {([{ icon: <CpuChipIcon className='w-3.5 h-3.5 text-blue-400' />, lbl: 'vCPU', val: String(plan.cpu) + ' vCPU', diff: plan.diff.cpu > 0 ? '+' + String(plan.diff.cpu) : null }, { icon: <ServerIcon className='w-3.5 h-3.5 text-indigo-400' />, lbl: 'RAM', val: (plan.ram/1024).toFixed(0) + ' GB', diff: plan.diff.ram > 0 ? '+' + (plan.diff.ram/1024).toFixed(0) + ' GB' : null }, { icon: <CircleStackIcon className='w-3.5 h-3.5 text-purple-400' />, lbl: 'NVMe', val: String(plan.disk) + ' GB', diff: plan.diff.disk > 0 ? '+' + String(plan.diff.disk) + ' GB' : null }] as Array<{icon: React.ReactNode; lbl: string; val: string; diff: string|null}>).map(row => (
-                                                                        <div key={row.lbl} className='flex items-center justify-between text-xs font-mono bg-black/30 px-2.5 py-1.5 rounded-lg border border-neutral-800/80'>
-                                                                            <span className='flex items-center gap-1.5 text-gray-400'>{row.icon} {row.lbl}</span>
-                                                                            <span className='font-bold text-white flex items-center gap-1'>{row.val}{row.diff && <span className='text-[10px] text-emerald-400 font-semibold'>({row.diff})</span>}</span>
+                                            <>
+                                                {/* Plan Cards Grid (Exact same layout & styling as VpsDeployModal) */}
+                                                <div className='relative min-h-[350px] flex flex-col justify-center'>
+                                                    <motion.div
+                                                        key={planPage}
+                                                        initial={{ opacity: 0, x: planPageDir * 15 }}
+                                                        animate={{ opacity: 1, x: 0 }}
+                                                        transition={{ duration: 0.2, ease: 'easeOut' }}
+                                                        className='grid grid-cols-1 sm:grid-cols-3 gap-4 py-1'
+                                                    >
+                                                        {currentPlans.map(plan => {
+                                                            const isSelected = selectedPlanId === plan.id
+                                                            return (
+                                                                <Card
+                                                                    key={plan.id}
+                                                                    onClick={() => setSelectedPlanId(plan.id)}
+                                                                    className={cn(
+                                                                        'relative cursor-pointer transition-all duration-300 text-white border-neutral-800 flex flex-col justify-between',
+                                                                        isSelected
+                                                                            ? 'bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 shadow-[0px_-13px_300px_0px_#0900ff] z-20 border-blue-500 ring-2 ring-blue-500/40'
+                                                                            : 'bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 z-10 hover:border-neutral-700'
+                                                                    )}
+                                                                >
+                                                                    <CardHeader className='text-left p-5 pb-3'>
+                                                                        <div className='flex justify-between items-center mb-1'>
+                                                                            <h3 className='text-xl font-bold text-white'>{plan.name}</h3>
+                                                                            {isSelected && (
+                                                                                <CheckCircleIcon className='w-5 h-5 text-blue-400 shrink-0' />
+                                                                            )}
                                                                         </div>
-                                                                    ))}
-                                                                </div>
-                                                                <div className='pt-2 border-t border-neutral-800/80 flex items-center justify-between'>
-                                                                    <span className='text-[10px] uppercase font-semibold text-gray-400'>Upgrade Cost</span>
-                                                                    <div className='flex items-center gap-1 font-mono text-xs font-bold text-amber-400'><BoltSvgIcon className='w-3.5 h-3.5' /><span>{plan.upgrade_cost.toFixed(2)} BOLTs</span></div>
-                                                                </div>
+                                                                        <div className='flex items-baseline my-2'>
+                                                                            <span className='text-3xl font-semibold flex items-center gap-1 text-amber-400'>
+                                                                                <BoltSvgIcon className='w-5 h-5 text-amber-400 shrink-0' />
+                                                                                <NumberFlow
+                                                                                    value={plan.upgrade_cost}
+                                                                                    className='text-3xl font-semibold text-amber-400'
+                                                                                />
+                                                                            </span>
+                                                                            <span className='text-gray-300 text-xs ml-1.5 font-medium'>
+                                                                                BOLTs {plan.upgrade_cost === 0 ? '(Free)' : 'upgrade'}
+                                                                            </span>
+                                                                        </div>
+                                                                        <p className='text-xs text-gray-400 line-clamp-2 min-h-[32px]'>
+                                                                            {plan.description || 'Optimized cloud compute tier for increased workload demand.'}
+                                                                        </p>
+                                                                    </CardHeader>
+
+                                                                    <CardContent className='p-5 pt-0 mt-auto'>
+                                                                        <button
+                                                                            type='button'
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation()
+                                                                                setSelectedPlanId(plan.id)
+                                                                                goToStep(2)
+                                                                            }}
+                                                                            className={cn(
+                                                                                'w-full py-2.5 px-4 text-xs font-bold rounded-xl transition cursor-pointer flex items-center justify-center gap-2',
+                                                                                isSelected
+                                                                                    ? 'bg-gradient-to-t from-blue-500 to-blue-600 shadow-lg shadow-blue-800 border border-blue-500 text-white'
+                                                                                    : 'bg-gradient-to-t from-neutral-950 to-neutral-700 shadow-lg shadow-neutral-900 border border-neutral-800 text-white hover:border-neutral-600'
+                                                                            )}
+                                                                        >
+                                                                            {isSelected ? 'Selected' : 'Select Plan'}
+                                                                        </button>
+
+                                                                        <div className='space-y-2 pt-4 border-t border-neutral-700/80 mt-4 text-xs'>
+                                                                            <div className='flex items-center gap-2 text-gray-300'>
+                                                                                <span className='h-2 w-2 bg-blue-500 rounded-full shrink-0' />
+                                                                                <CpuChipIcon className='w-3.5 h-3.5 text-blue-400 shrink-0' />
+                                                                                <span>
+                                                                                    {plan.cpu} vCPU Cores
+                                                                                    {plan.diff.cpu > 0 && (
+                                                                                        <span className='text-emerald-400 font-semibold ml-1'>
+                                                                                            (+{plan.diff.cpu})
+                                                                                        </span>
+                                                                                    )}
+                                                                                </span>
+                                                                            </div>
+                                                                            <div className='flex items-center gap-2 text-gray-300'>
+                                                                                <span className='h-2 w-2 bg-emerald-500 rounded-full shrink-0' />
+                                                                                <ServerIcon className='w-3.5 h-3.5 text-emerald-400 shrink-0' />
+                                                                                <span>
+                                                                                    {plan.ram >= 1024 ? `${(plan.ram / 1024).toFixed(0)} GB` : `${plan.ram} MB`} RAM
+                                                                                    {plan.diff.ram > 0 && (
+                                                                                        <span className='text-emerald-400 font-semibold ml-1'>
+                                                                                            (+{(plan.diff.ram / 1024).toFixed(0)} GB)
+                                                                                        </span>
+                                                                                    )}
+                                                                                </span>
+                                                                            </div>
+                                                                            <div className='flex items-center gap-2 text-gray-300'>
+                                                                                <span className='h-2 w-2 bg-indigo-500 rounded-full shrink-0' />
+                                                                                <CircleStackIcon className='w-3.5 h-3.5 text-indigo-400 shrink-0' />
+                                                                                <span>
+                                                                                    {plan.disk} GB NVMe SSD
+                                                                                    {plan.diff.disk > 0 && (
+                                                                                        <span className='text-emerald-400 font-semibold ml-1'>
+                                                                                            (+{plan.diff.disk} GB)
+                                                                                        </span>
+                                                                                    )}
+                                                                                </span>
+                                                                            </div>
+                                                                        </div>
+                                                                    </CardContent>
+                                                                </Card>
+                                                            )
+                                                        })}
+                                                    </motion.div>
+                                                </div>
+
+                                                {/* Pagination Bar (Exact match of VpsDeployModal) */}
+                                                {totalPlanPages > 1 && (
+                                                    <div className='flex flex-wrap items-center justify-between gap-3 pt-1 px-1'>
+                                                        <div className='flex items-center gap-2 text-xs text-gray-400 font-medium'>
+                                                            <span className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800 text-[11px] text-gray-300 shadow-inner'>
+                                                                <ServerStackIcon className='w-3.5 h-3.5 text-blue-400' />
+                                                                <span>
+                                                                    Showing <strong className='text-white font-semibold'>{(planPage - 1) * PLANS_PER_PAGE + 1}–{Math.min(planPage * PLANS_PER_PAGE, totalPlans)}</strong> of <strong className='text-white font-semibold'>{totalPlans}</strong> plans
+                                                                </span>
+                                                            </span>
+                                                        </div>
+
+                                                        <div className='flex items-center gap-2'>
+                                                            <button
+                                                                type='button'
+                                                                onClick={() => handlePlanPageChange(planPage - 1)}
+                                                                disabled={planPage === 1}
+                                                                className='py-1.5 px-3 rounded-lg text-xs font-medium bg-neutral-900/90 hover:bg-neutral-800 border border-neutral-800 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer'
+                                                            >
+                                                                <ChevronLeftIcon className='w-3 h-3' /> Prev
+                                                            </button>
+
+                                                            <div className='flex items-center gap-1'>
+                                                                {Array.from({ length: totalPlanPages }, (_, i) => i + 1).map((pageNum) => (
+                                                                    <button
+                                                                        key={pageNum}
+                                                                        type='button'
+                                                                        onClick={() => handlePlanPageChange(pageNum)}
+                                                                        className={cn(
+                                                                            'w-7 h-7 rounded-lg text-xs font-semibold flex items-center justify-center transition cursor-pointer',
+                                                                            planPage === pageNum
+                                                                                ? 'bg-blue-600 text-white shadow-sm border border-blue-500'
+                                                                                : 'bg-neutral-900/90 hover:bg-neutral-800 border border-neutral-800 text-gray-400 hover:text-white'
+                                                                        )}
+                                                                    >
+                                                                        {pageNum}
+                                                                    </button>
+                                                                ))}
                                                             </div>
-                                                        )
-                                                    })}
-                                                </motion.div>
-                                            </AnimatePresence>
-                                        )}
-                                        {totalPlans > 0 && (
-                                            <div className='flex justify-end pt-1'>
-                                                <button type='button' disabled={!selectedPlan} onClick={() => goToStep(2)} className='px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-xs shadow-lg shadow-blue-900/40 border border-blue-400 cursor-pointer active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed'>Review Specs →</button>
-                                            </div>
+
+                                                            <button
+                                                                type='button'
+                                                                onClick={() => handlePlanPageChange(planPage + 1)}
+                                                                disabled={planPage === totalPlanPages}
+                                                                className='py-1.5 px-3 rounded-lg text-xs font-medium bg-neutral-900/90 hover:bg-neutral-800 border border-neutral-800 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer'
+                                                            >
+                                                                Next <ChevronRightIcon className='w-3 h-3' />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Bottom Toolbar (Exact match of VpsDeployModal) */}
+                                                <div className='flex items-center justify-between pt-3 border-t border-neutral-800'>
+                                                    <div className='flex items-center gap-2 text-xs text-gray-400'>
+                                                        <span>Selected:</span>
+                                                        {selectedPlan ? (
+                                                            <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-400 font-semibold'>
+                                                                <CheckCircleIcon className='w-3.5 h-3.5' /> {selectedPlan.name}
+                                                            </span>
+                                                        ) : (
+                                                            <span className='text-gray-500'>None</span>
+                                                        )}
+                                                    </div>
+                                                    <button
+                                                        type='button'
+                                                        disabled={!selectedPlan}
+                                                        onClick={() => goToStep(2)}
+                                                        className='py-2.5 px-6 rounded-xl bg-gradient-to-t from-blue-500 to-blue-600 shadow-lg shadow-blue-800 border border-blue-500 text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer active:scale-95 disabled:opacity-40'
+                                                    >
+                                                        Review Specs <ArrowRightIcon className='w-4 h-4' />
+                                                    </button>
+                                                </div>
+                                            </>
                                         )}
                                     </motion.div>
                                 )}
 
+                                {/* ── STEP 2: Review & Upgrade (Exact match of Review & Launch in Image 5) ── */}
                                 {step === 2 && selectedPlan && (
-                                    <motion.div key='step-2' custom={dir} variants={stepVariants} initial='enter' animate='center' exit='exit' className='space-y-4'>
-                                        <p className='text-xs text-gray-400 px-0.5'>Inspect the hardware changes between your current VPS and the target upgrade tier:</p>
-                                        <div className='overflow-hidden rounded-2xl border border-white/[0.08] bg-neutral-900/70'>
-                                            <table className='w-full text-left border-collapse text-xs'>
-                                                <thead><tr className='border-b border-white/[0.08] bg-black/40 text-gray-400'>
-                                                    <th className='py-3 px-4 font-semibold uppercase tracking-wider text-[10px]'>Resource</th>
-                                                    <th className='py-3 px-4 font-semibold uppercase tracking-wider text-[10px]'>Current</th>
-                                                    <th className='py-3 px-4 font-semibold uppercase tracking-wider text-[10px] text-blue-400'>Upgraded ({selectedPlan.name})</th>
-                                                    <th className='py-3 px-4 font-semibold uppercase tracking-wider text-[10px] text-right'>Delta</th>
-                                                </tr></thead>
-                                                <tbody className='divide-y divide-white/[0.04] font-mono'>
-                                                    <tr className='hover:bg-white/[0.02]'>
-                                                        <td className='py-3 px-4 font-sans font-medium text-gray-300 flex items-center gap-2'><CpuChipIcon className='w-4 h-4 text-blue-400' /> CPU Cores</td>
-                                                        <td className='py-3 px-4 text-gray-400'>{upgradeData.server.current_specs.cpu} vCPU</td>
-                                                        <td className='py-3 px-4 text-white font-bold'>{selectedPlan.cpu} vCPU</td>
-                                                        <td className='py-3 px-4 text-right font-bold text-emerald-400'>+{selectedPlan.diff.cpu}</td>
-                                                    </tr>
-                                                    <tr className='hover:bg-white/[0.02]'>
-                                                        <td className='py-3 px-4 font-sans font-medium text-gray-300 flex items-center gap-2'><ServerIcon className='w-4 h-4 text-indigo-400' /> Memory (RAM)</td>
-                                                        <td className='py-3 px-4 text-gray-400'>{(upgradeData.server.current_specs.ram / 1024).toFixed(0)} GB</td>
-                                                        <td className='py-3 px-4 text-white font-bold'>{(selectedPlan.ram / 1024).toFixed(0)} GB</td>
-                                                        <td className='py-3 px-4 text-right font-bold text-emerald-400'>+{(selectedPlan.diff.ram / 1024).toFixed(0)} GB</td>
-                                                    </tr>
-                                                    <tr className='hover:bg-white/[0.02]'>
-                                                        <td className='py-3 px-4 font-sans font-medium text-gray-300 flex items-center gap-2'><CircleStackIcon className='w-4 h-4 text-purple-400' /> Disk Storage</td>
-                                                        <td className='py-3 px-4 text-gray-400'>{upgradeData.server.current_specs.disk} GB SSD</td>
-                                                        <td className='py-3 px-4 text-white font-bold'>{selectedPlan.disk} GB SSD</td>
-                                                        <td className='py-3 px-4 text-right font-bold text-emerald-400'>+{selectedPlan.diff.disk} GB</td>
-                                                    </tr>
-                                                    <tr className='hover:bg-white/[0.02]'>
-                                                        <td className='py-3 px-4 font-sans font-medium text-gray-300 flex items-center gap-2'><BoltSvgIcon className='w-4 h-4 text-amber-400' /> Plan Tier</td>
-                                                        <td className='py-3 px-4 text-gray-400 font-sans'>{isFreeTier ? 'Free' : 'Paid'}</td>
-                                                        <td className='py-3 px-4 text-gray-300 font-sans'>{isFreeTier ? 'Free (unchanged)' : 'Paid'}</td>
-                                                        <td className='py-3 px-4 text-right font-sans font-semibold text-gray-500'>No change</td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                        <div className='grid grid-cols-1 md:grid-cols-2 gap-3'>
-                                            <div className='p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 flex items-start gap-3'>
-                                                <div className='p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0'><ShieldCheckIcon className='w-5 h-5' /></div>
-                                                <div><h5 className='font-bold text-white text-xs'>Zero Data Loss</h5><p className='text-[11px] text-gray-400 mt-0.5 leading-relaxed'>All data, configs, and software remain untouched. Disks are only expanded, never shrunk.</p></div>
-                                            </div>
-                                            <div className='p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 flex items-start gap-3'>
-                                                <div className='p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0'><ArrowPathIcon className='w-5 h-5' /></div>
-                                                <div><h5 className='font-bold text-white text-xs'>Automated Safe Reboot</h5><p className='text-[11px] text-gray-400 mt-0.5 leading-relaxed'>A safe reboot is triggered automatically so your OS instantly recognises the new vCPUs, RAM, and disk.</p></div>
-                                            </div>
-                                        </div>
-                                        <div className='flex items-center justify-between pt-1'>
-                                            <button type='button' onClick={() => goToStep(1)} className='px-5 py-2.5 rounded-xl border border-neutral-700 bg-neutral-900/80 hover:bg-neutral-800 text-gray-300 hover:text-white text-xs font-bold cursor-pointer transition active:scale-95'>← Back</button>
-                                            <button type='button' onClick={() => goToStep(3)} className='px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-xs shadow-lg shadow-blue-900/40 border border-blue-400 cursor-pointer active:scale-95 transition-all'>Confirm &amp; Checkout →</button>
-                                        </div>
-                                    </motion.div>
-                                )}
+                                    <motion.div
+                                        key='step-2'
+                                        initial={{ opacity: 0, y: 8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -8 }}
+                                        transition={{ duration: 0.22, ease: 'easeOut' }}
+                                        className='space-y-5 max-w-2xl mx-auto w-full'
+                                    >
+                                        <h3 className='text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2'>
+                                            <SparklesIcon className='w-4 h-4 text-blue-400' />
+                                            Final Confirmation &amp; Hardware Reconfiguration
+                                        </h3>
 
-                                {step === 3 && selectedPlan && (
-                                    <motion.div key='step-3' custom={dir} variants={stepVariants} initial='enter' animate='center' exit='exit' className='space-y-4'>
-                                        <div className='p-4 rounded-2xl bg-gradient-to-br from-blue-950/30 via-neutral-900/90 to-neutral-900/90 border border-blue-500/20 space-y-3'>
-                                            <div className='flex items-center gap-2'><RocketLaunchIcon className='w-4 h-4 text-blue-400' /><span className='text-xs font-bold uppercase tracking-wider text-gray-300'>Order Summary</span></div>
-                                            <div className='space-y-2 text-xs font-mono'>
-                                                <div className='flex items-center justify-between text-gray-300'><span className='text-gray-400'>Upgrade to</span><span className='font-bold text-white'>{selectedPlan.name}</span></div>
-                                                <div className='flex items-center justify-between text-gray-300'><span className='text-gray-400'>New Specs</span><span className='font-semibold text-blue-300'>{selectedPlan.cpu} vCPU · {(selectedPlan.ram/1024).toFixed(0)} GB RAM · {selectedPlan.disk} GB SSD</span></div>
-                                                <div className='h-px bg-neutral-800' />
-                                                <div className='flex items-center justify-between'>
-                                                    <span className='text-gray-400'>Total Cost</span>
-                                                    <div className='flex items-center gap-1.5 text-amber-400 font-bold text-sm'><BoltSvgIcon className='w-4 h-4' /><NumberFlow value={upgradeCost} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} /> BOLTs</div>
+                                        <Card className='p-6 bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border-neutral-800 shadow-[0px_-13px_300px_0px_#0900ff] text-white relative overflow-hidden'>
+                                            {/* Top row: Server Identity */}
+                                            <div className='flex items-center gap-4 pb-4 border-b border-neutral-700 mb-4'>
+                                                <div className='w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0'>
+                                                    <ServerIcon className='w-6 h-6 text-blue-400' />
+                                                </div>
+                                                <div>
+                                                    <h3 className='text-xl font-bold text-white'>{upgradeData.server.name}</h3>
+                                                    <p className='text-xs text-gray-400 font-mono mt-0.5'>
+                                                        {upgradeData.server.hostname || `${upgradeData.server.name}.vertex-vms.host`}
+                                                    </p>
+                                                </div>
+                                                <div className='ml-auto flex flex-col items-end gap-1'>
+                                                    <span className='px-3 py-1 rounded-full text-xs font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30'>
+                                                        {selectedPlan.name}
+                                                    </span>
+                                                    <span className={cn(
+                                                        'px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1',
+                                                        isFreeTier ? 'bg-blue-500/10 text-blue-300 border-blue-500/30' : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                                                    )}>
+                                                        {isFreeTier ? 'Free Tier (Preserved)' : 'Paid Tier'}
+                                                    </span>
                                                 </div>
                                             </div>
-                                        </div>
-                                        <div className={cn('p-3.5 rounded-2xl border text-xs font-mono flex items-center justify-between', hasEnoughBolts ? 'bg-emerald-950/20 border-emerald-500/20' : 'bg-rose-950/30 border-rose-500/30')}>
+
+                                            {/* 4 Stat Boxes (Exact layout as Deploy Review step in Image 5) */}
+                                            <div className='grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-4'>
+                                                {[
+                                                    { label: 'PLAN', val: selectedPlan.name, diff: null },
+                                                    { label: 'VCPU', val: `${selectedPlan.cpu} Cores`, diff: selectedPlan.diff.cpu > 0 ? `+${selectedPlan.diff.cpu}` : null },
+                                                    { label: 'RAM', val: (selectedPlan.ram >= 1024 ? `${(selectedPlan.ram / 1024).toFixed(0)} GB` : `${selectedPlan.ram} MB`), diff: selectedPlan.diff.ram > 0 ? `+${(selectedPlan.diff.ram / 1024).toFixed(0)} GB` : null },
+                                                    { label: 'STORAGE', val: `${selectedPlan.disk} GB`, diff: selectedPlan.diff.disk > 0 ? `+${selectedPlan.diff.disk} GB` : null },
+                                                ].map(item => (
+                                                    <div key={item.label} className='bg-black/50 border border-neutral-800 rounded-xl p-3'>
+                                                        <span className='text-gray-400 text-[10px] font-bold uppercase block'>{item.label}</span>
+                                                        <span className='font-bold text-white block mt-0.5 truncate'>
+                                                            {item.val}
+                                                            {item.diff && <span className='text-emerald-400 font-semibold ml-1 text-[11px]'>({item.diff})</span>}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+
+                                            {/* Hardware Spec Comparison Details */}
+                                            <div className='space-y-2 mb-4 p-3 rounded-xl bg-black/40 border border-neutral-800 text-xs'>
+                                                <div className='flex items-center justify-between text-gray-400 text-[11px]'>
+                                                    <span>Current Allocation:</span>
+                                                    <span className='font-mono text-gray-300'>
+                                                        {upgradeData.server.current_specs.cpu} vCPU · {(upgradeData.server.current_specs.ram / 1024).toFixed(0)} GB RAM · {upgradeData.server.current_specs.disk} GB SSD
+                                                    </span>
+                                                </div>
+                                                <div className='flex items-center justify-between text-gray-400 text-[11px]'>
+                                                    <span>Data &amp; Integrity:</span>
+                                                    <span className='text-emerald-400 font-medium flex items-center gap-1'>
+                                                        <ShieldCheckIcon className='w-3.5 h-3.5' /> Zero Data Loss (Disks expanded only)
+                                                    </span>
+                                                </div>
+                                                <div className='flex items-center justify-between text-gray-400 text-[11px]'>
+                                                    <span>Automated Action:</span>
+                                                    <span className='text-blue-400 font-medium flex items-center gap-1'>
+                                                        <ArrowPathIcon className='w-3.5 h-3.5' /> Instant safe reboot with new hardware limits
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            {/* Calculated Cost row */}
+                                            <div className='flex items-center justify-between bg-black/50 border border-neutral-800 rounded-xl p-3 text-xs'>
+                                                <span className='text-gray-400 font-medium'>Calculated Cost</span>
+                                                <span className='font-bold text-amber-400 flex items-center gap-1 text-sm'>
+                                                    <BoltSvgIcon className='w-4 h-4 text-amber-400 shrink-0' />
+                                                    <NumberFlow value={upgradeCost} /> BOLTs
+                                                </span>
+                                            </div>
+                                        </Card>
+
+                                        {/* Deployment Action Bar (Exact match of VpsDeployModal Image 5) */}
+                                        <div className='flex items-center justify-between p-4 rounded-xl bg-neutral-900 border border-neutral-800'>
                                             <div>
-                                                <div className='text-gray-400 text-[10px] uppercase font-sans font-semibold mb-0.5'>Your Balance</div>
-                                                <div className={cn('font-bold text-base flex items-center gap-1.5', hasEnoughBolts ? 'text-emerald-400' : 'text-rose-400')}>
-                                                    <BoltSvgIcon className='w-4 h-4' /><NumberFlow value={userCredits} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} /> BOLTs
-                                                </div>
+                                                <span className='text-[10px] text-gray-400 font-bold uppercase block'>Available Credits</span>
+                                                <span className='text-sm font-bold text-white flex items-center gap-1.5 mt-0.5'>
+                                                    <BoltSvgIcon className='w-4 h-4 text-amber-400 shrink-0' />
+                                                    {userCredits.toFixed(2)} BOLTs
+                                                    {hasEnoughBolts ? (
+                                                        <span className='ml-1 text-xs font-semibold text-emerald-400 flex items-center gap-0.5'>
+                                                            <CheckCircleIcon className='w-3.5 h-3.5' /> Sufficient
+                                                        </span>
+                                                    ) : (
+                                                        <span className='ml-1 text-xs font-semibold text-rose-400'>
+                                                            (Shortfall: {boltsShortfall.toFixed(2)} BOLTs)
+                                                        </span>
+                                                    )}
+                                                </span>
                                             </div>
-                                            <div className='text-right'>
+
+                                            <div className='flex items-center gap-3'>
+                                                <button
+                                                    type='button'
+                                                    onClick={() => goToStep(1)}
+                                                    className='py-2.5 px-4 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-gray-300 font-bold text-xs cursor-pointer transition'
+                                                >
+                                                    Back
+                                                </button>
                                                 {hasEnoughBolts ? (
-                                                    <div className='flex items-center gap-1.5 text-emerald-400 font-bold'><CheckCircleIcon className='w-4 h-4' />Sufficient</div>
+                                                    <button
+                                                        type='button'
+                                                        onClick={handleExecuteUpgrade}
+                                                        disabled={submitting}
+                                                        className='py-3 px-7 rounded-xl bg-gradient-to-t from-blue-500 to-blue-600 shadow-lg shadow-blue-800 border border-blue-500 text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer active:scale-95 disabled:opacity-40'
+                                                    >
+                                                        {submitting ? (
+                                                            <>
+                                                                <ArrowPathIcon className='w-4 h-4 animate-spin' />
+                                                                Upgrading VPS…
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <RocketLaunchIcon className='w-4 h-4' />
+                                                                Confirm Upgrade
+                                                            </>
+                                                        )}
+                                                    </button>
                                                 ) : (
-                                                    <div className='text-rose-400 font-bold'><div>Shortfall</div><div className='text-sm'>{boltsShortfall.toFixed(2)} BOLTs</div></div>
+                                                    <button
+                                                        type='button'
+                                                        onClick={() => {
+                                                            onClose()
+                                                            navigate('/credits')
+                                                        }}
+                                                        className='py-3 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs flex items-center gap-2 transition cursor-pointer active:scale-95'
+                                                    >
+                                                        <BoltSvgIcon className='w-4 h-4 text-black' />
+                                                        Earn BOLTs
+                                                    </button>
                                                 )}
                                             </div>
-                                        </div>
-                                        {!hasEnoughBolts && (
-                                            <button type='button' onClick={() => { onClose(); navigate('/credits') }} className='w-full py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 font-bold text-xs cursor-pointer transition active:scale-95'>
-                                                ⚡ Earn More BOLTs
-                                            </button>
-                                        )}
-                                        <div className='flex items-center justify-between pt-1'>
-                                            <button type='button' onClick={() => goToStep(2)} className='px-5 py-2.5 rounded-xl border border-neutral-700 bg-neutral-900/80 hover:bg-neutral-800 text-gray-300 hover:text-white text-xs font-bold cursor-pointer transition active:scale-95'>← Back</button>
-                                            <button type='button' disabled={!hasEnoughBolts || submitting} onClick={handleExecuteUpgrade} className='relative px-7 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-xs shadow-lg shadow-blue-900/40 border border-blue-400 cursor-pointer active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2'>
-                                                {submitting ? <><ArrowPathIcon className='w-3.5 h-3.5 animate-spin' />Upgrading…</> : <><RocketLaunchIcon className='w-3.5 h-3.5' />Confirm Upgrade</>}
-                                            </button>
                                         </div>
                                     </motion.div>
                                 )}
                             </AnimatePresence>
                         ) : !loading && (
-                            <div className='flex items-center justify-center flex-1 text-gray-500 text-sm py-16'>No upgrade data available.</div>
+                            <div className='flex items-center justify-center flex-1 text-gray-500 text-sm py-16'>
+                                No upgrade data available.
+                            </div>
                         )}
                     </div>
                 </div>
