@@ -246,7 +246,11 @@ elif systemctl is-active --quiet vertex-bot 2>/dev/null; then
     systemctl restart vertex-bot
 fi
 
-# 9. Ensure Laravel scheduler cron is installed
+# 9. Ensure Laravel scheduler cron is installed & sanitize legacy options
+if crontab -l 2>/dev/null | grep -q "stop-when-empty-for"; then
+    crontab -l 2>/dev/null | sed -E 's/--stop-when-empty-for(=[0-9]+|\s+[0-9]+)?/--stop-when-empty/g' | crontab - 2>/dev/null || true
+fi
+
 if ! crontab -l 2>/dev/null | grep -q "schedule:run"; then
     info "Adding Laravel scheduler to crontab..."
     (crontab -l 2>/dev/null || true; echo "* * * * * cd ${INSTALL_DIR} && php artisan schedule:run >> /dev/null 2>&1") | crontab -

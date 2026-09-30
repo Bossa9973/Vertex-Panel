@@ -30,6 +30,34 @@ $app = require_once __DIR__.'/bootstrap/app.php';
 |
 */
 
+// Normalize legacy or misconfigured --stop-when-empty-for option from crontab or supervisor workers
+if (isset($_SERVER['argv']) && is_array($_SERVER['argv'])) {
+    $newArgv = [];
+    $skipNext = false;
+    foreach ($_SERVER['argv'] as $i => $arg) {
+        if ($skipNext) {
+            $skipNext = false;
+            continue;
+        }
+
+        if (str_starts_with($arg, '--stop-when-empty-for=')) {
+            $newArgv[] = '--stop-when-empty';
+            continue;
+        }
+
+        if ($arg === '--stop-when-empty-for') {
+            $newArgv[] = '--stop-when-empty';
+            if (isset($_SERVER['argv'][$i + 1]) && !str_starts_with($_SERVER['argv'][$i + 1], '-')) {
+                $skipNext = true;
+            }
+            continue;
+        }
+
+        $newArgv[] = $arg;
+    }
+    $_SERVER['argv'] = array_values(array_unique($newArgv));
+}
+
 $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
 
 $status = $kernel->handle(

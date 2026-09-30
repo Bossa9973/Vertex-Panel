@@ -45,7 +45,7 @@ class VertexTunnelService
         if (empty($adminUrl)) return null;
 
         try {
-            $resp = Http::timeout(3)->withHeaders([
+            $resp = Http::connectTimeout(2)->timeout(3)->withHeaders([
                 'Host' => config('services.sish.domain'),
             ])->get($adminUrl, [
                 'x-authorization' => config('services.sish.admin_token'),
@@ -70,6 +70,59 @@ class VertexTunnelService
         }
 
         return null;
+    }
+
+    /**
+     * Poll sish admin API once and update all pending or offline servers in batch.
+     * Prevents sequential HTTP requests from blocking the scheduler.
+     */
+    public function pollAllPendingServers(): void
+    {
+        $adminUrl = config('services.sish.admin_console_url');
+        if (empty($adminUrl)) return;
+
+        $servers = Server::whereIn('tunnel_status', ['pending', 'offline'])
+            ->whereNotNull('tunnel_token')
+            ->get();
+
+        if ($servers->isEmpty()) return;
+
+        try {
+            $resp = Http::connectTimeout(2)->timeout(4)->withHeaders([
+                'Host' => config('services.sish.domain'),
+            ])->get($adminUrl, [
+                'x-authorization' => config('services.sish.admin_token'),
+            ]);
+
+            if (!$resp->successful()) return;
+        } catch (\Throwable $e) {
+            return;
+        }
+
+        $clients = $resp->json('clients', []);
+        if (empty($clients)) return;
+
+        $tokenToPort = [];
+        foreach ($clients as $client) {
+            $pubKey = $client['pubKey'] ?? '';
+            $listeners = $client['routeListeners']['listeners'] ?? [];
+            if (empty($listeners)) continue;
+            $port = (int) array_key_first($listeners);
+            if ($port <= 0) continue;
+
+            if (preg_match('/vm-([a-z0-9]+)/i', $pubKey, $matches)) {
+                $tokenToPort[$matches[1]] = $port;
+            }
+        }
+
+        foreach ($servers as $server) {
+            if (isset($tokenToPort[$server->tunnel_token])) {
+                $server->update([
+                    'tunnel_port'   => $tokenToPort[$server->tunnel_token],
+                    'tunnel_status' => 'active',
+                ]);
+            }
+        }
     }
 
     public function markOffline(Server $server): void

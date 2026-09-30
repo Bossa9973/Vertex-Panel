@@ -52,6 +52,33 @@ if (!function_exists('pcntl_signal_dispatch')) {
     function pcntl_signal_dispatch() { return true; }
 }
 
+if (PHP_SAPI === 'cli' && isset($_SERVER['argv']) && is_array($_SERVER['argv'])) {
+    $newArgv = [];
+    $skipNext = false;
+    foreach ($_SERVER['argv'] as $i => $arg) {
+        if ($skipNext) {
+            $skipNext = false;
+            continue;
+        }
+
+        if (str_starts_with($arg, '--stop-when-empty-for=')) {
+            $newArgv[] = '--stop-when-empty';
+            continue;
+        }
+
+        if ($arg === '--stop-when-empty-for') {
+            $newArgv[] = '--stop-when-empty';
+            if (isset($_SERVER['argv'][$i + 1]) && !str_starts_with($_SERVER['argv'][$i + 1], '-')) {
+                $skipNext = true;
+            }
+            continue;
+        }
+
+        $newArgv[] = $arg;
+    }
+    $_SERVER['argv'] = array_values(array_unique($newArgv));
+}
+
 $app = new Illuminate\Foundation\Application(
     $_ENV['APP_BASE_PATH'] ?? dirname(__DIR__)
 );

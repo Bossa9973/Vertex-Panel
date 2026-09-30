@@ -8,6 +8,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -19,12 +20,11 @@ use Throwable;
  * Streams a completed Proxmox backup archive from the node's local disk
  * to the admin's Google Drive via SFTP + Flysystem.
  *
- * Memory note: phpseclib3 streams chunks, but PHP still buffers each chunk.
- * This job accepts the ~2 GB practical ceiling imposed by default PHP memory limits.
- * If a backup exceeds this, it will fail and be marked cloud_status=failed.
+ * Uses WithoutOverlapping queue middleware to ensure only 1 cloud upload executes
+ * at any given time across all workers, preventing memory exhaustion and swap thrashing.
  *
- * Queue: env(BACKUP_UPLOAD_QUEUE, 'backups') — kept separate from the default
- * queue so long-running uploads don't starve MonitorBackupJob releases.
+ * Queue: env(BACKUP_UPLOAD_QUEUE, 'backups') — kept strictly separate from the default
+ * queue so long-running uploads don't starve normal jobs or node syncs.
  */
 class UploadBackupToCloudJob implements ShouldQueue
 {
@@ -42,9 +42,22 @@ class UploadBackupToCloudJob implements ShouldQueue
 
     public function __construct(protected int $backupId)
     {
-        // Default to 'default' queue so standard workers automatically process it.
-        // Can be routed to a custom queue by setting BACKUP_UPLOAD_QUEUE in .env.
-        $this->onQueue(env('BACKUP_UPLOAD_QUEUE', 'default'));
+        // Default to dedicated 'backups' queue so it is processed sequentially by the backup worker
+        $this->onQueue(env('BACKUP_UPLOAD_QUEUE', 'backups'));
+    }
+
+    /**
+     * Get the middleware the job should pass through.
+     * Enforces strict single-concurrency lock so only 1 backup upload
+     * can run across all workers, preventing OOM & swap thrashing.
+     */
+    public function middleware(): array
+    {
+        return [
+            (new WithoutOverlapping('upload-backup-to-cloud'))
+                ->releaseAfter(60)
+                ->expireAfter(3600),
+        ];
     }
 
     public function handle(): void
@@ -163,8 +176,12 @@ class UploadBackupToCloudJob implements ShouldQueue
                 echo "   ⏳ [Phase 1/2] Downloading from Proxmox node via SFTP...\n";
             }
 
-            // Use a local temp file on disk instead of in-memory php://temp to handle 10GB+ files with zero RAM overhead
-            $tempFile = tempnam(sys_get_temp_dir(), 'vtx_backup_');
+            // Use a local temp file on persistent disk (storage/app/tmp) instead of /tmp which may be a RAM-backed tmpfs
+            $tempDir = storage_path('app/tmp');
+            if (!is_dir($tempDir)) {
+                @mkdir($tempDir, 0755, true);
+            }
+            $tempFile = tempnam($tempDir, 'vtx_backup_');
             $startTime = microtime(true);
             $lastPercent = -1;
 

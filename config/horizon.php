@@ -165,37 +165,61 @@ return [
     */
 
     'defaults' => [
-        'supervisor-1' => [
+        'supervisor-general' => [
             'connection' => 'redis',
-            'queue' => ['default', 'high', 'low', 'notifications', 'backups'],
-            'balance' => 'simple',
-            'processes' => (int) env('HORIZON_PROCESSES', 2),
-            'maxProcesses' => (int) env('HORIZON_PROCESSES', 2),
-            'maxTime' => 0,
-            'maxJobs' => 0,
+            'queue' => ['high', 'default', 'low', 'notifications'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'minProcesses' => (int) env('HORIZON_MIN_PROCESSES', 1),
+            'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 4),
+            'balanceMaxShift' => 1,
+            'balanceCooldown' => 3,
             'memory' => 128,
+            'tries' => 3,
+            'timeout' => 180,
+            'nice' => 0,
+        ],
+        'supervisor-backups' => [
+            'connection' => 'redis',
+            'queue' => ['backups'],
+            'balance' => 'simple',
+            'processes' => 1,
+            'minProcesses' => 1,
+            'maxProcesses' => 1,
+            'memory' => 256,
             'tries' => 1,
             'timeout' => 3600,
-            'nice' => 10,
+            'nice' => 15,
         ],
     ],
 
     'environments' => [
         'production' => [
-            'supervisor-1' => [
-                'balance' => 'simple',
-                'processes' => (int) env('HORIZON_PROCESSES', 2),
+            'supervisor-general' => [
+                'balance' => 'auto',
                 'minProcesses' => (int) env('HORIZON_MIN_PROCESSES', 1),
-                'maxProcesses' => (int) env('HORIZON_PROCESSES', 2),
+                'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 4),
+            ],
+            'supervisor-backups' => [
+                'balance' => 'simple',
+                'processes' => 1,
+                'minProcesses' => 1,
+                'maxProcesses' => 1,
             ],
         ],
 
         'local' => [
-            'supervisor-1' => [
+            'supervisor-general' => [
                 'balance' => 'simple',
                 'processes' => 2,
                 'minProcesses' => 1,
                 'maxProcesses' => 2,
+            ],
+            'supervisor-backups' => [
+                'balance' => 'simple',
+                'processes' => 1,
+                'minProcesses' => 1,
+                'maxProcesses' => 1,
             ],
         ],
     ],

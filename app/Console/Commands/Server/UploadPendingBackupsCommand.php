@@ -92,13 +92,14 @@ class UploadPendingBackupsCommand extends Command
             });
         }
 
-        if ($limit) {
-            $query->limit($limit);
+        $effectiveLimit = $limit ?: ($sync ? null : 5);
+        if ($effectiveLimit) {
+            $query->limit($effectiveLimit);
         }
 
         $backups = $query->orderBy('id', 'desc')->get();
 
-        $this->info("Found {$backups->count()} backup(s) eligible for cloud upload.");
+        $this->info("Found {$backups->count()} backup(s) eligible for cloud upload" . ($effectiveLimit ? " (capped at limit {$effectiveLimit})" : "") . ".");
 
         if ($backups->isEmpty()) {
             $this->line("No pending backups found to upload. Pass <comment>--force</comment> to re-upload previously processed backups.");
@@ -161,8 +162,9 @@ class UploadPendingBackupsCommand extends Command
                     $this->renderDiagnosticReport($diag);
                 }
             } else {
-                UploadBackupToCloudJob::dispatch($backup->id);
-                $this->info("   🚀 [DISPATCHED] Dispatched to background queue for Backup #{$backup->id}.");
+                $delaySec = ($index - 1) * 10;
+                UploadBackupToCloudJob::dispatch($backup->id)->delay(now()->addSeconds($delaySec));
+                $this->info("   🚀 [DISPATCHED] Dispatched to 'backups' queue for Backup #{$backup->id} (delay: {$delaySec}s).");
                 $succeeded++;
             }
         }

@@ -129,6 +129,25 @@ if pgrep -f "artisan queue:work" >/dev/null 2>&1; then
     success "Orphaned queue workers terminated (Horizon will manage queues cleanly)."
 fi
 
+# E. Sanitize any legacy --stop-when-empty-for arguments in crontab and supervisor configs
+if crontab -l 2>/dev/null | grep -q "stop-when-empty-for"; then
+    info "Fixing legacy '--stop-when-empty-for' option in crontab..."
+    crontab -l 2>/dev/null | sed -E 's/--stop-when-empty-for(=[0-9]+|\s+[0-9]+)?/--stop-when-empty/g' | crontab -
+    success "Crontab cleaned: invalid --stop-when-empty-for fixed to --stop-when-empty."
+fi
+
+for conf in /etc/supervisor/conf.d/*.conf /etc/supervisord.conf /etc/supervisord.d/*.conf; do
+    if [[ -f "$conf" ]] && grep -q "stop-when-empty-for" "$conf"; then
+        info "Fixing legacy '--stop-when-empty-for' in $conf..."
+        sed -i -E 's/--stop-when-empty-for(=[0-9]+|\s+[0-9]+)?/--stop-when-empty/g' "$conf" 2>/dev/null || true
+        if command -v supervisorctl >/dev/null 2>&1; then
+            supervisorctl reread >/dev/null 2>&1 || true
+            supervisorctl update >/dev/null 2>&1 || true
+        fi
+        success "Supervisor configuration cleaned ($conf)."
+    fi
+done
+
 # -----------------------------------------------------------------------------
 # 3. DATABASE PERFORMANCE INDEXES
 # -----------------------------------------------------------------------------
