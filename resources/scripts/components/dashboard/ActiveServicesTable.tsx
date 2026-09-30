@@ -65,6 +65,7 @@ const ActiveServicesTable = ({
     onRenew,
     onRenewFree,
     onClaimBackSuspended,
+    onUpgrade,
     renewingId,
 }: Props) => {
     const [copiedIp, setCopiedIp] = useState<string | null>(null)
