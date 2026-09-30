@@ -171,7 +171,7 @@ return [
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'minProcesses' => (int) env('HORIZON_MIN_PROCESSES', 1),
-            'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 4),
+            'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 2),
             'balanceMaxShift' => 1,
             'balanceCooldown' => 3,
             'memory' => 128,
@@ -198,7 +198,7 @@ return [
             'supervisor-general' => [
                 'balance' => 'auto',
                 'minProcesses' => (int) env('HORIZON_MIN_PROCESSES', 1),
-                'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 4),
+                'maxProcesses' => (int) env('HORIZON_GENERAL_MAX_PROCESSES', 2),
             ],
             'supervisor-backups' => [
                 'balance' => 'simple',

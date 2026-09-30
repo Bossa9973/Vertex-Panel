@@ -84,6 +84,17 @@ if pgrep -f "oracle-cloud-agent|gomon" >/dev/null 2>&1 || systemctl list-unit-fi
     success "Oracle Cloud Agent disabled and rogue gomon monitoring killed."
 fi
 
+# A2. Disable runaway snapd seed loop ('snap wait system seed.loaded' burns 46%+ CPU)
+if pgrep -f "snap wait|snapd" >/dev/null 2>&1 || systemctl list-unit-files 2>/dev/null | grep -q "snapd.seeded"; then
+    info "Stopping runaway snapd seeding and background services (burns ~50% CPU)..."
+    systemctl stop snapd.seeded.service snapd.service snapd.socket 2>/dev/null || true
+    systemctl disable snapd.seeded.service snapd.service snapd.socket 2>/dev/null || true
+    systemctl mask snapd.seeded.service snapd.service 2>/dev/null || true
+    pkill -9 -f "snap wait" 2>/dev/null || true
+    pkill -9 -f "snapd" 2>/dev/null || true
+    success "Runaway snapd seeding killed and masked."
+fi
+
 # B. Disable cloud VPS firmware updater (fwupd is unnecessary on a virtual machine)
 if systemctl is-active --quiet fwupd.service 2>/dev/null || systemctl is-active --quiet fwupd-refresh.timer 2>/dev/null || pgrep -f "fwupd" >/dev/null 2>&1; then
     info "Disabling fwupd daemon (hardware firmware checks are unnecessary on a cloud VM)..."
