@@ -567,3 +567,68 @@ async def unsuspend_user(
         return {"ok": False, "error": str(e)}
 
 
+# ─── Global Redeploy Program API ─────────────────────────────────────────────
+
+async def get_redeploy_rule_status() -> dict:
+    """Fetch current status of the global VM redeployment rule from the panel."""
+    try:
+        return await _get("/admin/redeploy-rule/status", timeout=10.0)
+    except Exception as e:
+        print(f"[panel_api] get_redeploy_rule_status failed: {e}")
+        return {"ok": False, "error": str(e), "active": False}
+
+
+async def save_redeploy_rule(
+    source_node_ids: list[int],
+    target_node_id: int,
+    mode: str,
+    extra_days: int,
+    valid_duration_hours: int,
+    admin_discord_id: str,
+) -> dict:
+    """Save and activate a global VM redeployment rule on the panel."""
+    try:
+        return await _post("/admin/redeploy-rule/save", {
+            "source_node_ids": [int(nid) for nid in source_node_ids],
+            "target_node_id": int(target_node_id),
+            "mode": str(mode).strip().lower(),
+            "extra_days": int(extra_days),
+            "valid_duration_hours": int(valid_duration_hours),
+            "admin_discord_id": str(admin_discord_id).strip(),
+        }, timeout=15.0)
+    except Exception as e:
+        print(f"[panel_api] save_redeploy_rule failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def cancel_redeploy_rule(admin_discord_id: str) -> dict:
+    """Cancel and deactivate the current global VM redeployment rule."""
+    try:
+        return await _post("/admin/redeploy-rule/cancel", {
+            "admin_discord_id": str(admin_discord_id).strip(),
+        }, timeout=15.0)
+    except Exception as e:
+        print(f"[panel_api] cancel_redeploy_rule failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def redeploy_vm_direct(
+    server_id: str,
+    admin_discord_id: str,
+    user_discord_id: str,
+) -> dict:
+    """
+    Directly redeploy a VM from an inaccessible source node to the designated target node.
+    Wipes old DB record immediately and provisions fresh VM on target node.
+    """
+    try:
+        return await _post("/admin/redeploy-vm-direct", {
+            "server_id": str(server_id).strip(),
+            "admin_discord_id": str(admin_discord_id).strip(),
+            "user_discord_id": str(user_discord_id).strip(),
+        }, timeout=180.0)
+    except Exception as e:
+        print(f"[panel_api] redeploy_vm_direct failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+

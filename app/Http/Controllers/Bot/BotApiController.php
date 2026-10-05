@@ -2992,5 +2992,257 @@ class BotApiController extends Controller
             return response()->json(['ok' => false, 'error' => $e->getMessage()], 500);
         }
     }
+
+    // =========================================================================
+    // GLOBAL VM REDEPLOYMENT & RESTORATION PROGRAM
+    // =========================================================================
+
+    /**
+     * Get the active global redeployment rule status.
+     * GET /api/bot/admin/redeploy-rule/status
+     */
+    public function getRedeployRuleStatus(): JsonResponse
+    {
+        $raw = DB::table('settings')->where('key', 'global_redeploy_rule')->value('value');
+        if (!$raw) {
+            return response()->json([
+                'ok'     => true,
+                'active' => false,
+                'rule'   => null,
+            ]);
+        }
+
+        $rule = json_decode($raw, true);
+        if (!is_array($rule) || empty($rule['active'])) {
+            return response()->json([
+                'ok'     => true,
+                'active' => false,
+                'rule'   => null,
+            ]);
+        }
+
+        $validUntil = !empty($rule['valid_until']) ? Carbon::parse($rule['valid_until']) : null;
+        if ($validUntil && $validUntil->isPast()) {
+            // Expired
+            $rule['active'] = false;
+            DB::table('settings')->where('key', 'global_redeploy_rule')->update([
+                'value'      => json_encode($rule),
+                'updated_at' => now(),
+            ]);
+
+            return response()->json([
+                'ok'      => true,
+                'active'  => false,
+                'expired' => true,
+                'rule'    => $rule,
+            ]);
+        }
+
+        $remainingSeconds = $validUntil ? max(0, $validUntil->diffInSeconds(now())) : 0;
+        $rule['remaining_seconds'] = $remainingSeconds;
+
+        return response()->json([
+            'ok'     => true,
+            'active' => true,
+            'rule'   => $rule,
+        ]);
+    }
+
+    /**
+     * Save/Activate a global redeployment rule.
+     * POST /api/bot/admin/redeploy-rule/save
+     */
+    public function saveRedeployRule(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'source_node_ids'      => 'required|array|min:1',
+            'source_node_ids.*'    => 'integer|exists:nodes,id',
+            'target_node_id'       => 'required|integer|exists:nodes,id',
+            'mode'                 => 'required|string|in:extended,standard',
+            'extra_days'           => 'required|integer|min:0|max:365',
+            'valid_duration_hours' => 'required|integer|min:1|max:720',
+            'admin_discord_id'     => 'required|string|max:32',
+        ]);
+
+        $sourceNodeIds = array_map('intval', $validated['source_node_ids']);
+        $targetNodeId  = (int) $validated['target_node_id'];
+        $mode          = $validated['mode'];
+        $extraDays     = (int) $validated['extra_days'];
+        $durationHours = (int) $validated['valid_duration_hours'];
+        $adminDiscId   = trim((string) $validated['admin_discord_id']);
+
+        $sourceNodes = Node::whereIn('id', $sourceNodeIds)->pluck('name', 'id')->toArray();
+        $targetNode  = Node::find($targetNodeId);
+
+        $validUntil = Carbon::now()->addHours($durationHours);
+
+        $ruleData = [
+            'active'               => true,
+            'source_node_ids'      => $sourceNodeIds,
+            'source_node_names'    => array_values($sourceNodes),
+            'target_node_id'       => $targetNodeId,
+            'target_node_name'     => $targetNode?->name ?? "Node #{$targetNodeId}",
+            'mode'                 => $mode,
+            'extra_days'           => $extraDays,
+            'valid_duration_hours' => $durationHours,
+            'valid_until'          => $validUntil->toIso8601String(),
+            'created_by_discord_id'=> $adminDiscId,
+            'created_at'           => now()->toIso8601String(),
+        ];
+
+        DB::table('settings')->updateOrInsert(
+            ['key' => 'global_redeploy_rule'],
+            [
+                'value'      => json_encode($ruleData),
+                'updated_at' => now(),
+            ]
+        );
+
+        return response()->json([
+            'ok'      => true,
+            'message' => 'Global redeployment rule activated successfully.',
+            'rule'    => $ruleData,
+        ]);
+    }
+
+    /**
+     * Cancel/deactivate the active global redeployment rule.
+     * POST /api/bot/admin/redeploy-rule/cancel
+     */
+    public function cancelRedeployRule(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'admin_discord_id' => 'required|string|max:32',
+        ]);
+
+        $raw = DB::table('settings')->where('key', 'global_redeploy_rule')->value('value');
+        if ($raw) {
+            $rule = json_decode($raw, true);
+            if (is_array($rule)) {
+                $rule['active'] = false;
+                $rule['cancelled_by_discord_id'] = trim((string) $validated['admin_discord_id']);
+                $rule['cancelled_at'] = now()->toIso8601String();
+
+                DB::table('settings')->where('key', 'global_redeploy_rule')->update([
+                    'value'      => json_encode($rule),
+                    'updated_at' => now(),
+                ]);
+            }
+        }
+
+        return response()->json([
+            'ok'      => true,
+            'message' => 'Global redeployment rule has been deactivated.',
+        ]);
+    }
+
+    /**
+     * Directly redeploy a user\'s VM under the active global redeployment rule.
+     * POST /api/bot/admin/redeploy-vm-direct   { server_id, admin_discord_id, user_discord_id }
+     */
+    public function redeployVmDirect(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'server_id'        => 'required',
+            'admin_discord_id' => 'required|string|max:32',
+            'user_discord_id'  => 'required|string|max:32',
+        ]);
+
+        // 1. Verify that an active redeployment rule is in effect
+        $raw = DB::table('settings')->where('key', 'global_redeploy_rule')->value('value');
+        if (!$raw) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'No active redeployment program is currently running.',
+            ], 400);
+        }
+
+        $rule = json_decode($raw, true);
+        if (!is_array($rule) || empty($rule['active'])) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'No active redeployment program is currently running.',
+            ], 400);
+        }
+
+        $validUntil = !empty($rule['valid_until']) ? Carbon::parse($rule['valid_until']) : null;
+        if ($validUntil && $validUntil->isPast()) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'The global redeployment program window has expired.',
+            ], 400);
+        }
+
+        $serverIdentifier = trim((string) $validated['server_id']);
+        $adminDiscordId   = trim((string) $validated['admin_discord_id']);
+        $userDiscordId    = trim((string) $validated['user_discord_id']);
+
+        // 2. Fetch server
+        /** @var \Convoy\Models\Server|null $server */
+        $server = \Convoy\Models\Server::with(['user', 'node.location', 'addresses'])
+            ->where(function ($q) use ($serverIdentifier) {
+                if (is_numeric($serverIdentifier)) {
+                    $q->where('id', (int) $serverIdentifier)
+                      ->orWhere('vmid', (int) $serverIdentifier);
+                } else {
+                    $q->where('uuid', $serverIdentifier)
+                      ->orWhere('uuid_short', $serverIdentifier);
+                }
+            })
+            ->first();
+
+        if (!$server) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Server '{$serverIdentifier}' was not found in the database.",
+            ], 404);
+        }
+
+        // 3. Verify that the server\'s node is an eligible source node
+        $sourceNodeIds = array_map('intval', (array) ($rule['source_node_ids'] ?? []));
+        if (!in_array((int) $server->node_id, $sourceNodeIds, true)) {
+            $nodeName = $server->node?->name ?? "Node #{$server->node_id}";
+            return response()->json([
+                'ok'    => false,
+                'error' => "Server is currently hosted on '{$nodeName}', which is not eligible for this redeployment program.",
+            ], 400);
+        }
+
+        // 4. Resolve target node
+        $targetNodeId = (int) ($rule['target_node_id'] ?? 0);
+        /** @var \Convoy\Models\Node|null $targetNode */
+        $targetNode = Node::find($targetNodeId);
+        if (!$targetNode) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Target destination node #{$targetNodeId} not found.",
+            ], 500);
+        }
+
+        // 5. Execute redeployment
+        try {
+            /** @var \Convoy\Services\Servers\ServerDirectRedeployService $service */
+            $service = app(\Convoy\Services\Servers\ServerDirectRedeployService::class);
+            $mode = $rule['mode'] ?? 'standard';
+            $extraDays = (int) ($rule['extra_days'] ?? 0);
+
+            $result = $service->handle(
+                $server,
+                $targetNode,
+                $adminDiscordId,
+                $userDiscordId,
+                $mode,
+                $extraDays
+            );
+
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            Log::error("Direct redeployment failed for server #{$server->id}: " . $e->getMessage(), ['exception' => $e]);
+            return response()->json([
+                'ok'    => false,
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
 

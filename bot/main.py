@@ -17,7 +17,22 @@ load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 ADMIN_ROLE_ID = int(os.getenv("DISCORD_ADMIN_ROLE_ID", "1354830877149888744"))
+HEAD_ADMIN_ROLE_ID = int(os.getenv("DISCORD_HEAD_ADMIN_ROLE_ID", "0"))
 LOG_CHANNEL_ID = os.getenv("DISCORD_LOG_CHANNEL_ID", "")
+
+def is_head_admin_or_owner(user: Union[discord.Member, discord.User], guild: Optional[discord.Guild] = None) -> bool:
+    """Check if the user is the Guild Owner, Administrator, or possesses the Head Admin role."""
+    if guild and user.id == guild.owner_id:
+        return True
+    if isinstance(user, discord.Member):
+        if user.guild_permissions.administrator:
+            return True
+        if HEAD_ADMIN_ROLE_ID and any(getattr(r, 'id', None) == HEAD_ADMIN_ROLE_ID for r in getattr(user, 'roles', [])):
+            return True
+    return False
+
+def _get_command_prefixes(bot_instance, message: discord.Message) -> list[str]:
+    return ["vdb ", "vdb", "!", "?"]
 
 async def log_to_channel(embed: discord.Embed, file: Optional[discord.File] = None):
     """Sends an audit log embed (and optional file) to the configured logging channel if set."""
@@ -45,7 +60,18 @@ class LumenHelper(commands.Bot):
         intents.members = True
         intents.message_content = True
         intents.invites = True
-        super().__init__(command_prefix="!", intents=intents)
+        super().__init__(command_prefix=_get_command_prefixes, intents=intents)
+
+    async def on_message(self, message: discord.Message):
+        if message.author.bot:
+            return
+        content = message.content.strip()
+        # Normalise "vdb vm-global-redeploy" spacing
+        if content.lower().startswith("vdb "):
+            parts = content.split(None, 2)
+            if len(parts) >= 2 and parts[1].lower() == "vm-global-redeploy":
+                message.content = f"!vm-global-redeploy{' ' + parts[2] if len(parts) > 2 else ''}"
+        await self.process_commands(message)
 
     async def setup_hook(self):
         await self.load_extension("cogs.tracker")
@@ -253,8 +279,11 @@ async def help_cmd(interaction: discord.Interaction):
         inline=False,
     )
     embed.add_field(
-        name="⚙️ Admin Commands (Management & Stats)",
+        name="⚙️ Admin Commands (Management & Infrastructure)",
         value=(
+            "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)\n"
+            "`/restore-vm @user` — Restore user VM under active redeployment program (Staff Only)\n"
+            "`/relocate @user` — Relocate user VM to another node with owner authorization\n"
             "`/vm-delete @user` — Staff VM deletion workflow with verification (Admin Only)\n"
             "`/set_log_channel #channel` — Set admin action & redemption audit channel (Admin Only)\n"
             "`/add_invites @user amount` — Manually add invites\n"
@@ -2783,6 +2812,802 @@ async def relocate_node_cmd(interaction: discord.Interaction, node: str, action:
     embed.set_footer(text="Vertex Infrastructure • Relocation Control")
     await interaction.followup.send(embed=embed, ephemeral=True)
     await log_to_channel(embed)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# GLOBAL VM REDEPLOYMENT & RESTORATION SYSTEM (vdb vm-global-redeploy & /restore-vm)
+# ══════════════════════════════════════════════════════════════════════════════
+
+class RedeployActiveStatusView(discord.ui.View):
+    """Displayed to Head Admin / Owner when an active redeployment rule is currently running."""
+    def __init__(self, admin: Union[discord.Member, discord.User], rule: dict, nodes: list[dict]):
+        super().__init__(timeout=300)
+        self.admin = admin
+        self.rule = rule
+        self.nodes = nodes
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id and not is_head_admin_or_owner(interaction.user, interaction.guild):
+            await interaction.response.send_message("❌ This administrative session belongs to another operator.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="🛑 End Active Program", style=discord.ButtonStyle.danger, emoji="🛑")
+    async def btn_cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(view=self)
+
+        res = await panel_api.cancel_redeploy_rule(str(interaction.user.id))
+        if not res.get("ok"):
+            return await interaction.followup.send(f"❌ Failed to deactivate rule: `{res.get('error')}`", ephemeral=True)
+
+        deactivated_embed = discord.Embed(
+            title="🛑 Platform Redeployment Program Deactivated",
+            description=f"The active redeployment program has been terminated by {interaction.user.mention}. Staff can no longer execute `/restore-vm`.",
+            color=0xEF4444,
+            timestamp=discord.utils.utcnow()
+        )
+        deactivated_embed.set_footer(text="Vertex Infrastructure • Operations Control")
+        await interaction.edit_original_response(embed=deactivated_embed, view=None)
+
+        log_embed = discord.Embed(
+            title="🛑 [Audit Log] Global Redeployment Program Terminated",
+            description=f"Terminated by {interaction.user.mention} (`{interaction.user.id}`).",
+            color=0xEF4444,
+            timestamp=discord.utils.utcnow()
+        )
+        await log_to_channel(log_embed)
+
+    @discord.ui.button(label="⚙️ Configure New Program", style=discord.ButtonStyle.primary, emoji="🔄")
+    async def btn_reconfigure(self, interaction: discord.Interaction, button: discord.ui.Button):
+        wizard_view = RedeploySetupWizardView(self.admin, self.nodes)
+        wizard_embed = discord.Embed(
+            title="📦 Platform Redeployment Program Setup",
+            description=(
+                "Configure a new node migration and restoration policy.\n\n"
+                "**Step 1:** Select the affected source node(s) below.\n"
+                "**Step 2:** Select the target destination node.\n"
+                "**Step 3:** Choose your desired redeployment mode."
+            ),
+            color=0x3B82F6
+        )
+        wizard_embed.set_footer(text="Step 1 of 3 • Select source & destination nodes")
+        await interaction.response.edit_message(embed=wizard_embed, view=wizard_view)
+
+
+class RedeployConfigModal(discord.ui.Modal):
+    def __init__(self, mode: str, on_submit_callback):
+        super().__init__(title="Redeployment Window & Duration")
+        self.mode = mode
+        self.on_submit_callback = on_submit_callback
+
+        if mode == "extended":
+            self.extra_days_input = discord.ui.TextInput(
+                label="Extra Days to Grant (e.g. 3)",
+                placeholder="3",
+                default="3",
+                min_length=1,
+                max_length=3,
+                required=True
+            )
+            self.add_item(self.extra_days_input)
+
+        self.duration_hours_input = discord.ui.TextInput(
+            label="Program Validity Window in Hours (e.g. 48)",
+            placeholder="48",
+            default="48",
+            min_length=1,
+            max_length=4,
+            required=True
+        )
+        self.add_item(self.duration_hours_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            extra_days = int(self.extra_days_input.value.strip()) if self.mode == "extended" else 0
+            if extra_days < 0 or extra_days > 365:
+                return await interaction.response.send_message("❌ Extra days must be between 0 and 365.", ephemeral=True)
+        except ValueError:
+            return await interaction.response.send_message("❌ Please enter a valid number for extra days.", ephemeral=True)
+
+        try:
+            duration_hours = int(self.duration_hours_input.value.strip())
+            if duration_hours < 1 or duration_hours > 720:
+                return await interaction.response.send_message("❌ Validity duration must be between 1 and 720 hours.", ephemeral=True)
+        except ValueError:
+            return await interaction.response.send_message("❌ Please enter a valid number of hours.", ephemeral=True)
+
+        await self.on_submit_callback(interaction, self.mode, extra_days, duration_hours)
+
+
+class RedeployReviewActivateView(discord.ui.View):
+    def __init__(
+        self,
+        admin: Union[discord.Member, discord.User],
+        source_node_ids: list[int],
+        source_node_names: list[str],
+        target_node_id: int,
+        target_node_name: str,
+        mode: str,
+        extra_days: int,
+        duration_hours: int,
+        channel: discord.abc.Messageable
+    ):
+        super().__init__(timeout=180)
+        self.admin = admin
+        self.source_node_ids = source_node_ids
+        self.source_node_names = source_node_names
+        self.target_node_id = target_node_id
+        self.target_node_name = target_node_name
+        self.mode = mode
+        self.extra_days = extra_days
+        self.duration_hours = duration_hours
+        self.channel = channel
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id:
+            await interaction.response.send_message("❌ This administrative session belongs to another operator.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="✅ Activate Program Rule", style=discord.ButtonStyle.success, emoji="🚀")
+    async def btn_activate(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(view=self)
+
+        res = await panel_api.save_redeploy_rule(
+            source_node_ids=self.source_node_ids,
+            target_node_id=self.target_node_id,
+            mode=self.mode,
+            extra_days=self.extra_days,
+            valid_duration_hours=self.duration_hours,
+            admin_discord_id=str(self.admin.id)
+        )
+
+        if not res.get("ok"):
+            return await interaction.followup.send(f"❌ Failed to activate rule: `{res.get('error')}`", ephemeral=True)
+
+        mode_desc = f"Extended Time (+{self.extra_days} days & Shrinkme Reset)" if self.mode == "extended" else "Standard Redeploy (Original Expiry Preserved)"
+        now_ts = int(time.time())
+        expires_ts = now_ts + (self.duration_hours * 3600)
+
+        active_embed = discord.Embed(
+            title="✅ Platform Redeployment Program Activated",
+            description=(
+                "The redeployment rule has been stored in the infrastructure database.\n\n"
+                f"• **Source Node(s):** `{', '.join(self.source_node_names)}`\n"
+                f"• **Destination Node:** `{self.target_node_name}`\n"
+                f"• **Policy:** `{mode_desc}`\n"
+                f"• **Valid Window:** `{self.duration_hours} hours` (Expires <t:{expires_ts}:R>)\n\n"
+                f"Staff members with the staff role can now execute `/restore-vm @user` to migrate virtual machines."
+            ),
+            color=0x22C55E,
+            timestamp=discord.utils.utcnow()
+        )
+        active_embed.set_footer(text="Vertex Infrastructure • Redeployment Engine")
+        await interaction.edit_original_response(embed=active_embed, view=None)
+
+        log_embed = discord.Embed(
+            title="📋 [Audit Log] Global Redeployment Program Activated",
+            description=(
+                f"**Operator:** {self.admin.mention} (`{self.admin.id}`)\n"
+                f"**Source Node(s):** `{', '.join(self.source_node_names)}`\n"
+                f"**Destination Node:** `{self.target_node_name}`\n"
+                f"**Mode:** `{self.mode}` (+{self.extra_days} days)\n"
+                f"**Window Duration:** `{self.duration_hours} hours` (Expires <t:{expires_ts}:F>)"
+            ),
+            color=0x22C55E,
+            timestamp=discord.utils.utcnow()
+        )
+        await log_to_channel(log_embed)
+
+    @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.secondary)
+    async def btn_cancel_review(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cancel_embed = discord.Embed(
+            title="❌ Setup Cancelled",
+            description="Redeployment program configuration was cancelled.",
+            color=0x6B7280
+        )
+        await interaction.response.edit_message(embed=cancel_embed, view=None)
+
+
+class RedeploySetupWizardView(discord.ui.View):
+    """Interactive wizard allowing Head Admin to configure source and target nodes and mode."""
+    def __init__(self, admin: Union[discord.Member, discord.User], nodes: list[dict]):
+        super().__init__(timeout=300)
+        self.admin = admin
+        self.nodes = nodes
+        self.selected_source_ids: list[int] = []
+        self.selected_target_id: Optional[int] = None
+
+        # Build Select Menus
+        src_options = []
+        dst_options = []
+        for n in nodes[:25]:
+            n_id = str(n.get("id"))
+            n_name = safe_str(n.get("name") or f"Node #{n_id}")
+            n_fqdn = safe_str(n.get("fqdn") or "N/A")
+            src_options.append(discord.SelectOption(label=n_name[:100], description=n_fqdn[:100], value=n_id))
+            dst_options.append(discord.SelectOption(label=n_name[:100], description=n_fqdn[:100], value=n_id))
+
+        self.src_select = discord.ui.Select(
+            placeholder="Step 1: Select Affected Source Node(s)...",
+            options=src_options,
+            min_values=1,
+            max_values=min(len(src_options), 10),
+            row=0
+        )
+        self.src_select.callback = self.on_source_selected
+        self.add_item(self.src_select)
+
+        self.dst_select = discord.ui.Select(
+            placeholder="Step 2: Select Target Destination Node...",
+            options=dst_options,
+            min_values=1,
+            max_values=1,
+            row=1
+        )
+        self.dst_select.callback = self.on_target_selected
+        self.add_item(self.dst_select)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id:
+            await interaction.response.send_message("❌ This administrative session belongs to another operator.", ephemeral=True)
+            return False
+        return True
+
+    async def on_source_selected(self, interaction: discord.Interaction):
+        self.selected_source_ids = [int(v) for v in self.src_select.values]
+        await interaction.response.defer()
+
+    async def on_target_selected(self, interaction: discord.Interaction):
+        self.selected_target_id = int(self.dst_select.values[0])
+        await interaction.response.defer()
+
+    def _validate_selections(self) -> Optional[str]:
+        if not self.selected_source_ids:
+            return "Please select at least one source node in Step 1."
+        if not self.selected_target_id:
+            return "Please select a destination target node in Step 2."
+        if self.selected_target_id in self.selected_source_ids:
+            return "The destination node cannot be one of the source nodes."
+        return None
+
+    @discord.ui.button(label="➕ Extended Time + Reset Shrinkme", style=discord.ButtonStyle.success, emoji="⏱️", row=2)
+    async def btn_extended(self, interaction: discord.Interaction, button: discord.ui.Button):
+        err = self._validate_selections()
+        if err:
+            return await interaction.response.send_message(f"❌ {err}", ephemeral=True)
+        await interaction.response.send_modal(RedeployConfigModal("extended", self.on_modal_submit))
+
+    @discord.ui.button(label="Standard Redeploy (No Extra Time)", style=discord.ButtonStyle.secondary, emoji="🔄", row=2)
+    async def btn_standard(self, interaction: discord.Interaction, button: discord.ui.Button):
+        err = self._validate_selections()
+        if err:
+            return await interaction.response.send_message(f"❌ {err}", ephemeral=True)
+        await interaction.response.send_modal(RedeployConfigModal("standard", self.on_modal_submit))
+
+    @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.danger, row=2)
+    async def btn_cancel_wizard(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            embed=discord.Embed(title="❌ Setup Cancelled", description="Redeployment program configuration was cancelled.", color=0x6B7280),
+            view=None
+        )
+
+    async def on_modal_submit(self, interaction: discord.Interaction, mode: str, extra_days: int, duration_hours: int):
+        src_names = [safe_str(n.get("name")) for n in self.nodes if int(n.get("id")) in self.selected_source_ids]
+        target_node = next((n for n in self.nodes if int(n.get("id")) == self.selected_target_id), None)
+        dst_name = safe_str(target_node.get("name") if target_node else f"Node #{self.selected_target_id}")
+
+        mode_title = f"Extended Time (+{extra_days} extra days & Shrinkme Reset)" if mode == "extended" else "Standard Redeploy (Original Expiry Preserved)"
+        now_ts = int(time.time())
+        expires_ts = now_ts + (duration_hours * 3600)
+
+        review_embed = discord.Embed(
+            title="📋 Review Redeployment Program Configuration",
+            description=(
+                "Please verify the configuration parameters below before activating this rule:\n\n"
+                f"• **Source Node(s):** `{', '.join(src_names)}`\n"
+                f"• **Destination Node:** `{dst_name}`\n"
+                f"• **Policy Mode:** `{mode_title}`\n"
+                f"• **Program Duration:** `{duration_hours} hours` (Expires <t:{expires_ts}:R>)\n"
+                f"• **Shrinkme Reset:** " + ("`Yes (72h cycle for free tier)`" if mode == "extended" else "`No (Original timer preserved)`") + "\n\n"
+                f"When activated, staff members can use `/restore-vm @user` to redeploy virtual machines residing on the specified source nodes."
+            ),
+            color=0x3B82F6
+        )
+        review_embed.set_footer(text="Step 3 of 3 • Review and confirm activation")
+
+        review_view = RedeployReviewActivateView(
+            admin=self.admin,
+            source_node_ids=self.selected_source_ids,
+            source_node_names=src_names,
+            target_node_id=self.selected_target_id,
+            target_node_name=dst_name,
+            mode=mode,
+            extra_days=extra_days,
+            duration_hours=duration_hours,
+            channel=interaction.channel
+        )
+        await interaction.response.edit_message(embed=review_embed, view=review_view)
+
+
+class UserRestoreConfirmView(discord.ui.View):
+    """Public confirmation view sent in channel tagging the VM owner."""
+    def __init__(
+        self,
+        admin: Union[discord.Member, discord.User],
+        target_user: Union[discord.Member, discord.User],
+        server: dict,
+        target_node_name: str,
+        channel: discord.abc.Messageable
+    ):
+        super().__init__(timeout=600)
+        self.admin = admin
+        self.target_user = target_user
+        self.server = server
+        self.target_node_name = target_node_name
+        self.channel = channel
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.target_user.id:
+            await interaction.response.send_message(
+                f"❌ This confirmation prompt is strictly for the VM owner, {self.target_user.mention}.",
+                ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="✅ Authorize Redeployment", style=discord.ButtonStyle.success, emoji="📦")
+    async def btn_confirm_restore(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+
+        srv_name = safe_str(self.server.get("name") or "VPS Instance")
+        vmid = safe_str(self.server.get("vmid") or self.server.get("id") or "N/A")
+
+        progress_embed = discord.Embed(
+            title="⏳ Redeploying Virtual Machine...",
+            description=(
+                f"**Owner:** {self.target_user.mention}\n"
+                f"**VM:** **{srv_name}** (`#{vmid}`)\n\n"
+                f"• Recreating virtual machine on `{self.target_node_name}`.\n"
+                f"• Configuring network allocations and system parameters.\n"
+                f"• Applying updated expiration policy.\n\n"
+                f"Please stand by. This takes 10–30 seconds."
+            ),
+            color=0x3B82F6
+        )
+        await interaction.response.edit_message(embed=progress_embed, view=self)
+
+        srv_id = str(self.server.get("id") or self.server.get("vmid"))
+        res = await panel_api.redeploy_vm_direct(
+            server_id=srv_id,
+            admin_discord_id=str(self.admin.id),
+            user_discord_id=str(self.target_user.id)
+        )
+
+        if not res.get("ok"):
+            err_msg = res.get("error", "Unknown hypervisor or database error occurred.")
+            fail_embed = discord.Embed(
+                title="❌ Redeployment Failed",
+                description=f"An error occurred during redeployment: `{err_msg}`\nPlease notify staff.",
+                color=0xEF4444
+            )
+            try:
+                await interaction.edit_original_response(embed=fail_embed, view=None)
+            except Exception:
+                await self.channel.send(embed=fail_embed)
+            return
+
+        new_vmid = safe_str(res.get("new_vmid") or "N/A")
+        new_ip = safe_str(res.get("new_ip") or "N/A")
+        old_ip = safe_str(res.get("old_ip") or "N/A")
+        target_loc = safe_str(res.get("target_location") or self.target_node_name)
+        expires_at = format_date(res.get("expires_at"), default="No Expiry")
+        new_password = res.get("new_password")
+        mode = res.get("mode", "standard")
+        extra_days = res.get("extra_days", 0)
+
+        done_embed = discord.Embed(
+            title="✅ Virtual Machine Redeployed Successfully",
+            description=(
+                f"Virtual machine **{srv_name}** has been redeployed for {self.target_user.mention}.\n\n"
+                f"• **Destination Node:** `{self.target_node_name}` (`{target_loc}`)\n"
+                f"• **Active IP Address:** `{new_ip}`\n"
+                f"• **New VMID:** `#{new_vmid}`\n"
+                f"• **Expiration Date:** `{expires_at}`\n\n"
+                f"Connection credentials have been dispatched to {self.target_user.mention} via direct message."
+            ),
+            color=0x22C55E
+        )
+        done_embed.set_footer(text="Vertex Infrastructure • Redeployment Engine")
+
+        try:
+            await interaction.edit_original_response(embed=done_embed, view=None)
+        except Exception:
+            await self.channel.send(embed=done_embed)
+
+        # Dispatch DM to user with root password and IP
+        try:
+            dm_desc = (
+                f"Your virtual machine **{srv_name}** has been redeployed to **{self.target_node_name}** (`{target_loc}`).\n\n"
+                f"• **IP Address:** `{new_ip}`\n"
+                f"• **VMID:** `#{new_vmid}`\n"
+                f"• **Expiration Date:** `{expires_at}`\n"
+            )
+            if new_password:
+                dm_desc += (
+                    f"\n🔑 **New OS Root Password:** ||`{new_password}`||\n"
+                    f"*(A fresh OS template was applied. Please sign in via SSH or console and set your preferred configuration)*.\n"
+                )
+            if old_ip and old_ip != new_ip and old_ip != "N/A":
+                dm_desc += f"\n⚠️ **Notice:** Please update any DNS records or SSH configs pointing to your previous IP (`{old_ip}`)."
+
+            dm_embed = discord.Embed(
+                title="📦 Cloud VPS Redeployment Complete",
+                description=dm_desc,
+                color=0x22C55E
+            )
+            dm_embed.set_footer(text="Vertex Cloud Infrastructure")
+            await self.target_user.send(embed=dm_embed)
+        except Exception as e:
+            print(f"[restore-vm] Could not send DM to {self.target_user.id}: {e}")
+
+        # Send audit log embed
+        log_embed = discord.Embed(
+            title="📦 [Audit Log] Virtual Machine Redeployed",
+            description=(
+                f"**VM Name:** `{srv_name}`\n"
+                f"**Owner:** {self.target_user.mention} (`{self.target_user.id}`)\n"
+                f"**Staff Member:** {self.admin.mention} (`{self.admin.id}`)\n"
+                f"**Old VMID / New VMID:** `#{vmid}` ➔ `#{new_vmid}`\n"
+                f"**Source IP / Destination IP:** `{old_ip}` ➔ `{new_ip}`\n"
+                f"**Destination Node:** `{self.target_node_name}` (`{target_loc}`)\n"
+                f"**Mode:** `{mode}` (+{extra_days} days)\n"
+                f"**Updated Expiration:** `{expires_at}`\n"
+            ),
+            color=0x22C55E,
+            timestamp=discord.utils.utcnow()
+        )
+        log_embed.set_footer(text="Vertex Audit Logger • Direct Redeploy")
+        await log_to_channel(log_embed)
+
+    @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.secondary)
+    async def btn_decline_restore(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cancel_embed = discord.Embed(
+            title="❌ Redeployment Cancelled",
+            description=f"The redeployment request for **{self.server.get('name')}** was cancelled by {self.target_user.mention}.",
+            color=0x6B7280
+        )
+        await interaction.response.edit_message(embed=cancel_embed, view=None)
+
+
+class StaffRestoreSelectView(discord.ui.View):
+    """Displayed to staff member to select which user VM to redeploy."""
+    def __init__(
+        self,
+        admin: Union[discord.Member, discord.User],
+        target_user: Union[discord.Member, discord.User],
+        servers: list[dict],
+        rule: dict,
+        channel: discord.abc.Messageable
+    ):
+        super().__init__(timeout=180)
+        self.admin = admin
+        self.target_user = target_user
+        self.servers = servers
+        self.rule = rule
+        self.channel = channel
+        self.selected_server: Optional[dict] = servers[0] if servers else None
+
+        options = []
+        for idx, srv in enumerate(servers[:25]):
+            srv_name = safe_str(srv.get("name") or f"Server-{idx+1}")
+            vmid = safe_str(srv.get("vmid") or srv.get("id") or "N/A")
+            node = safe_str(srv.get("node_name") or "Source")
+            specs = f"{safe_float(srv.get('cpu_cores', 1)):g}vCPU | {safe_int(srv.get('memory_mb'))}MB | {node}"
+            options.append(discord.SelectOption(
+                label=f"{srv_name} (VMID: #{vmid})"[:100],
+                description=specs[:100],
+                value=str(srv.get("id") or srv.get("vmid")),
+                default=(idx == 0)
+            ))
+
+        self.select_menu = discord.ui.Select(
+            placeholder="Select Virtual Machine to Redeploy...",
+            options=options,
+            min_values=1,
+            max_values=1
+        )
+        self.select_menu.callback = self.on_vm_selected
+        self.add_item(self.select_menu)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id:
+            await interaction.response.send_message("❌ This administrative session belongs to another operator.", ephemeral=True)
+            return False
+        return True
+
+    async def on_vm_selected(self, interaction: discord.Interaction):
+        selected_id = self.select_menu.values[0]
+        self.selected_server = next((s for s in self.servers if str(s.get("id")) == selected_id or str(s.get("vmid")) == selected_id), None)
+        await self.update_overview(interaction)
+
+    async def update_overview(self, interaction: discord.Interaction):
+        if not self.selected_server:
+            return
+
+        srv = self.selected_server
+        srv_name = safe_str(srv.get("name") or "VPS Instance")
+        vmid = safe_str(srv.get("vmid") or srv.get("id") or "N/A")
+        node_name = safe_str(srv.get("node_name") or "Source Node")
+        node_ip = safe_str(srv.get("ip") or "N/A")
+        target_node_name = safe_str(self.rule.get("target_node_name") or "Target Node")
+        cpu = safe_float(srv.get("cpu_cores", 1))
+        ram = safe_int(srv.get("memory_mb"))
+        disk = safe_int(srv.get("disk_mb"))
+        expiry = format_date(srv.get("expires_at"), default="No Expiry")
+        mode = self.rule.get("mode", "standard")
+        extra_days = self.rule.get("extra_days", 0)
+
+        preview_embed = discord.Embed(
+            title=f"📦 Redeploy Selection // {srv_name}",
+            description=(
+                f"Selected virtual machine owned by {self.target_user.mention}:\n\n"
+                f"• **Current Instance:** `{srv_name}` (VMID: `#{vmid}`)\n"
+                f"• **Current Location:** `{node_name}` (`{node_ip}`)\n"
+                f"• **Destination Node:** `{target_node_name}`\n"
+                f"• **Specifications:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB Disk`\n"
+                f"• **Current Expiry:** `{expiry}`\n"
+                f"• **Program Policy:** " + (f"`Extended (+{extra_days} extra days & Shrinkme Reset)`" if mode == "extended" else "`Standard (Preserve Expiry)`") + "\n\n"
+                f"Click **Dispatch Request to Channel** to send the authorization prompt to {self.target_user.mention}."
+            ),
+            color=0x3B82F6
+        )
+        preview_embed.set_footer(text="Staff Step 1 • Verify specifications before dispatching")
+        await interaction.response.edit_message(embed=preview_embed, view=self)
+
+    @discord.ui.button(label="📤 Dispatch Request to Channel", style=discord.ButtonStyle.primary, emoji="📤", row=1)
+    async def btn_dispatch(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self.selected_server:
+            return await interaction.response.send_message("❌ Please select a server first.", ephemeral=True)
+
+        srv = self.selected_server
+        srv_name = safe_str(srv.get("name") or "VPS Instance")
+        vmid = safe_str(srv.get("vmid") or srv.get("id") or "N/A")
+        node_name = safe_str(srv.get("node_name") or "Source Node")
+        node_ip = safe_str(srv.get("ip") or "N/A")
+        src_loc = safe_str(srv.get("location") or srv.get("location_name") or node_name)
+        target_node_name = safe_str(self.rule.get("target_node_name") or "Target Node")
+        expiry = format_date(srv.get("expires_at"), default="No Expiry")
+        mode = self.rule.get("mode", "standard")
+        extra_days = self.rule.get("extra_days", 0)
+
+        # Notify staff ephemerally
+        await interaction.response.edit_message(
+            embed=discord.Embed(
+                title="✅ Redeployment Request Dispatched",
+                description=f"Official authorization prompt posted in {self.channel.mention} for {self.target_user.mention}.",
+                color=0x22C55E
+            ),
+            view=None
+        )
+
+        # Build public embed tagging the user
+        public_embed = discord.Embed(
+            title="📦 Virtual Machine Redeployment Authorization",
+            description=(
+                f"Staff member {self.admin.mention} has initiated a redeployment for your virtual machine to `{target_node_name}`.\n\n"
+                f"• **Virtual Machine:** `{srv_name}` (VMID: `#{vmid}`)\n"
+                f"• **Current Location:** `{src_loc}` (`{node_name}`) • `{node_ip}`\n"
+                f"• **Destination Node:** `{target_node_name}`\n"
+                f"• **Current Expiration:** `{expiry}`\n"
+                f"• **Policy:** " + (f"Extended time (+{extra_days} extra days added to expiry & fresh 72h cycle for free tier)" if mode == "extended" else "Original expiration date strictly preserved") + "\n\n"
+                f"A fresh OS template matching your current distribution will be provisioned on `{target_node_name}`.\n"
+                f"Please review the specifications and authorize the redeployment below:"
+            ),
+            color=0x3B82F6,
+            timestamp=discord.utils.utcnow()
+        )
+        public_embed.add_field(name="Authorized Owner", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
+        public_embed.add_field(name="Initiated By Staff", value=f"{self.admin.mention}", inline=True)
+        public_embed.set_footer(text="Owner Authorization Required • Vertex Infrastructure")
+
+        user_confirm_view = UserRestoreConfirmView(
+            admin=self.admin,
+            target_user=self.target_user,
+            server=srv,
+            target_node_name=target_node_name,
+            channel=self.channel
+        )
+
+        await self.channel.send(
+            content=f"{self.target_user.mention}",
+            embed=public_embed,
+            view=user_confirm_view
+        )
+
+    @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_cancel_select(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            embed=discord.Embed(title="❌ Cancelled", description="Redeployment workflow was cancelled.", color=0x6B7280),
+            view=None
+        )
+
+
+# ─── Head Admin Command: vm-global-redeploy (Prefix: vdb or !) ──────────────
+
+@bot.command(name="vm-global-redeploy")
+async def vm_global_redeploy_cmd(ctx: commands.Context):
+    """
+    Owner/Head Admin command to configure and activate the global redeployment rule.
+    Invocation: vdb vm-global-redeploy or !vm-global-redeploy
+    """
+    if not is_head_admin_or_owner(ctx.author, ctx.guild):
+        return await ctx.send("❌ Access Denied. This command is restricted to the Server Owner and Head Administrators.", delete_after=10)
+
+    # 1. Fetch current rule status
+    rule_status = await panel_api.get_redeploy_rule_status()
+    active_rule = rule_status.get("rule") if rule_status.get("active") else None
+
+    # 2. Fetch available hypervisor nodes
+    nodes = await panel_api.get_relocation_nodes(include_all=True)
+    if not nodes:
+        return await ctx.send("❌ No hypervisor nodes were returned by the panel. Please verify node connectivity.", delete_after=10)
+
+    if active_rule:
+        # Show active status card
+        source_names = active_rule.get("source_node_names") or []
+        target_name = active_rule.get("target_node_name") or "Target Node"
+        mode = active_rule.get("mode", "standard")
+        extra_days = active_rule.get("extra_days", 0)
+        mode_title = f"Extended Time (+{extra_days}d & Shrinkme Reset)" if mode == "extended" else "Standard (Preserve Expiry)"
+        remaining_sec = active_rule.get("remaining_seconds", 0)
+        rem_hours = remaining_sec // 3600
+        rem_min = (remaining_sec % 3600) // 60
+
+        valid_until_ts = int(time.time() + remaining_sec) if remaining_sec > 0 else int(time.time())
+
+        embed = discord.Embed(
+            title="📦 Platform Redeployment Program // Active Status",
+            description=(
+                "A global VM redeployment rule is currently in effect.\n\n"
+                f"• **Source Node(s):** `{', '.join(source_names)}`\n"
+                f"• **Destination Node:** `{target_name}`\n"
+                f"• **Policy Mode:** `{mode_title}`\n"
+                f"• **Time Remaining:** `{rem_hours}h {rem_min}m` (Expires <t:{valid_until_ts}:R>)\n\n"
+                f"Staff members can use `/restore-vm @user` to migrate virtual machines."
+            ),
+            color=0x22C55E
+        )
+        embed.set_footer(text="Head Admin Operations • Manage Active Program")
+        view = RedeployActiveStatusView(admin=ctx.author, rule=active_rule, nodes=nodes)
+        await ctx.send(embed=embed, view=view)
+    else:
+        # Show setup wizard
+        wizard_view = RedeploySetupWizardView(admin=ctx.author, nodes=nodes)
+        embed = discord.Embed(
+            title="📦 Platform Redeployment Program Setup",
+            description=(
+                "Configure a node migration and restoration policy.\n\n"
+                "**Step 1:** Select the affected source node(s) below.\n"
+                "**Step 2:** Select the target destination node.\n"
+                "**Step 3:** Choose your desired redeployment mode."
+            ),
+            color=0x3B82F6
+        )
+        embed.set_footer(text="Step 1 of 3 • Select source & destination nodes")
+        await ctx.send(embed=embed, view=wizard_view)
+
+
+# ─── Staff Command: /restore-vm @user (Slash Command) ─────────────────────────
+
+@bot.tree.command(name="restore-vm", description="Staff tool: Restore and redeploy a user VM under the active program (Staff Only)")
+async def restore_vm_cmd(interaction: discord.Interaction, user: Union[discord.Member, discord.User]):
+    if not is_admin(interaction):
+        return await interaction.response.send_message("❌ Access Denied. This command is restricted to staff members.", ephemeral=True)
+
+    await interaction.response.defer(ephemeral=True)
+
+    # 1. Verify active redeployment rule
+    rule_status = await panel_api.get_redeploy_rule_status()
+    if not rule_status.get("ok") or not rule_status.get("active"):
+        return await interaction.followup.send(
+            embed=discord.Embed(
+                title="❌ No Active Program",
+                description="There is currently no active redeployment program running on the infrastructure.",
+                color=0xEF4444
+            ),
+            ephemeral=True
+        )
+
+    rule = rule_status.get("rule") or {}
+    source_node_ids = set(rule.get("source_node_ids") or [])
+    source_node_names = set(rule.get("source_node_names") or [])
+
+    # 2. Fetch user's servers
+    user_history_data = await panel_api.get_user_history(str(user.id))
+    if not user_history_data.get("ok"):
+        return await interaction.followup.send(
+            embed=discord.Embed(
+                title="❌ User Not Found",
+                description=f"Could not find panel account or activity records for {user.mention} (`{user.id}`).",
+                color=0xEF4444
+            ),
+            ephemeral=True
+        )
+
+    all_servers = user_history_data.get("owned_servers") or []
+    if not all_servers:
+        return await interaction.followup.send(
+            embed=discord.Embed(
+                title="❌ No Virtual Machines Found",
+                description=f"User {user.mention} does not own any virtual machine instances on the panel.",
+                color=0xEF4444
+            ),
+            ephemeral=True
+        )
+
+    # 3. Filter servers hosted on eligible source nodes
+    eligible_servers = [
+        s for s in all_servers
+        if s.get("node_id") in source_node_ids or s.get("node_name") in source_node_names
+    ]
+
+    if not eligible_servers:
+        src_list_str = ", ".join(rule.get("source_node_names") or ["Designated Source Nodes"])
+        return await interaction.followup.send(
+            embed=discord.Embed(
+                title="❌ No Eligible Virtual Machines",
+                description=(
+                    f"User {user.mention} has **{len(all_servers)} virtual machine(s)**, but none reside on "
+                    f"the designated source nodes for this program (`{src_list_str}`)."
+                ),
+                color=0xEF4444
+            ),
+            ephemeral=True
+        )
+
+    staff_view = StaffRestoreSelectView(
+        admin=interaction.user,
+        target_user=user,
+        servers=eligible_servers,
+        rule=rule,
+        channel=interaction.channel
+    )
+
+    srv = eligible_servers[0]
+    srv_name = safe_str(srv.get("name") or "VPS Instance")
+    vmid = safe_str(srv.get("vmid") or srv.get("id") or "N/A")
+    node_name = safe_str(srv.get("node_name") or "Source Node")
+    node_ip = safe_str(srv.get("ip") or "N/A")
+    target_node_name = safe_str(rule.get("target_node_name") or "Target Node")
+    cpu = safe_float(srv.get("cpu_cores", 1))
+    ram = safe_int(srv.get("memory_mb"))
+    disk = safe_int(srv.get("disk_mb"))
+    expiry = format_date(srv.get("expires_at"), default="No Expiry")
+    mode = rule.get("mode", "standard")
+    extra_days = rule.get("extra_days", 0)
+
+    overview_embed = discord.Embed(
+        title=f"📦 VM Redeployment Selection // User: {user.display_name}",
+        description=(
+            f"Found **{len(eligible_servers)} eligible virtual machine(s)** owned by {user.mention}.\n\n"
+            f"• **Selected VM:** `{srv_name}` (VMID: `#{vmid}`)\n"
+            f"• **Current Location:** `{node_name}` (`{node_ip}`)\n"
+            f"• **Destination Node:** `{target_node_name}`\n"
+            f"• **Specifications:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB Disk`\n"
+            f"• **Current Expiry:** `{expiry}`\n"
+            f"• **Policy Mode:** " + (f"`Extended (+{extra_days} extra days & Shrinkme Reset)`" if mode == "extended" else "`Standard (Preserve Expiry)`") + "\n\n"
+            f"Select a VM from the dropdown below or click **Dispatch Request to Channel** to request owner authorization."
+        ),
+        color=0x3B82F6
+    )
+    overview_embed.set_footer(text="Staff Step 1: Visible only to staff • Select VM to dispatch")
+    await interaction.followup.send(embed=overview_embed, view=staff_view, ephemeral=True)
 
 
 # ─── Admin: /add_bolts (Interactive History Preview, Presets & Modals) ────────

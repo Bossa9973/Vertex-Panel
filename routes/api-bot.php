@@ -58,6 +58,12 @@ Route::get('/relocation-nodes',              [BotApiController::class, 'getReloc
 Route::post('/admin/relocate-vm',            [BotApiController::class, 'relocateVm']);
 Route::post('/admin/toggle-node-relocation', [BotApiController::class, 'toggleNodeRelocation']);
 
+// Global VM Redeployment & Restoration Program (for vdb vm-global-redeploy & /restore-vm)
+Route::get('/admin/redeploy-rule/status',     [BotApiController::class, 'getRedeployRuleStatus']);
+Route::post('/admin/redeploy-rule/save',      [BotApiController::class, 'saveRedeployRule']);
+Route::post('/admin/redeploy-rule/cancel',    [BotApiController::class, 'cancelRedeployRule']);
+Route::post('/admin/redeploy-vm-direct',      [BotApiController::class, 'redeployVmDirect']);
+
 // Pterodactyl deploy completion — panel calls this, bot sends a DM to the user
 Route::post('/ptero-complete',             [BotApiController::class, 'pterodactylComplete']);
 
