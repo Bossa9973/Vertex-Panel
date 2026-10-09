@@ -19,6 +19,9 @@ class VerifyCsrfToken extends Middleware
         'api/bot',
         'api/bot/*',
         'api/client/webhooks/*',
+        'api/client/pay/*',
+        'api/client/storefront/*',
+        'api/client/mini-panel/*',
     ];
 }
 

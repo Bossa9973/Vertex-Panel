@@ -28,7 +28,7 @@ class PublicPaymentLinkController extends Controller
      */
     public function show(string $uuid): JsonResponse
     {
-        $link = ResellerPaymentLink::with(['vpsPlan', 'node', 'reseller', 'server'])
+        $link = ResellerPaymentLink::with(['vpsPlan', 'node.location', 'reseller', 'server.addresses', 'server.node'])
             ->where('uuid', $uuid)
             ->firstOrFail();
 
@@ -81,6 +81,7 @@ class PublicPaymentLinkController extends Controller
             'server' => $link->server ? [
                 'name'     => $link->server->name,
                 'hostname' => $link->server->hostname,
+                'ip'       => $link->server->addresses->first()?->address ?? $link->server->node?->fqdn ?? null,
                 'status'   => $link->server->status,
             ] : null,
             'mini_panel_token' => $miniPanelToken,
@@ -249,7 +250,7 @@ class PublicPaymentLinkController extends Controller
      */
     public function status(string $uuid): JsonResponse
     {
-        $link = ResellerPaymentLink::with(['server'])
+        $link = ResellerPaymentLink::with(['server.addresses', 'server.node'])
             ->where('uuid', $uuid)
             ->firstOrFail();
 
@@ -292,7 +293,7 @@ class PublicPaymentLinkController extends Controller
             'server'             => $link->server ? [
                 'name'     => $link->server->name,
                 'hostname' => $link->server->hostname,
-                'ip'       => $link->server->ip_address,
+                'ip'       => $link->server->addresses->first()?->address ?? $link->server->node?->fqdn ?? null,
                 'status'   => $link->server->status,
             ] : null,
             'mini_panel_token'   => $miniPanelToken,
@@ -342,8 +343,10 @@ class PublicPaymentLinkController extends Controller
         /** @var Node $node */
         $node = $link->node ?? Node::firstOrFail();
 
-        /** @var Template $template */
-        $template = Template::where('uuid', $link->template_uuid)->first() ?? Template::firstOrFail();
+        /** @var Template|null $template */
+        $template = Template::where('uuid', $link->template_uuid)->first() ?? Template::first();
+        $templateUuid = $template ? $template->uuid : ($link->template_uuid ?: 'ubuntu-24-04');
+        $templateName = $template ? $template->name : 'Linux Server';
 
         $hostname = Str::slug($link->server_name) . '.vertexnodes.net';
         $memoryBytes = (int) $plan->ram * 1024 * 1024;
@@ -366,7 +369,7 @@ class PublicPaymentLinkController extends Controller
             ],
             'account_password'     => $validated['account_password'],
             'should_create_server' => true,
-            'template_uuid'        => $template->uuid,
+            'template_uuid'        => $templateUuid,
             'start_on_completion'  => true,
             'plan_tier'            => 'paid',
         ];
@@ -376,7 +379,7 @@ class PublicPaymentLinkController extends Controller
             /** @var Server $server */
             $server = $creationService->handle($serverData);
             $server->plan_tier   = 'paid';
-            $server->description = "Plan: {$plan->name} | OS: {$template->name} (Reseller Partner VPS)";
+            $server->description = "Plan: {$plan->name} | OS: {$templateName} (Reseller Partner VPS)";
             $server->expires_at  = Carbon::now()->addDays(30);
             $server->save();
         } catch (\Exception $e) {

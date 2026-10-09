@@ -76,7 +76,7 @@ export default function PublicPaymentCheckoutContainer() {
     // Polling and confirmation state
     const [isPaid, setIsPaid] = useState(false)
     const [paidData, setPaidData] = useState<any>(null)
-    const pollIntervalRef = useRef<NodeJS.Timeout | null>(null)
+    const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
     const returnStatus = searchParams.get('status')
 

@@ -130,39 +130,47 @@ Route::prefix('/reseller')->middleware(\Convoy\Http\Middleware\AuthenticateResel
     Route::delete('/mini-panel-token/{token}', [Client\Reseller\MiniPanelController::class, 'revoke']);
 });
 
-Route::get('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'show']);
-Route::get('/pay/{uuid}/status', [Client\Reseller\PublicPaymentLinkController::class, 'status']);
-Route::post('/pay/{uuid}/nowpayments-payment', [Client\Reseller\PublicPaymentLinkController::class, 'createInPagePayment']);
-Route::post('/pay/{uuid}/nowpayments-invoice', [Client\Reseller\PublicPaymentLinkController::class, 'createHostedInvoice']);
-Route::post('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'pay']);
 
 /*
 |--------------------------------------------------------------------------
-| Public White-Label Storefront API (Anti-Tamper)
+| Public Reseller Checkout, Storefront & Mini Panel Routes (Unauthenticated & CSRF Exempt)
 |--------------------------------------------------------------------------
 */
-Route::get('/storefront/{identifier}', [Client\Reseller\PublicStorefrontController::class, 'getStorefrontData']);
-Route::post('/storefront/{identifier}/order', [Client\Reseller\PublicStorefrontController::class, 'createStorefrontOrder']);
+Route::withoutMiddleware(['auth', 'auth:sanctum', 'verified', \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->group(function () {
+    Route::get('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'show']);
+    Route::get('/pay/{uuid}/status', [Client\Reseller\PublicPaymentLinkController::class, 'status']);
+    Route::post('/pay/{uuid}/nowpayments-payment', [Client\Reseller\PublicPaymentLinkController::class, 'createInPagePayment']);
+    Route::post('/pay/{uuid}/nowpayments-invoice', [Client\Reseller\PublicPaymentLinkController::class, 'createHostedInvoice']);
+    Route::post('/pay/{uuid}', [Client\Reseller\PublicPaymentLinkController::class, 'pay']);
 
-/*
-|--------------------------------------------------------------------------
-| Mini Panel — Public Token-Based VPS Management
-| No auth cookie needed — the token IS the authentication.
-|--------------------------------------------------------------------------
-*/
-Route::prefix('/mini-panel/{token}')->group(function () {
-    Route::get('/',         [Client\Reseller\MiniPanelController::class, 'show']);
-    Route::get('/state',    [Client\Reseller\MiniPanelController::class, 'state']);
-    Route::post('/power',   [Client\Reseller\MiniPanelController::class, 'power']);
-    Route::post('/console', [Client\Reseller\MiniPanelController::class, 'console']);
-})->withoutMiddleware(['auth:sanctum', 'auth', 'verified']);
+    /*
+    |--------------------------------------------------------------------------
+    | Public White-Label Storefront API (Anti-Tamper)
+    |--------------------------------------------------------------------------
+    */
+    Route::get('/storefront/{identifier}', [Client\Reseller\PublicStorefrontController::class, 'getStorefrontData']);
+    Route::post('/storefront/{identifier}/order', [Client\Reseller\PublicStorefrontController::class, 'createStorefrontOrder']);
 
-/*
-|--------------------------------------------------------------------------
-| Payment Gateway Webhooks (no auth, CSRF exempt вЂ” verified by HMAC signature)
-|--------------------------------------------------------------------------
-*/
-Route::post('/webhooks/nowpayments', [Client\Reseller\NowPaymentsWebhookController::class, 'handle'])
-    ->withoutMiddleware(['auth:sanctum', 'auth', 'verified', \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
+    /*
+    |--------------------------------------------------------------------------
+    | Mini Panel — Public Token-Based VPS Management
+    | No auth cookie needed — the token IS the authentication.
+    |--------------------------------------------------------------------------
+    */
+    Route::prefix('/mini-panel/{token}')->group(function () {
+        Route::get('/',         [Client\Reseller\MiniPanelController::class, 'show']);
+        Route::get('/state',    [Client\Reseller\MiniPanelController::class, 'state']);
+        Route::post('/power',   [Client\Reseller\MiniPanelController::class, 'power']);
+        Route::post('/console', [Client\Reseller\MiniPanelController::class, 'console']);
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Payment Gateway Webhooks (no auth, CSRF exempt — verified by HMAC signature)
+    |--------------------------------------------------------------------------
+    */
+    Route::post('/webhooks/nowpayments', [Client\Reseller\NowPaymentsWebhookController::class, 'handle']);
+});
+
 
 

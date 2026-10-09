@@ -96,7 +96,9 @@ class NowPaymentsWebhookController extends Controller
                 // Provision VPS server
                 $plan     = $link->vpsPlan;
                 $node     = $link->node ?? \Convoy\Models\Node::firstOrFail();
-                $template = Template::where('uuid', $link->template_uuid)->first() ?? Template::firstOrFail();
+                $template = Template::where('uuid', $link->template_uuid)->first() ?? Template::first();
+                $templateUuid = $template ? $template->uuid : ($link->template_uuid ?: 'ubuntu-24-04');
+                $templateName = $template ? $template->name : 'Linux Server';
 
                 $clientUserId = $link->client_user_id ?? $link->reseller_id;
                 $hostname     = Str::slug($link->server_name) . '.vertexnodes.net';
@@ -120,7 +122,7 @@ class NowPaymentsWebhookController extends Controller
                     ],
                     'account_password'    => Str::random(16),
                     'should_create_server'=> true,
-                    'template_uuid'       => $template->uuid,
+                    'template_uuid'       => $templateUuid,
                     'start_on_completion' => true,
                     'plan_tier'           => 'paid',
                 ];
@@ -130,7 +132,7 @@ class NowPaymentsWebhookController extends Controller
                     /** @var Server $server */
                     $server = $creationService->handle($serverData);
                     $server->plan_tier   = 'paid';
-                    $server->description = "Plan: {$plan->name} | OS: {$template->name} (Reseller VPS)";
+                    $server->description = "Plan: {$plan->name} | OS: {$templateName} (Reseller VPS)";
                     $server->expires_at  = Carbon::now()->addDays(30);
                     $server->save();
                 } catch (\Exception $e) {
