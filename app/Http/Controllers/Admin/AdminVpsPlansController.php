@@ -10,10 +10,18 @@ use Illuminate\Support\Facades\Cache;
 
 class AdminVpsPlansController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $query = VpsPlan::query();
+        $type = $request->query('type');
+        if ($type === 'platform') {
+            $query->forPlatform();
+        } elseif ($type === 'reseller') {
+            $query->forResellers();
+        }
+
         return response()->json([
-            'plans' => VpsPlan::orderBy('price', 'asc')->get(),
+            'plans' => $query->orderBy('price', 'asc')->get(),
         ]);
     }
 
@@ -26,18 +34,25 @@ class AdminVpsPlansController extends Controller
             'cpu' => 'required|integer|min:1',
             'disk' => 'required|integer|min:1',
             'price' => 'required|numeric|min:0',
+            'plan_type' => 'nullable|string|in:platform,reseller,both',
             'description' => 'nullable|string|max:255',
         ]);
+
+        if (empty($data['plan_type'])) {
+            $data['plan_type'] = 'both';
+        }
+
+        $currencyLabel = $data['plan_type'] === 'reseller' ? '$ USD Base' : 'BOLTs';
 
         if (!empty($data['id'])) {
             $plan = VpsPlan::findOrFail($data['id']);
             $plan->update($data);
             $actionEvent = 'admin:plan-update';
-            $msg = "Updated VPS Plan '{$plan->name}' ({$plan->price} BOLTs)";
+            $msg = "Updated VPS Plan '{$plan->name}' ({$plan->price} {$currencyLabel}) [Target: {$data['plan_type']}]";
         } else {
             $plan = VpsPlan::create($data);
             $actionEvent = 'admin:plan-create';
-            $msg = "Created new VPS Plan '{$plan->name}' ({$plan->price} BOLTs)";
+            $msg = "Created new VPS Plan '{$plan->name}' ({$plan->price} {$currencyLabel}) [Target: {$data['plan_type']}]";
         }
 
         try {

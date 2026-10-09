@@ -35,7 +35,7 @@ class PublicStorefrontController extends Controller
         }
 
         // Fetch VPS plans
-        $plansQuery = VpsPlan::orderBy('price', 'asc');
+        $plansQuery = VpsPlan::forResellers()->orderBy('price', 'asc');
         if (!empty($storefront->enabled_plans) && is_array($storefront->enabled_plans)) {
             $plansQuery->whereIn('id', $storefront->enabled_plans);
         }

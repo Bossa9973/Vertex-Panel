@@ -105,17 +105,17 @@ class ServerUpgradeController extends Controller
         }
 
         // Fetch all plans ordered by price, ensuring defaults exist
-        $allPlans = VpsPlan::orderBy('price', 'asc')->get();
+        $allPlans = VpsPlan::forPlatform()->orderBy('price', 'asc')->get();
         if ($allPlans->isEmpty()) {
             $defaultPlans = [
-                ['name' => 'KVM Starter', 'ram' => 1024, 'cpu' => 1, 'disk' => 25, 'price' => 5.00, 'description' => 'Ideal for micro services, web hosting, and lightweight bots.'],
-                ['name' => 'KVM Pro', 'ram' => 4096, 'cpu' => 2, 'disk' => 50, 'price' => 15.00, 'description' => 'High performance dual-core server for production applications.'],
-                ['name' => 'KVM Enterprise', 'ram' => 8192, 'cpu' => 4, 'disk' => 100, 'price' => 30.00, 'description' => 'Dedicated quad-core performance for resource intensive workloads.'],
+                ['name' => 'KVM Starter', 'ram' => 1024, 'cpu' => 1, 'disk' => 25, 'price' => 5.00, 'plan_type' => 'platform', 'description' => 'Ideal for micro services, web hosting, and lightweight bots.'],
+                ['name' => 'KVM Pro', 'ram' => 4096, 'cpu' => 2, 'disk' => 50, 'price' => 15.00, 'plan_type' => 'platform', 'description' => 'High performance dual-core server for production applications.'],
+                ['name' => 'KVM Enterprise', 'ram' => 8192, 'cpu' => 4, 'disk' => 100, 'price' => 30.00, 'plan_type' => 'platform', 'description' => 'Dedicated quad-core performance for resource intensive workloads.'],
             ];
             foreach ($defaultPlans as $dp) {
                 VpsPlan::create($dp);
             }
-            $allPlans = VpsPlan::orderBy('price', 'asc')->get();
+            $allPlans = VpsPlan::forPlatform()->orderBy('price', 'asc')->get();
         }
 
         // Filter eligible upgrade plans:

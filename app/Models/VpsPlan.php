@@ -17,6 +17,7 @@ class VpsPlan extends Model
         'cpu',
         'disk',
         'price',
+        'plan_type',
         'description',
     ];
 
@@ -25,5 +26,16 @@ class VpsPlan extends Model
         'cpu' => 'integer',
         'disk' => 'integer',
         'price' => 'float',
+        'plan_type' => 'string',
     ];
+
+    public function scopeForPlatform($query)
+    {
+        return $query->whereIn('plan_type', ['platform', 'both']);
+    }
+
+    public function scopeForResellers($query)
+    {
+        return $query->whereIn('plan_type', ['reseller', 'both']);
+    }
 }

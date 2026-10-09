@@ -22,7 +22,7 @@ class ServerTransformer extends TransformerAbstract
     {
         if (static::$cachedPlans === null) {
             static::$cachedPlans = \Illuminate\Support\Facades\Cache::remember('vps_plans_cached_list', 300, function () {
-                return \Convoy\Models\VpsPlan::orderBy('price', 'asc')->get();
+                return \Convoy\Models\VpsPlan::forPlatform()->orderBy('price', 'asc')->get();
             });
         }
         return static::$cachedPlans;

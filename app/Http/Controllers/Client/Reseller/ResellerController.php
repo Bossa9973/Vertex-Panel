@@ -68,7 +68,7 @@ class ResellerController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $vpsPlans = VpsPlan::orderBy('price', 'asc')->get();
+        $vpsPlans = VpsPlan::forResellers()->orderBy('price', 'asc')->get();
         $resellerPlans = ResellerPlan::where('reseller_id', $user->id)->get()->keyBy('vps_plan_id');
 
         $formatted = $vpsPlans->map(function ($plan) use ($resellerPlans) {
