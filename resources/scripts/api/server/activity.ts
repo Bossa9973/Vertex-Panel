@@ -88,8 +88,16 @@ export const startServerActivitySession = async (
     return res.data.data
 }
 
+export interface ActivityLandingResult {
+    landed: boolean
+    already_consumed?: boolean
+    remaining_seconds?: number
+    turnstile_enabled?: boolean
+    turnstile_site_key?: string
+}
+
 /**
- * Verify token callback with 6-pillar Anti-Bypass checks.
+ * Verify token callback with Anti-Bypass checks (including Cloudflare Turnstile).
  * On success, the server renewal is AUTO-GRANTED — no claim code is returned.
  * The dashboard polls sessionStatus() to detect completion.
  */
@@ -98,7 +106,8 @@ export const verifyActivityCallback = async (
     sig: string,
     clientNonce?: string,
     gesture?: HumanGesturePayload,
-    clientIntegrity?: string
+    clientIntegrity?: string,
+    turnstileToken?: string
 ): Promise<ActivityVerificationResult> => {
     const res = await http.post('/api/client/activity/verify', {
         session,
@@ -106,6 +115,7 @@ export const verifyActivityCallback = async (
         client_nonce: clientNonce,
         gesture,
         client_integrity: clientIntegrity,
+        turnstile_token: turnstileToken,
     })
     return res.data.data
 }
@@ -140,7 +150,7 @@ export const getServerActivityStatus = async (serverId: number): Promise<Activit
 export const pingActivityLanding = async (
     session: string,
     sig: string
-): Promise<{ landed: boolean; already_consumed?: boolean }> => {
+): Promise<ActivityLandingResult> => {
     // document.referrer captures the page that redirected the browser here (e.g. shrinkme.io).
     // The HTTP Referer header on this POST would be the panel domain itself, not shrinkme —
     // so we pass the navigation referrer explicitly in the body for the backend to validate.
@@ -148,3 +158,4 @@ export const pingActivityLanding = async (
     const res = await http.post('/api/client/activity/landing-ping', { session, sig, navigation_referrer: navigationReferrer })
     return res.data.data
 }
+

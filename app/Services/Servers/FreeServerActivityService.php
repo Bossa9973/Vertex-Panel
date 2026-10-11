@@ -240,7 +240,25 @@ class FreeServerActivityService
             'claim_referer'      => substr(strtolower((string) $request->header('referer', '')), 0, 512),
         ]);
 
-        return ['landed' => true];
+        $minSeconds = (int) (DB::table('settings')->where('key', 'shrinkme_min_seconds')->value('value')
+            ?: config('services.shrinkme.min_seconds', 20));
+        $startedAt = Carbon::parse($renewal->started_at)->getTimestamp();
+        $elapsed = (int) max(0, Carbon::now()->getTimestamp() - $startedAt);
+        $remaining = (int) max(0, $minSeconds - $elapsed);
+
+        $turnstileEnabledVal = DB::table('settings')->where('key', 'turnstile_enabled')->value('value');
+        $turnstileActive = $turnstileEnabledVal !== null
+            ? ($turnstileEnabledVal === 'true' || $turnstileEnabledVal === '1')
+            : (bool) config('services.turnstile.enabled', true);
+        $turnstileSiteKey = DB::table('settings')->where('key', 'turnstile_site_key')->value('value')
+            ?: config('services.turnstile.site_key', '1x00000000000000000000AA');
+
+        return [
+            'landed'             => true,
+            'remaining_seconds'  => $remaining,
+            'turnstile_enabled'  => $turnstileActive,
+            'turnstile_site_key' => $turnstileSiteKey,
+        ];
     }
 
     /**
@@ -395,15 +413,49 @@ class FreeServerActivityService
             }
         }
 
-        // Sanity Floor (30 seconds) — prevent automated bypass services and instant skip bots
-        // Sponsored links require user attention, interstitial page interaction, and waiting out the timer.
-        $floorBase = $renewal->shrinkme_landed_at
-            ? Carbon::parse($renewal->shrinkme_landed_at)->getTimestamp()
-            : Carbon::parse($renewal->started_at)->getTimestamp();
-        $elapsed = (int) max(0, Carbon::now()->getTimestamp() - $floorBase);
-        if ($elapsed < 30) {
-            $remaining = 30 - $elapsed;
-            // Do NOT burn the session — human is simply navigating the sponsored interstitial.
+        // Cloudflare Turnstile Bot Defense
+        $turnstileEnabledVal = DB::table('settings')->where('key', 'turnstile_enabled')->value('value');
+        $turnstileActive = $turnstileEnabledVal !== null
+            ? ($turnstileEnabledVal === 'true' || $turnstileEnabledVal === '1')
+            : (bool) config('services.turnstile.enabled', true);
+        $turnstileSecretKey = DB::table('settings')->where('key', 'turnstile_secret_key')->value('value')
+            ?: config('services.turnstile.secret_key', '1x0000000000000000000000000000000AA');
+
+        if ($turnstileActive && !empty($turnstileSecretKey)) {
+            $turnstileToken = $request->input('turnstile_token') ?: $request->input('cf-turnstile-response');
+            if (empty($turnstileToken)) {
+                throw new Exception('Verification Failed: Security challenge token is missing. Please complete the security check.');
+            }
+
+            try {
+                $cfResponse = Http::asForm()->timeout(6)->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+                    'secret'   => $turnstileSecretKey,
+                    'response' => $turnstileToken,
+                    'remoteip' => $request->ip(),
+                ]);
+
+                if (!$cfResponse->successful() || !$cfResponse->json('success')) {
+                    Log::warning("Anti-Bypass: Turnstile verification failed for user #{$user->id}: " . json_encode($cfResponse->json()));
+                    throw new Exception('Verification Failed: Security challenge failed or expired. Please re-check the security box and try again.');
+                }
+            } catch (\Throwable $e) {
+                if (str_starts_with($e->getMessage(), 'Verification Failed:')) {
+                    throw $e;
+                }
+                Log::warning("Anti-Bypass: Turnstile verification connection error: " . $e->getMessage());
+                throw new Exception('Verification Failed: Security challenge service temporarily unavailable. Please try again.');
+            }
+        }
+
+        // Sanity Floor — prevent automated bypass services and instant skip bots.
+        // Baseline is strictly when the session was created (started_at), NOT when landing.
+        $minSeconds = (int) (DB::table('settings')->where('key', 'shrinkme_min_seconds')->value('value')
+            ?: config('services.shrinkme.min_seconds', 20));
+        $startedTimestamp = Carbon::parse($renewal->started_at)->getTimestamp();
+        $elapsed = (int) max(0, Carbon::now()->getTimestamp() - $startedTimestamp);
+        if ($elapsed < $minSeconds) {
+            $remaining = $minSeconds - $elapsed;
+            // Do NOT burn the session — human is navigating naturally or arrived early.
             throw new Exception("Verification in progress: Please complete the sponsored steps naturally. You may finalize verification in {$remaining} seconds.");
         }
 

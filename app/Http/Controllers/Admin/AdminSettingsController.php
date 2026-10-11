@@ -369,6 +369,16 @@ class AdminSettingsController extends ApiController
             ?: config('services.shrinkme.min_seconds', 20);
         $enabled = DB::table('settings')->where('key', 'shrinkme_enabled')->value('value');
         $isEnabled = $enabled !== null ? ($enabled === 'true' || $enabled === '1') : true;
+
+        $turnstileEnabledVal = DB::table('settings')->where('key', 'turnstile_enabled')->value('value');
+        $turnstileEnabled = $turnstileEnabledVal !== null
+            ? ($turnstileEnabledVal === 'true' || $turnstileEnabledVal === '1')
+            : (bool) config('services.turnstile.enabled', true);
+        $turnstileSiteKey = DB::table('settings')->where('key', 'turnstile_site_key')->value('value')
+            ?: config('services.turnstile.site_key', '1x00000000000000000000AA');
+        $turnstileSecretKey = DB::table('settings')->where('key', 'turnstile_secret_key')->value('value')
+            ?: config('services.turnstile.secret_key', '1x0000000000000000000000000000000AA');
+
         $timerHours = (int) (DB::table('settings')->where('key', 'free_server_timer_hours')->value('value') ?: 72);
         $graceMinutes = (int) (DB::table('settings')->where('key', 'free_server_grace_minutes')->value('value') ?: 30);
         $recoveryDays = (int) (DB::table('settings')->where('key', 'free_server_recovery_days')->value('value') ?: 2);
@@ -379,6 +389,9 @@ class AdminSettingsController extends ApiController
                 'shrinkme_api_key'     => $apiKey,
                 'shrinkme_min_seconds' => (int) $minSeconds,
                 'shrinkme_enabled'     => (bool) $isEnabled,
+                'turnstile_enabled'    => (bool) $turnstileEnabled,
+                'turnstile_site_key'   => $turnstileSiteKey,
+                'turnstile_secret_key' => $turnstileSecretKey,
                 'timer_hours'          => $timerHours,
                 'grace_minutes'        => $graceMinutes,
                 'recovery_days'        => $recoveryDays,
@@ -392,6 +405,9 @@ class AdminSettingsController extends ApiController
             'shrinkme_api_key'     => 'nullable|string',
             'shrinkme_min_seconds' => 'required|integer|min:5|max:120',
             'shrinkme_enabled'     => 'required|boolean',
+            'turnstile_enabled'    => 'required|boolean',
+            'turnstile_site_key'   => 'nullable|string',
+            'turnstile_secret_key' => 'nullable|string',
             'timer_hours'          => 'required|integer|min:1|max:720',
             'grace_minutes'        => 'required|integer|min:5|max:180',
             'recovery_days'        => 'required|integer|min:1|max:14',
@@ -401,6 +417,9 @@ class AdminSettingsController extends ApiController
             'shrinkme_api_key'          => (string) $request->input('shrinkme_api_key', ''),
             'shrinkme_min_seconds'      => (string) $request->input('shrinkme_min_seconds', 20),
             'shrinkme_enabled'          => $request->boolean('shrinkme_enabled') ? 'true' : 'false',
+            'turnstile_enabled'         => $request->boolean('turnstile_enabled') ? 'true' : 'false',
+            'turnstile_site_key'        => (string) $request->input('turnstile_site_key', ''),
+            'turnstile_secret_key'      => (string) $request->input('turnstile_secret_key', ''),
             'free_server_timer_hours'   => (string) $request->input('timer_hours', 72),
             'free_server_grace_minutes' => (string) $request->input('grace_minutes', 30),
             'free_server_recovery_days' => (string) $request->input('recovery_days', 2),
@@ -416,7 +435,7 @@ class AdminSettingsController extends ApiController
         try {
             \Convoy\Facades\Activity::event('admin:activity-settings-update')
                 ->actor($request->user())
-                ->description("Admin updated Free Server Activity & Shrinkme configuration")
+                ->description("Admin updated Free Server Activity, Shrinkme & Turnstile configuration")
                 ->property(['settings' => $settings])
                 ->withRequestMetadata()
                 ->log();
@@ -424,7 +443,7 @@ class AdminSettingsController extends ApiController
 
         return response()->json([
             'success' => true,
-            'message' => 'Free server activity and Shrinkme settings updated successfully.',
+            'message' => 'Free server activity and anti-bypass settings updated successfully.',
             'data'    => $request->all(),
         ]);
     }

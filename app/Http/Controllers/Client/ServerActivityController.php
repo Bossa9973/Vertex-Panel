@@ -87,6 +87,7 @@ class ServerActivityController extends ApiController
             'client_nonce'     => 'nullable|string|max:128',
             'gesture'          => 'nullable|array',
             'client_integrity' => 'nullable|string',
+            'turnstile_token'  => 'nullable|string',
         ]);
 
         try {

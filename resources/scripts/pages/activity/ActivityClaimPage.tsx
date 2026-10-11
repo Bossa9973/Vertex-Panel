@@ -37,6 +37,17 @@ export const ActivityClaimPage: React.FC = () => {
     const [verifying, setVerifying] = useState(false)
     const [result, setResult] = useState<ActivityVerificationResult | null>(null)
     const [errorMsg, setErrorMsg] = useState<string | null>(null)
+    const [retryError, setRetryError] = useState<string | null>(null)
+
+    // Countdown floor (seconds remaining from started_at)
+    const [countdown, setCountdown] = useState<number>(0)
+
+    // Turnstile bot-challenge state
+    const [turnstileEnabled, setTurnstileEnabled] = useState(false)
+    const [turnstileSiteKey, setTurnstileSiteKey] = useState('')
+    const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+    const turnstileContainerRef = useRef<HTMLDivElement>(null)
+    const turnstileWidgetIdRef = useRef<string | null>(null)
 
     // Trajectory buffer for physical human input validation (Pillar 2)
     const trajectoryRef = useRef<Array<[number, number, number]>>([])
@@ -44,7 +55,7 @@ export const ActivityClaimPage: React.FC = () => {
     /**
      * Landing-ping state.
      * 'loading' — ping in-flight (page just mounted)
-     * 'ok'      — stamp confirmed; verify button enabled
+     * 'ok'      — stamp confirmed; ready for challenge
      * 'rejected'— session burned server-side (bypass detected); verify button disabled
      */
     const [landingState, setLandingState] = useState<'loading' | 'ok' | 'rejected'>('loading')
@@ -77,11 +88,24 @@ export const ActivityClaimPage: React.FC = () => {
         }
     }, [])
 
-    // ── Landing ping: stamp shrinkme_landed_at on the DB row at page-load time ──────
-    // Called immediately on mount. The browser Referer at this moment is still
-    // shrinkme.io (or the Shrinkme redirect chain). If the user arrived directly
-    // (bypass), the server rejects and burns the session — we show an error and
-    // block the verify button permanently.
+    // ── Active Countdown Timer ──────────────────────────────────────────────────────
+    useEffect(() => {
+        if (countdown <= 0) return
+
+        const timer = setInterval(() => {
+            setCountdown((prev) => {
+                if (prev <= 1) {
+                    clearInterval(timer)
+                    return 0
+                }
+                return prev - 1
+            })
+        }, 1000)
+
+        return () => clearInterval(timer)
+    }, [countdown])
+
+    // ── Landing ping: stamp landing and retrieve remaining floor & turnstile params ──
     useEffect(() => {
         if (!session || !sig) {
             setLandingState('rejected')
@@ -91,8 +115,16 @@ export const ActivityClaimPage: React.FC = () => {
 
         let cancelled = false
         pingActivityLanding(session, sig)
-            .then(() => {
-                if (!cancelled) setLandingState('ok')
+            .then((res) => {
+                if (cancelled) return
+                setLandingState('ok')
+                if (res.remaining_seconds && res.remaining_seconds > 0) {
+                    setCountdown(res.remaining_seconds)
+                }
+                if (res.turnstile_enabled && res.turnstile_site_key) {
+                    setTurnstileEnabled(true)
+                    setTurnstileSiteKey(res.turnstile_site_key)
+                }
             })
             .catch((err: any) => {
                 if (cancelled) return
@@ -106,8 +138,82 @@ export const ActivityClaimPage: React.FC = () => {
         return () => {
             cancelled = true
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session, sig])
+
+    // ── Cloudflare Turnstile Integration ────────────────────────────────────────────
+    useEffect(() => {
+        if (!turnstileEnabled || !turnstileSiteKey || landingState !== 'ok') return
+
+        let isCleanedUp = false
+
+        const renderTurnstile = () => {
+            if (isCleanedUp || !turnstileContainerRef.current) return
+            const cf = (window as any).turnstile
+            if (cf && typeof cf.render === 'function') {
+                if (turnstileWidgetIdRef.current) {
+                    try {
+                        cf.remove(turnstileWidgetIdRef.current)
+                    } catch {}
+                    turnstileWidgetIdRef.current = null
+                }
+
+                try {
+                    const id = cf.render(turnstileContainerRef.current, {
+                        sitekey: turnstileSiteKey,
+                        theme: 'dark',
+                        size: 'normal',
+                        callback: (token: string) => {
+                            if (!isCleanedUp) {
+                                setTurnstileToken(token)
+                                setRetryError(null)
+                            }
+                        },
+                        'expired-callback': () => {
+                            if (!isCleanedUp) {
+                                setTurnstileToken(null)
+                                setRetryError('Security challenge expired. Please complete the checkbox again.')
+                            }
+                        },
+                        'error-callback': () => {
+                            if (!isCleanedUp) {
+                                setTurnstileToken(null)
+                                setRetryError('Security verification failed. Please refresh or try again.')
+                            }
+                        },
+                    })
+                    turnstileWidgetIdRef.current = id
+                } catch {
+                    // Container already populated or non-fatal render issue
+                }
+            }
+        }
+
+        if ((window as any).turnstile) {
+            renderTurnstile()
+        } else {
+            const existingScript = document.querySelector('script[src*="turnstile/v0/api.js"]')
+            if (!existingScript) {
+                const script = document.createElement('script')
+                script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+                script.async = true
+                script.defer = true
+                script.onload = () => renderTurnstile()
+                document.head.appendChild(script)
+            } else {
+                existingScript.addEventListener('load', renderTurnstile)
+            }
+        }
+
+        return () => {
+            isCleanedUp = true
+            if (turnstileWidgetIdRef.current && (window as any).turnstile) {
+                try {
+                    ;(window as any).turnstile.remove(turnstileWidgetIdRef.current)
+                } catch {}
+                turnstileWidgetIdRef.current = null
+            }
+        }
+    }, [turnstileEnabled, turnstileSiteKey, landingState])
 
     // Request client_nonce from storage or original dashboard tab via BroadcastChannel (Pillar 1)
     const requestClientNonce = async (targetSession: string): Promise<string | null> => {
@@ -174,13 +280,12 @@ export const ActivityClaimPage: React.FC = () => {
     const handleUnlockClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
         // Pillar 2: enforce physical hardware event (isTrusted === true)
         if (!e.isTrusted) {
-            setErrorMsg(
+            setRetryError(
                 'Verification Failed: Hardware interaction validation failed. Synthetic clicks are strictly prohibited.'
             )
             return
         }
 
-        // Pillar 6 pre-check: landing stamp must have been accepted
         if (landingState !== 'ok') {
             setErrorMsg(
                 landingError ||
@@ -189,15 +294,24 @@ export const ActivityClaimPage: React.FC = () => {
             return
         }
 
+        if (countdown > 0) {
+            setRetryError(`Please wait ${countdown} more seconds before finalizing verification.`)
+            return
+        }
+
+        if (turnstileEnabled && !turnstileToken) {
+            setRetryError('Please complete the Cloudflare security verification challenge above.')
+            return
+        }
+
         if (!session || !sig) {
-            setErrorMsg(
-                'Missing verification parameters. Please launch the link from your dashboard.'
-            )
+            setErrorMsg('Missing verification parameters. Please launch the link from your dashboard.')
             return
         }
 
         setVerifying(true)
         setErrorMsg(null)
+        setRetryError(null)
 
         try {
             const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0
@@ -209,15 +323,23 @@ export const ActivityClaimPage: React.FC = () => {
             }
             const integrity = generateClientIntegrity()
 
-            const data = await verifyActivityCallback(session, sig, clientNonce || undefined, gesture, integrity)
+            const data = await verifyActivityCallback(
+                session,
+                sig,
+                clientNonce || undefined,
+                gesture,
+                integrity,
+                turnstileToken || undefined
+            )
             setResult(data)
+
             try {
                 localStorage.removeItem(`vertex_activity_client_nonce_${session}`)
                 localStorage.removeItem('vertex_activity_client_nonce')
                 sessionStorage.removeItem('vertex_activity_client_nonce')
             } catch {}
 
-            // Notify dashboard tab that the grant is complete (so it can stop polling early)
+            // Notify dashboard tab that the grant is complete
             if (typeof BroadcastChannel !== 'undefined') {
                 try {
                     const notifyChannel = new BroadcastChannel('vertex_activity_handshake')
@@ -228,19 +350,48 @@ export const ActivityClaimPage: React.FC = () => {
                         message: data.message,
                     })
                     notifyChannel.close()
-                } catch {
-                    // Non-fatal
-                }
+                } catch {}
             }
         } catch (err: any) {
             const msg =
                 err.response?.data?.message ||
                 'Verification Failed: Security integrity validation failed. Please complete the link naturally in your browser.'
-            setErrorMsg(msg)
+
+            // Distinguish soft/retryable errors from fatal session burns
+            if (
+                msg.includes('in progress') ||
+                msg.includes('finalize verification in') ||
+                msg.includes('Security challenge failed') ||
+                msg.includes('token is missing') ||
+                msg.includes('temporarily unavailable')
+            ) {
+                // Extract remaining seconds if mentioned in the error
+                const match = msg.match(/in (\d+) seconds/i)
+                if (match && match[1]) {
+                    setCountdown(parseInt(match[1], 10))
+                }
+                setRetryError(msg)
+                // Reset turnstile if needed so user can re-challenge
+                if (turnstileWidgetIdRef.current && (window as any).turnstile) {
+                    try {
+                        ;(window as any).turnstile.reset(turnstileWidgetIdRef.current)
+                        setTurnstileToken(null)
+                    } catch {}
+                }
+            } else {
+                // Fatal burn or unrecoverable error
+                setErrorMsg(msg)
+            }
         } finally {
             setVerifying(false)
         }
     }
+
+    const isButtonDisabled =
+        verifying ||
+        landingState !== 'ok' ||
+        countdown > 0 ||
+        (turnstileEnabled && !turnstileToken)
 
     return (
         <PageContentBlock title='Activity Verification' showFlashKey='activity-claim'>
@@ -249,7 +400,7 @@ export const ActivityClaimPage: React.FC = () => {
                     {/* Top Accent Line */}
                     <div className='absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-blue-500 to-transparent' />
 
-                    {/* State: Idle (ready to verify) or Landing Loading/Rejected */}
+                    {/* State: Idle (ready to verify) */}
                     {!result && !errorMsg && (
                         <div className='py-6 space-y-6'>
                             <div className='w-16 h-16 rounded-3xl bg-blue-500/20 border border-blue-500/30 text-blue-400 flex items-center justify-center mx-auto shadow-lg shadow-blue-950/60'>
@@ -264,8 +415,8 @@ export const ActivityClaimPage: React.FC = () => {
                                     Complete Your Verification
                                 </h3>
                                 <p className='text-xs text-gray-400 mt-2 max-w-sm mx-auto leading-relaxed'>
-                                    Click the button below to confirm your session. Your server will
-                                    be renewed automatically — no code needed.
+                                    Confirm the security check below to finalize your session. Your server will
+                                    be renewed automatically — no claim code needed.
                                 </p>
                             </div>
 
@@ -279,22 +430,45 @@ export const ActivityClaimPage: React.FC = () => {
                                 </div>
                             )}
 
+                            {/* Soft / Retryable error banner */}
+                            {retryError && (
+                                <div className='p-4 rounded-2xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-300 leading-relaxed text-left'>
+                                    <div className='flex items-start gap-2'>
+                                        <ShieldAlert className='w-4 h-4 shrink-0 mt-0.5 text-amber-400' />
+                                        <span>{retryError}</span>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Cloudflare Turnstile Widget */}
+                            {turnstileEnabled && (
+                                <div className='flex flex-col items-center justify-center pt-1 pb-1'>
+                                    <div ref={turnstileContainerRef} className='min-h-[65px] flex items-center justify-center' />
+                                </div>
+                            )}
+
                             <div className='pt-2'>
                                 <button
                                     type='button'
                                     onClick={handleUnlockClick}
-                                    disabled={verifying || landingState !== 'ok'}
+                                    disabled={isButtonDisabled}
                                     className='w-full py-3.5 px-6 rounded-2xl bg-gradient-to-t from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-sm shadow-xl shadow-blue-900/50 border border-blue-400 flex items-center justify-center gap-2.5 cursor-pointer transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed'
                                 >
                                     {landingState === 'loading' ? (
                                         <>
-                                            <RotateCw className='w-5 h-5 animate-spin' /> Checking
-                                            Session...
+                                            <RotateCw className='w-5 h-5 animate-spin' /> Initializing Security Check...
                                         </>
                                     ) : verifying ? (
                                         <>
-                                            <RotateCw className='w-5 h-5 animate-spin' /> Validating
-                                            &amp; Renewing...
+                                            <RotateCw className='w-5 h-5 animate-spin' /> Validating &amp; Renewing...
+                                        </>
+                                    ) : countdown > 0 ? (
+                                        <>
+                                            <RotateCw className='w-5 h-5 animate-spin' /> Security Ready in {countdown}s...
+                                        </>
+                                    ) : turnstileEnabled && !turnstileToken ? (
+                                        <>
+                                            <ShieldAlert className='w-5 h-5' /> Complete Security Check Above
                                         </>
                                     ) : (
                                         <>
@@ -306,12 +480,12 @@ export const ActivityClaimPage: React.FC = () => {
 
                             <div className='flex items-center justify-center gap-2 text-[11px] text-gray-500'>
                                 <ShieldCheck className='w-3.5 h-3.5 text-blue-400 shrink-0' />
-                                <span>Single-use session • Protected by 6-Pillar Anti-Bypass Guard</span>
+                                <span>Single-use session • Protected by Cloudflare Turnstile &amp; Anti-Bypass Guard</span>
                             </div>
                         </div>
                     )}
 
-                    {/* State: Error */}
+                    {/* State: Fatal Error */}
                     {errorMsg && (
                         <div className='py-6 space-y-5'>
                             <div className='w-16 h-16 rounded-3xl bg-rose-500/20 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto shadow-lg shadow-rose-950/60'>
@@ -353,7 +527,7 @@ export const ActivityClaimPage: React.FC = () => {
                                 <p className='text-sm text-gray-300 mt-2 max-w-sm mx-auto leading-relaxed'>
                                     {result.message ||
                                         (result.session_type === 'reactivation_step'
-                                            ? `Recovery step ${result.step_number} of 3 has been verified. Your progress has been updated automatically.`
+                                             ? `Recovery step ${result.step_number} of 3 has been verified. Your progress has been updated automatically.`
                                             : 'Your server has been granted an additional 72 hours of active time.')}
                                 </p>
                             </div>
