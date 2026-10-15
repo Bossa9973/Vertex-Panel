@@ -524,21 +524,56 @@ class BoosterAbuseCog(commands.Cog):
     async def cog_unload(self):
         self.booster_audit_task.cancel()
 
+    # ── Method: get_active_guild_booster_ids (Fast Discord Audit) ─────────────
+
+    async def get_active_guild_booster_ids(self) -> set[str]:
+        """
+        Discovers all Discord user IDs that currently possess an active Server Boost.
+        Scans all guilds, ensures members are chunked, and checks:
+        1. guild.premium_subscribers
+        2. member.premium_since is not None
+        3. guild.premium_subscriber_role in member.roles
+        4. Any role with is_premium_subscriber() or named 'Server Booster' / 'Booster'
+        """
+        active_ids: set[str] = set()
+
+        for guild in self.bot.guilds:
+            try:
+                if not guild.chunked:
+                    await guild.chunk()
+            except Exception as e:
+                print(f"[booster_abuse] guild.chunk warning on {guild.name}: {e}")
+
+            # 1. Native premium subscribers list
+            for m in guild.premium_subscribers:
+                active_ids.add(str(m.id))
+
+            # 2. Member iteration for booster roles / premium_since
+            booster_role = guild.premium_subscriber_role
+            for m in guild.members:
+                if m.premium_since is not None:
+                    active_ids.add(str(m.id))
+                elif booster_role and booster_role in m.roles:
+                    active_ids.add(str(m.id))
+                elif any(getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"] for r in m.roles):
+                    active_ids.add(str(m.id))
+
+        print(f"[booster_abuse] Discovered {len(active_ids)} active Discord boosters across guilds.")
+        return active_ids
+
     # ── Method: sync_booster_claimants (Live Discord Audit) ───────────────────
 
     async def sync_booster_claimants(self) -> dict:
         """
-        Directly checks every VM claimant against Discord guild(s).
-        Verifies:
-        1. member.premium_since is not None
-        2. guild.premium_subscriber_role in member.roles
-        Updates the panel with the ground-truth boost status.
+        Audits all VM claimants against live active Discord boosters.
         """
         res = await panel_api.get_booster_claimants()
         if not res.get("ok"):
             return {"ok": False, "error": res.get("error")}
 
         claimants = res.get("claimants", [])
+        active_booster_ids = await self.get_active_guild_booster_ids()
+
         verified_boosters = []
         unboosted_abusers = []
 
@@ -547,20 +582,7 @@ class BoosterAbuseCog(commands.Cog):
             if not disc_id:
                 continue
 
-            is_boosting = False
-            for guild in self.bot.guilds:
-                try:
-                    m = guild.get_member(int(disc_id))
-                    if not m:
-                        m = await guild.fetch_member(int(disc_id))
-                except Exception:
-                    m = None
-
-                if m:
-                    booster_role = guild.premium_subscriber_role
-                    if m.premium_since is not None or (booster_role and booster_role in m.roles):
-                        is_boosting = True
-                        break
+            is_boosting = (disc_id in active_booster_ids)
 
             # Send live verification to panel
             await panel_api.update_booster_status(disc_id, is_boosting=is_boosting)
@@ -573,6 +595,7 @@ class BoosterAbuseCog(commands.Cog):
         return {
             "ok": True,
             "total_claimants": len(claimants),
+            "total_discord_boosters": len(active_booster_ids),
             "verified_boosters": len(verified_boosters),
             "unboosted_abusers": len(unboosted_abusers),
         }
@@ -765,6 +788,7 @@ class BoosterAbuseCog(commands.Cog):
             if not res.get("ok"):
                 return await ctx.send(f"❌ Live sync failed: `{res.get('error')}`")
 
+            discord_boosters = res.get("total_discord_boosters", 0)
             total = res.get("total_claimants", 0)
             verified = res.get("verified_boosters", 0)
             abusers = res.get("unboosted_abusers", 0)
@@ -774,9 +798,10 @@ class BoosterAbuseCog(commands.Cog):
                 color=PRIMARY,
                 description=(
                     f"Successfully audited all panel VM claimants against Discord server roles:\n\n"
+                    f"• **Discord Active Boosters Detected:** `{discord_boosters}` 💎\n"
                     f"• **Total VM Claimants Checked:** `{total}`\n"
-                    f"• **Actively Boosting in Discord:** `{verified}` 🟢\n"
-                    f"• **Unboosted Abusers Flagged:** `{abusers}` ⚠️\n\n"
+                    f"• **Claimants Actively Boosting:** `{verified}` 🟢\n"
+                    f"• **Claimants Unboosted (Abusers):** `{abusers}` ⚠️\n\n"
                     f"Run `!list-ba` to inspect abusers or `!punish-ba` to remediate."
                 ),
             )
@@ -796,6 +821,7 @@ class BoosterAbuseCog(commands.Cog):
         if not res.get("ok"):
             return await interaction.followup.send(f"❌ Live sync failed: `{res.get('error')}`", ephemeral=True)
 
+        discord_boosters = res.get("total_discord_boosters", 0)
         total = res.get("total_claimants", 0)
         verified = res.get("verified_boosters", 0)
         abusers = res.get("unboosted_abusers", 0)
@@ -805,9 +831,10 @@ class BoosterAbuseCog(commands.Cog):
             color=PRIMARY,
             description=(
                 f"Successfully audited all panel VM claimants against Discord server roles:\n\n"
+                f"• **Discord Active Boosters Detected:** `{discord_boosters}` 💎\n"
                 f"• **Total VM Claimants Checked:** `{total}`\n"
-                f"• **Actively Boosting in Discord:** `{verified}` 🟢\n"
-                f"• **Unboosted Abusers Flagged:** `{abusers}` ⚠️\n\n"
+                f"• **Claimants Actively Boosting:** `{verified}` 🟢\n"
+                f"• **Claimants Unboosted (Abusers):** `{abusers}` ⚠️\n\n"
                 f"Run `/list-ba` to inspect abusers or `/punish-ba` to remediate."
             ),
         )
@@ -1080,21 +1107,28 @@ class BoosterAbuseCog(commands.Cog):
             except Exception:
                 pass
 
-            for m in guild.premium_subscribers:
-                did = str(m.id)
-                if did not in active_map:
-                    since = m.premium_since
-                    since_str = since.strftime("%Y-%m-%d %H:%M UTC") if since else "Active"
-                    active_map[did] = {
-                        "discord_id": did,
-                        "discord_username": str(m),
-                        "member": m,
-                        "since_str": since_str,
-                        "is_secured": False,
-                        "status": "untracked",
-                        "is_linked": False,
-                        "servers_count": 0,
-                    }
+            booster_role = guild.premium_subscriber_role
+            for m in guild.members:
+                is_booster = (
+                    m.premium_since is not None
+                    or (booster_role and booster_role in m.roles)
+                    or any(getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"] for r in m.roles)
+                )
+                if is_booster:
+                    did = str(m.id)
+                    if did not in active_map:
+                        since = m.premium_since
+                        since_str = since.strftime("%Y-%m-%d %H:%M UTC") if since else "Active"
+                        active_map[did] = {
+                            "discord_id": did,
+                            "discord_username": str(m),
+                            "member": m,
+                            "since_str": since_str,
+                            "is_secured": False,
+                            "status": "untracked",
+                            "is_linked": False,
+                            "servers_count": 0,
+                        }
 
         if not active_map:
             return []

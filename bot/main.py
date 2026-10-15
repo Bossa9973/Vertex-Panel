@@ -60,7 +60,11 @@ class LumenHelper(commands.Bot):
         intents.members = True
         intents.message_content = True
         intents.invites = True
-        super().__init__(command_prefix=_get_command_prefixes, intents=intents)
+        super().__init__(
+            command_prefix=_get_command_prefixes,
+            intents=intents,
+            chunk_guilds_at_startup=True,
+        )
 
     async def on_message(self, message: discord.Message):
         if message.author.bot:
@@ -109,6 +113,15 @@ class LumenHelper(commands.Bot):
                 print("Commands synced globally.")
         except Exception as e:
             print(f"Command sync error: {e}")
+
+        for guild in self.guilds:
+            try:
+                if not guild.chunked:
+                    await guild.chunk()
+                print(f"[main] Guild {guild.name} ({guild.id}) chunked: {len(guild.members)} members, {len(guild.premium_subscribers)} boosters.")
+            except Exception as e:
+                print(f"[main] Guild chunk error on {guild.name}: {e}")
+
 
 bot = LumenHelper()
 
