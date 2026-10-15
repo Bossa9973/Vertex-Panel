@@ -66,11 +66,17 @@ class LumenHelper(commands.Bot):
         if message.author.bot:
             return
         content = message.content.strip()
-        # Normalise "vdb vm-global-redeploy" spacing
+        # Normalise "vdb <command>" spacing
         if content.lower().startswith("vdb "):
             parts = content.split(None, 2)
-            if len(parts) >= 2 and parts[1].lower() == "vm-global-redeploy":
-                message.content = f"!vm-global-redeploy{' ' + parts[2] if len(parts) > 2 else ''}"
+            if len(parts) >= 2:
+                sub = parts[1].lower()
+                if sub == "vm-global-redeploy":
+                    message.content = f"!vm-global-redeploy{' ' + parts[2] if len(parts) > 2 else ''}"
+                elif sub in ["list-ba", "listba"]:
+                    message.content = f"!list-ba{' ' + parts[2] if len(parts) > 2 else ''}"
+                elif sub in ["punish-ba", "punishba"]:
+                    message.content = f"!punish-ba{' ' + parts[2] if len(parts) > 2 else ''}"
         await self.process_commands(message)
 
     async def setup_hook(self):
@@ -79,6 +85,7 @@ class LumenHelper(commands.Bot):
         await self.load_extension("cogs.backup")
         await self.load_extension("cogs.abuse")
         await self.load_extension("cogs.purge")
+        await self.load_extension("cogs.booster_abuse")
         self.add_view(StatsView())  # Restore persistent views on restart
         pterodactyl_dm_task.start()  # Start Pterodactyl DM delivery loop
         print("Cogs loaded.")

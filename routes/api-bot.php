@@ -96,4 +96,11 @@ Route::get('/admin/abusers',           [BotApiController::class, 'getAbusers']);
 Route::post('/admin/user-suspend',     [BotApiController::class, 'suspendUser']);
 Route::post('/admin/user-unsuspend',   [BotApiController::class, 'unsuspendUser']);
 
+// ── Booster Abuse Lifecycle & Punishment (for !list-ba and !punish-ba) ──────────────
+Route::post('/booster/status',          [BotApiController::class, 'updateBoosterStatus']);
+Route::get('/booster/abuse-list',       [BotApiController::class, 'getBoosterAbuseList']);
+Route::post('/booster/freeze-expired',  [BotApiController::class, 'freezeExpiredBoosters']);
+Route::post('/booster/punish',          [BotApiController::class, 'punishBoosterAbuse']);
+
+
 

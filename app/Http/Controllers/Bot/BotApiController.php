@@ -1755,6 +1755,28 @@ class BotApiController extends Controller
                 });
             } catch (\Throwable $e) {}
         }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('booster_abuse_trackers')) {
+            try {
+                \Illuminate\Support\Facades\Schema::create('booster_abuse_trackers', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('discord_id', 32)->index();
+                    $table->boolean('is_actively_boosting')->default(false);
+                    $table->timestamp('boost_removed_at')->nullable();
+                    $table->timestamp('freeze_due_at')->nullable();
+                    $table->timestamp('notice_sent_at')->nullable();
+                    $table->timestamp('frozen_at')->nullable();
+                    $table->timestamp('punished_at')->nullable();
+                    $table->string('punished_by_discord_id', 32)->nullable();
+                    $table->string('status', 32)->default('active_booster');
+                    $table->timestamps();
+
+                    $table->index(['is_actively_boosting', 'status']);
+                    $table->index(['freeze_due_at', 'status']);
+                });
+            } catch (\Throwable $e) {}
+        }
     }
 
     // =========================================================================
@@ -3244,5 +3266,505 @@ class BotApiController extends Controller
             ], 500);
         }
     }
+
+    // =========================================================================
+    // BOOSTER ABUSE & 24-HOUR FREEZE LIFECYCLE (!list-ba & !punish-ba)
+    // =========================================================================
+
+    /**
+     * Update booster state for a discord user.
+     * POST /api/bot/booster/status
+     * Body: { discord_id: string, is_boosting: bool }
+     */
+    public function updateBoosterStatus(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'discord_id'  => 'required|string|max:32',
+            'is_boosting' => 'required|boolean',
+        ]);
+
+        $discordId = $validated['discord_id'];
+        $isBoosting = (bool) $validated['is_boosting'];
+
+        /** @var User|null $user */
+        $user = User::where('discord_id', $discordId)->first();
+        if (!$user) {
+            return response()->json([
+                'ok'       => true,
+                'action'   => 'ignored_no_user',
+                'message'  => 'User not registered with this Discord ID.',
+            ]);
+        }
+
+        // Check if user has claimed boost rewards (boost_1 or boost_2)
+        $hasBoostClaim = DB::table('discord_claims')
+            ->where(function ($q) use ($user, $discordId) {
+                $q->where('user_id', $user->id)->orWhere('discord_id', $discordId);
+            })
+            ->whereIn('task_key', ['boost_1', 'boost_2'])
+            ->exists();
+
+        // Check if user owns any active cloud servers
+        $hasActiveServers = Server::where('user_id', $user->id)->exists();
+
+        $tracker = DB::table('booster_abuse_trackers')
+            ->where('user_id', $user->id)
+            ->first();
+
+        $now = Carbon::now();
+
+        if ($isBoosting) {
+            // Member is actively boosting
+            if ($tracker) {
+                $wasFrozen = ($tracker->status === 'frozen');
+                DB::table('booster_abuse_trackers')
+                    ->where('id', $tracker->id)
+                    ->update([
+                        'is_actively_boosting' => true,
+                        'status'               => 'resolved_reboosted',
+                        'updated_at'           => $now,
+                    ]);
+
+                // If user was frozen due to boost removal, unsuspend their servers
+                if ($wasFrozen) {
+                    $servers = Server::where('user_id', $user->id)->where('status', 'suspended')->get();
+                    /** @var \Convoy\Services\Servers\ServerSuspensionService $suspensionService */
+                    $suspensionService = app(\Convoy\Services\Servers\ServerSuspensionService::class);
+                    foreach ($servers as $s) {
+                        try {
+                            $suspensionService->toggle($s, \Convoy\Enums\Server\SuspensionAction::UNSUSPEND);
+                        } catch (\Throwable $e) {
+                            Log::warning("[BoosterAbuse] Failed to unsuspend server #{$s->id} on reboost: " . $e->getMessage());
+                        }
+                    }
+                }
+            } else {
+                DB::table('booster_abuse_trackers')->insert([
+                    'user_id'              => $user->id,
+                    'discord_id'           => $discordId,
+                    'is_actively_boosting' => true,
+                    'status'               => 'active_booster',
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ]);
+            }
+
+            return response()->json([
+                'ok'          => true,
+                'action'      => 'boost_restored',
+                'user_id'     => $user->id,
+                'has_claim'   => $hasBoostClaim,
+                'has_servers' => $hasActiveServers,
+            ]);
+        }
+
+        // isBoosting === false: Boost has been removed / stopped
+        if (!$hasBoostClaim || !$hasActiveServers) {
+            if ($tracker) {
+                DB::table('booster_abuse_trackers')
+                    ->where('id', $tracker->id)
+                    ->update([
+                        'is_actively_boosting' => false,
+                        'updated_at'           => $now,
+                    ]);
+            }
+            return response()->json([
+                'ok'          => true,
+                'action'      => 'unboost_no_abuse',
+                'user_id'     => $user->id,
+                'has_claim'   => $hasBoostClaim,
+                'has_servers' => $hasActiveServers,
+            ]);
+        }
+
+        // Boost removed on user who claimed boost reward and owns active VM!
+        $freezeDueAt = $now->copy()->addHours(24);
+        $needsNotice = false;
+
+        if (!$tracker) {
+            DB::table('booster_abuse_trackers')->insert([
+                'user_id'              => $user->id,
+                'discord_id'           => $discordId,
+                'is_actively_boosting' => false,
+                'boost_removed_at'     => $now,
+                'freeze_due_at'        => $freezeDueAt,
+                'notice_sent_at'       => $now,
+                'status'               => 'notice_sent',
+                'created_at'           => $now,
+                'updated_at'           => $now,
+            ]);
+            $needsNotice = true;
+        } else {
+            if (in_array($tracker->status, ['active_booster', 'resolved_reboosted'])) {
+                DB::table('booster_abuse_trackers')
+                    ->where('id', $tracker->id)
+                    ->update([
+                        'is_actively_boosting' => false,
+                        'boost_removed_at'     => $now,
+                        'freeze_due_at'        => $freezeDueAt,
+                        'notice_sent_at'       => $now,
+                        'status'               => 'notice_sent',
+                        'updated_at'           => $now,
+                    ]);
+                $needsNotice = true;
+            } else {
+                DB::table('booster_abuse_trackers')
+                    ->where('id', $tracker->id)
+                    ->update([
+                        'is_actively_boosting' => false,
+                        'updated_at'           => $now,
+                    ]);
+            }
+        }
+
+        return response()->json([
+            'ok'            => true,
+            'action'        => 'unboost_flagged',
+            'user_id'       => $user->id,
+            'discord_id'    => $discordId,
+            'needs_notice'  => $needsNotice,
+            'freeze_due_at' => $freezeDueAt->toIso8601String(),
+            'hours_left'    => 24,
+        ]);
+    }
+
+    /**
+     * Inspect booster abuse cases: users who claimed boost reward + VM and removed boost.
+     * GET /api/bot/booster/abuse-list
+     */
+    public function getBoosterAbuseList(): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        // Find all users who claimed boost_1 or boost_2
+        $claimUserIds = DB::table('discord_claims')
+            ->whereIn('task_key', ['boost_1', 'boost_2'])
+            ->distinct()
+            ->pluck('user_id')
+            ->toArray();
+
+        if (empty($claimUserIds)) {
+            return response()->json([
+                'ok'      => true,
+                'count'   => 0,
+                'abusers' => [],
+            ]);
+        }
+
+        $users = User::with(['servers.node'])
+            ->whereIn('id', $claimUserIds)
+            ->get();
+
+        $trackers = DB::table('booster_abuse_trackers')
+            ->whereIn('user_id', $claimUserIds)
+            ->get()
+            ->keyBy('user_id');
+
+        $allClaims = DB::table('discord_claims')
+            ->whereIn('user_id', $claimUserIds)
+            ->whereIn('task_key', ['boost_1', 'boost_2'])
+            ->get()
+            ->groupBy('user_id');
+
+        $abusers = [];
+        $now = Carbon::now();
+
+        foreach ($users as $user) {
+            // Must have active servers to be considered abusing a claimed VM
+            if ($user->servers->isEmpty()) {
+                continue;
+            }
+
+            $tracker = $trackers->get($user->id);
+
+            // If tracker says they are actively boosting, they are compliant
+            if ($tracker && $tracker->is_actively_boosting && $tracker->status === 'active_booster') {
+                continue;
+            }
+
+            if ($tracker && $tracker->status === 'punished_wiped') {
+                continue;
+            }
+
+            $boostRemovedAt = $tracker?->boost_removed_at ? Carbon::parse($tracker->boost_removed_at) : null;
+            $freezeDueAt = $tracker?->freeze_due_at ? Carbon::parse($tracker->freeze_due_at) : null;
+            $isFrozen = ($tracker?->status === 'frozen') || $user->servers->every(fn($s) => $s->status === 'suspended');
+
+            $remainingSeconds = 0;
+            $hoursLeft = 0;
+            if ($freezeDueAt && $freezeDueAt->isFuture()) {
+                $remainingSeconds = $freezeDueAt->diffInSeconds($now);
+                $hoursLeft = round($remainingSeconds / 3600, 1);
+            }
+
+            $servers = $user->servers->map(fn($s) => [
+                'id'           => $s->id,
+                'vmid'         => $s->vmid,
+                'name'         => $s->name,
+                'hostname'     => $s->hostname,
+                'node_name'    => $s->node?->name ?? "Node #{$s->node_id}",
+                'ip'           => $s->ip ?? 'N/A',
+                'status'       => $s->status,
+                'is_suspended' => ($s->status === 'suspended'),
+            ]);
+
+            $userClaims = $allClaims->get($user->id, collect())->map(fn($c) => [
+                'task_key'     => $c->task_key,
+                'reward_bolts' => (float) $c->reward_bolts,
+                'claimed_at'   => $c->claimed_at,
+            ]);
+
+            $statusText = 'notice_sent';
+            if ($isFrozen) {
+                $statusText = 'frozen';
+            } elseif ($freezeDueAt && $freezeDueAt->isPast()) {
+                $statusText = 'expired_pending_freeze';
+            } elseif ($freezeDueAt) {
+                $statusText = 'grace_period';
+            }
+
+            $abusers[] = [
+                'user_id'           => $user->id,
+                'name'              => $user->name,
+                'email'             => $user->email,
+                'discord_id'        => $user->discord_id,
+                'discord_username'  => $user->discord_username,
+                'credits'           => (float) $user->credits,
+                'boost_removed_at'  => $boostRemovedAt?->toIso8601String(),
+                'freeze_due_at'     => $freezeDueAt?->toIso8601String(),
+                'seconds_remaining' => $remainingSeconds,
+                'hours_remaining'   => $hoursLeft,
+                'is_frozen'         => $isFrozen,
+                'status'            => $statusText,
+                'servers'           => $servers->values(),
+                'servers_count'     => $servers->count(),
+                'claims'            => $userClaims->values(),
+            ];
+        }
+
+        return response()->json([
+            'ok'      => true,
+            'count'   => count($abusers),
+            'abusers' => $abusers,
+        ]);
+    }
+
+    /**
+     * Freeze (suspend) VMs of boosters whose 24-hour grace period expired without re-boosting.
+     * POST /api/bot/booster/freeze-expired
+     */
+    public function freezeExpiredBoosters(): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $now = Carbon::now();
+
+        $expiredTrackers = DB::table('booster_abuse_trackers')
+            ->where('is_actively_boosting', false)
+            ->whereIn('status', ['notice_sent'])
+            ->where('freeze_due_at', '<=', $now)
+            ->get();
+
+        $frozenUsers = [];
+
+        /** @var \Convoy\Services\Servers\ServerSuspensionService $suspensionService */
+        $suspensionService = app(\Convoy\Services\Servers\ServerSuspensionService::class);
+
+        foreach ($expiredTrackers as $tracker) {
+            $user = User::with('servers')->find($tracker->user_id);
+            if (!$user) {
+                continue;
+            }
+
+            $frozenServerIds = [];
+            foreach ($user->servers as $server) {
+                if ($server->status !== 'suspended') {
+                    try {
+                        $suspensionService->toggle($server, \Convoy\Enums\Server\SuspensionAction::SUSPEND);
+                        $frozenServerIds[] = $server->id;
+                    } catch (\Throwable $e) {
+                        Log::error("[BoosterAbuse] Failed to suspend server #{$server->id} for user #{$user->id}: " . $e->getMessage());
+                    }
+                }
+            }
+
+            DB::table('booster_abuse_trackers')
+                ->where('id', $tracker->id)
+                ->update([
+                    'status'     => 'frozen',
+                    'frozen_at'  => $now,
+                    'updated_at' => $now,
+                ]);
+
+            $frozenUsers[] = [
+                'user_id'        => $user->id,
+                'discord_id'     => $user->discord_id,
+                'name'           => $user->name,
+                'servers_frozen' => count($frozenServerIds),
+                'server_ids'     => $frozenServerIds,
+                'frozen_at'      => $now->toIso8601String(),
+            ];
+        }
+
+        return response()->json([
+            'ok'           => true,
+            'frozen_count' => count($frozenUsers),
+            'frozen_users' => $frozenUsers,
+        ]);
+    }
+
+    /**
+     * Wipes the VM (Proxmox VE + DB) and revokes claimed boost reward for a booster abuser.
+     * POST /api/bot/booster/punish
+     */
+    public function punishBoosterAbuse(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'user_id'          => 'nullable',
+            'discord_id'       => 'nullable|string',
+            'admin_discord_id' => 'required|string',
+        ]);
+
+        $userId = $validated['user_id'] ?? null;
+        $discordId = $validated['discord_id'] ?? null;
+        $adminDiscordId = $validated['admin_discord_id'];
+
+        /** @var User|null $user */
+        $user = User::query()
+            ->when($userId, fn($q) => $q->where('id', $userId))
+            ->when($discordId, fn($q) => $q->orWhere('discord_id', $discordId))
+            ->first();
+
+        if (!$user) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "User not found for ID '{$userId}' / Discord '{$discordId}'.",
+            ], 404);
+        }
+
+        $wipedServers = [];
+        $servers = Server::with('node')->where('user_id', $user->id)->get();
+
+        foreach ($servers as $server) {
+            $srvInfo = [
+                'id'              => $server->id,
+                'vmid'            => $server->vmid,
+                'name'            => $server->name,
+                'hostname'        => $server->hostname,
+                'node_name'       => $server->node?->name ?? "Node #{$server->node_id}",
+                'proxmox_deleted' => false,
+            ];
+
+            // Direct Proxmox hypervisor delete
+            try {
+                if ($server->node && $server->vmid) {
+                    try {
+                        app(\Convoy\Repositories\Proxmox\Server\ProxmoxPowerRepository::class)
+                            ->setServer($server)
+                            ->send(\Convoy\Enums\Server\PowerAction::KILL);
+                    } catch (\Throwable) {}
+
+                    app(\Convoy\Repositories\Proxmox\Server\ProxmoxServerRepository::class)
+                        ->setServer($server)
+                        ->delete();
+
+                    $srvInfo['proxmox_deleted'] = true;
+                }
+            } catch (\Throwable $pe) {
+                Log::warning("[BoosterPunish] Proxmox direct delete warning for server #{$server->id}: " . $pe->getMessage());
+            }
+
+            // Disassociate IPs, purge backups, and forcefully wipe from database immediately
+            try {
+                $server->addresses()->update(['server_id' => null]);
+                $server->backups()->delete();
+                $server->delete();
+            } catch (\Throwable $de) {
+                Log::error("[BoosterPunish] Database delete error for server #{$server->id}: " . $de->getMessage());
+            }
+
+            $wipedServers[] = $srvInfo;
+        }
+
+        // Revoke claimed boost rewards in discord_claims
+        $revokedClaims = DB::table('discord_claims')
+            ->where(function ($q) use ($user, $discordId) {
+                $q->where('user_id', $user->id);
+                if ($discordId) {
+                    $q->orWhere('discord_id', $discordId);
+                }
+            })
+            ->whereIn('task_key', ['boost_1', 'boost_2'])
+            ->get();
+
+        $revokedAmount = (float) $revokedClaims->sum('reward_bolts');
+
+        DB::table('discord_claims')
+            ->where(function ($q) use ($user, $discordId) {
+                $q->where('user_id', $user->id);
+                if ($discordId) {
+                    $q->orWhere('discord_id', $discordId);
+                }
+            })
+            ->whereIn('task_key', ['boost_1', 'boost_2'])
+            ->delete();
+
+        // Deduct the unearned boost credits if remaining balance has it
+        $oldBalance = (float) $user->credits;
+        $newBalance = max(0.00, round($oldBalance - $revokedAmount, 2));
+        $user->credits = $newBalance;
+        $user->save();
+
+        if ($revokedAmount > 0) {
+            CreditTransaction::create([
+                'user_id'     => $user->id,
+                'amount'      => -$revokedAmount,
+                'type'        => 'deduction',
+                'description' => "Booster Abuse Remediation (!punish-ba by {$adminDiscordId}): Revoked boost reward claims and wiped VMs.",
+            ]);
+        }
+
+        $now = Carbon::now();
+        DB::table('booster_abuse_trackers')
+            ->where('user_id', $user->id)
+            ->update([
+                'status'                 => 'punished_wiped',
+                'punished_at'            => $now,
+                'punished_by_discord_id' => $adminDiscordId,
+                'updated_at'             => $now,
+            ]);
+
+        try {
+            \Convoy\Facades\Activity::event('admin:booster-punish')
+                ->description("CEO {$adminDiscordId} executed !punish-ba on user #{$user->id} ({$user->name}). Wiped " . count($wipedServers) . " VM(s) and revoked {$revokedAmount} BOLTs.")
+                ->property([
+                    'user_id'          => $user->id,
+                    'discord_id'       => $user->discord_id,
+                    'admin_discord_id' => $adminDiscordId,
+                    'servers_wiped'    => count($wipedServers),
+                    'revoked_bolts'    => $revokedAmount,
+                    'old_balance'      => $oldBalance,
+                    'new_balance'      => $newBalance,
+                ])
+                ->log();
+        } catch (\Throwable) {}
+
+        return response()->json([
+            'ok'             => true,
+            'user_id'        => $user->id,
+            'name'           => $user->name,
+            'discord_id'     => $user->discord_id,
+            'servers_wiped'  => count($wipedServers),
+            'servers'        => $wipedServers,
+            'revoked_bolts'  => $revokedAmount,
+            'old_balance'    => $oldBalance,
+            'new_balance'    => $newBalance,
+        ]);
+    }
 }
+
 

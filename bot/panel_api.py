@@ -632,3 +632,57 @@ async def redeploy_vm_direct(
         return {"ok": False, "error": str(e)}
 
 
+# ─── Booster Abuse & 24h Freeze / Wipe Operations ────────────────────────────
+
+async def update_booster_status(discord_id: str, is_boosting: bool) -> dict:
+    """Notify panel whether a Discord user is actively boosting or has stopped boosting."""
+    try:
+        return await _post("/booster/status", {
+            "discord_id": str(discord_id).strip(),
+            "is_boosting": bool(is_boosting),
+        }, timeout=15.0)
+    except Exception as e:
+        print(f"[panel_api] update_booster_status failed for {discord_id}: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def get_booster_abuse_list() -> dict:
+    """Fetch list of users who claimed a VM via boosting but removed their boost."""
+    try:
+        return await _get("/booster/abuse-list", timeout=20.0)
+    except Exception as e:
+        print(f"[panel_api] get_booster_abuse_list failed: {e}")
+        return {"ok": False, "error": str(e), "abusers": []}
+
+
+async def freeze_expired_boosters() -> dict:
+    """Trigger suspension/freeze of VMs whose 24-hour grace window expired without re-boosting."""
+    try:
+        return await _post("/booster/freeze-expired", {}, timeout=30.0)
+    except Exception as e:
+        print(f"[panel_api] freeze_expired_boosters failed: {e}")
+        return {"ok": False, "error": str(e), "frozen_count": 0, "frozen_users": []}
+
+
+async def punish_booster_abuse(
+    admin_discord_id: str,
+    discord_id: Optional[str] = None,
+    user_id: Optional[int] = None,
+) -> dict:
+    """Wipe Proxmox VM, delete panel server record, and revoke boost claims for an abuser."""
+    payload: dict = {
+        "admin_discord_id": str(admin_discord_id).strip(),
+    }
+    if discord_id:
+        payload["discord_id"] = str(discord_id).strip()
+    if user_id is not None:
+        payload["user_id"] = int(user_id)
+
+    try:
+        return await _post("/booster/punish", payload, timeout=180.0)
+    except Exception as e:
+        print(f"[panel_api] punish_booster_abuse failed for target ({discord_id or user_id}): {e}")
+        return {"ok": False, "error": str(e)}
+
+
+

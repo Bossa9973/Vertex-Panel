@@ -142,6 +142,8 @@ class Tracker(commands.Cog):
     async def on_member_remove(self, member: discord.Member):
         import asyncio
         asyncio.create_task(panel_api.update_invited_user_status(str(member.id), "left"))
+        # Notify panel of boost removal if they were boosting
+        asyncio.create_task(panel_api.update_booster_status(str(member.id), is_boosting=False))
 
     # ── Message counting (In-memory buffered) ──────────────────────────────────
     @commands.Cog.listener()
@@ -158,12 +160,19 @@ class Tracker(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):
+        import asyncio
         # Fires when a member starts boosting (premium_since goes from None → datetime)
         if before.premium_since is None and after.premium_since is not None:
-            import asyncio
             asyncio.create_task(panel_api.add_boost(str(after.id)))
+            asyncio.create_task(panel_api.update_booster_status(str(after.id), is_boosting=True))
             print(f"[tracker] {after} boosted the server.")
+
+        # Fires when a member stops boosting (premium_since goes from datetime → None)
+        elif before.premium_since is not None and after.premium_since is None:
+            asyncio.create_task(panel_api.update_booster_status(str(after.id), is_boosting=False))
+            print(f"[tracker] {after} removed their server boost.")
 
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(Tracker(bot))
+

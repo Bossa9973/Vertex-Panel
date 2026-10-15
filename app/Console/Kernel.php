@@ -95,6 +95,13 @@ class Kernel extends ConsoleKernel
             ->everyFiveMinutes()
             ->withoutOverlapping()
             ->runInBackground();
+
+        // Booster Abuse 24h grace expiration sweep:
+        // Automatically freezes (suspends) VMs for users who claimed boost rewards, removed their boost,
+        // and exceeded the 24-hour grace window without re-boosting.
+        $schedule->call(function () {
+            app(\Convoy\Http\Controllers\Bot\BotApiController::class)->freezeExpiredBoosters();
+        })->everyFifteenMinutes()->name('freeze-expired-boosters')->withoutOverlapping()->runInBackground();
     }
 
     /**
