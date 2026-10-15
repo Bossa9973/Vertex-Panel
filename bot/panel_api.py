@@ -688,4 +688,34 @@ async def punish_booster_abuse(
         return {"ok": False, "error": str(e)}
 
 
+async def secure_booster(
+    admin_discord_id: str,
+    discord_id: Optional[str] = None,
+    user_id: Optional[int] = None,
+    discord_ids: Optional[list[str]] = None,
+    all_pending: bool = False,
+    list_only: bool = False,
+) -> dict:
+    """Confirm, whitelist and secure active booster status; unfreezes any frozen VMs."""
+    payload: dict = {
+        "admin_discord_id": str(admin_discord_id).strip(),
+    }
+    if list_only:
+        payload["list_only"] = True
+    if all_pending:
+        payload["all_pending"] = True
+    if discord_ids:
+        payload["discord_ids"] = [str(d).strip() for d in discord_ids if str(d).strip()]
+    if discord_id:
+        payload["discord_id"] = str(discord_id).strip()
+    if user_id is not None:
+        payload["user_id"] = int(user_id)
+
+    try:
+        return await _post("/booster/secure", payload, timeout=120.0)
+    except Exception as e:
+        print(f"[panel_api] secure_booster failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
 

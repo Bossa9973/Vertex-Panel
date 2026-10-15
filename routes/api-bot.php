@@ -101,6 +101,7 @@ Route::post('/booster/status',          [BotApiController::class, 'updateBooster
 Route::get('/booster/abuse-list',       [BotApiController::class, 'getBoosterAbuseList']);
 Route::post('/booster/freeze-expired',  [BotApiController::class, 'freezeExpiredBoosters']);
 Route::post('/booster/punish',          [BotApiController::class, 'punishBoosterAbuse']);
+Route::post('/booster/secure',          [BotApiController::class, 'secureBooster']);
 
 
 

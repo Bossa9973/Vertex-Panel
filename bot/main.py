@@ -77,6 +77,8 @@ class LumenHelper(commands.Bot):
                     message.content = f"!list-ba{' ' + parts[2] if len(parts) > 2 else ''}"
                 elif sub in ["punish-ba", "punishba"]:
                     message.content = f"!punish-ba{' ' + parts[2] if len(parts) > 2 else ''}"
+                elif sub in ["secure-ba", "secureba"]:
+                    message.content = f"!secure-ba{' ' + parts[2] if len(parts) > 2 else ''}"
         await self.process_commands(message)
 
     async def setup_hook(self):

@@ -335,7 +335,178 @@ class BoosterAbuseView(discord.ui.View):
         await interaction.response.send_modal(modal)
 
 
+class SecureBaView(discord.ui.View):
+    def __init__(
+        self,
+        boosters: list[dict],
+        admin: discord.Member | discord.User,
+        bot: commands.Bot,
+        page: int = 0,
+        page_size: int = 6,
+    ):
+        super().__init__(timeout=600)
+        self.boosters = boosters
+        self.admin = admin
+        self.bot = bot
+        self.current_page = page
+        self.page_size = page_size
+        self.total_pages = max(1, (len(boosters) + page_size - 1) // page_size)
+        self._sync_buttons()
+
+    def _sync_buttons(self):
+        self.btn_prev.disabled = (self.current_page == 0)
+        self.btn_next.disabled = (self.current_page >= self.total_pages - 1)
+        self.btn_page_num.label = f"Page {self.current_page + 1}/{self.total_pages}"
+        pending_count = sum(1 for b in self.boosters if not b.get("is_secured"))
+        self.btn_approve_all.disabled = (pending_count == 0)
+        self.btn_approve_all.label = f"🛡️ Approve All Pending ({pending_count})"
+
+    def build_embed(self) -> discord.Embed:
+        confirmed_count = sum(1 for b in self.boosters if b.get("is_secured"))
+        pending_count = sum(1 for b in self.boosters if not b.get("is_secured"))
+        total = len(self.boosters)
+
+        embed = discord.Embed(
+            title="🛡️ Vertex Host // Discord Booster Verification & Security",
+            color=PRIMARY,
+            description=(
+                f"Active boosters discovered on Discord server:\n\n"
+                f"• **Total Active Boosters:** `{total}`\n"
+                f"• **Confirmed & Protected:** `{confirmed_count}` 🟢\n"
+                f"• **Pending Security Approval:** `{pending_count}` 🟡\n\n"
+                f"*Use navigation buttons below to view pages, or click **Approve All Pending**.*"
+            ),
+        )
+
+        start = self.current_page * self.page_size
+        end = start + self.page_size
+        page_items = self.boosters[start:end]
+
+        if not page_items:
+            embed.add_field(name="No Boosters Found", value="No active boosters were detected on this server.", inline=False)
+        else:
+            for b in page_items:
+                is_sec = b.get("is_secured", False)
+                status_badge = "🟢 CONFIRMED" if is_sec else "🟡 PENDING APPROVAL"
+                m_mention = f"<@{b['discord_id']}>"
+                name = b.get("name") or b.get("discord_username") or "User"
+                since_str = b.get("since_str", "Active")
+                vm_count = b.get("servers_count", 0)
+                linked_str = f"Panel User: **{name}** (VMs: `{vm_count}`)" if b.get("is_linked") else "*(No panel account linked)*"
+
+                val = (
+                    f"• **Member:** {m_mention} (`{b['discord_id']}`)\n"
+                    f"• **Boosting Since:** `{since_str}`\n"
+                    f"• **Panel Account:** {linked_str}\n"
+                    f"• **Security Status:** `{status_badge}`"
+                )
+                embed.add_field(
+                    name=f"{status_badge} — {name}",
+                    value=val,
+                    inline=False,
+                )
+
+        embed.set_footer(text=f"Page {self.current_page + 1} of {self.total_pages} • Vertex Security Guard • CEO: {self.admin.name}")
+        return embed
+
+    @discord.ui.button(label="◀️ Previous", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_prev(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.admin.id and not is_ceo_or_owner(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ This control is reserved for the CEO.", ephemeral=True)
+        if self.current_page > 0:
+            self.current_page -= 1
+            self._sync_buttons()
+            await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        else:
+            await interaction.response.defer()
+
+    @discord.ui.button(label="Page 1/1", style=discord.ButtonStyle.secondary, disabled=True, row=0)
+    async def btn_page_num(self, interaction: discord.Interaction, button: discord.ui.Button):
+        pass
+
+    @discord.ui.button(label="Next ▶️", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_next(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.admin.id and not is_ceo_or_owner(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ This control is reserved for the CEO.", ephemeral=True)
+        if self.current_page < self.total_pages - 1:
+            self.current_page += 1
+            self._sync_buttons()
+            await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        else:
+            await interaction.response.defer()
+
+    @discord.ui.button(label="🛡️ Approve All Pending", style=discord.ButtonStyle.success, emoji="✅", row=1)
+    async def btn_approve_all(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_ceo_or_owner(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
+
+        pending_ids = [b["discord_id"] for b in self.boosters if not b.get("is_secured")]
+        if not pending_ids:
+            return await interaction.response.send_message("ℹ️ No pending boosters to approve. Everyone is confirmed!", ephemeral=True)
+
+        await interaction.response.defer()
+
+        res = await panel_api.secure_booster(
+            admin_discord_id=str(interaction.user.id),
+            discord_ids=pending_ids,
+            all_pending=True,
+        )
+
+        if not res.get("ok"):
+            err = res.get("error") or "Unknown error updating panel."
+            return await interaction.followup.send(f"❌ Failed to secure boosters: `{err}`", ephemeral=True)
+
+        total_secured = res.get("total_secured", len(pending_ids))
+        total_restored = res.get("total_servers_restored", 0)
+
+        # Update local states
+        for b in self.boosters:
+            if b["discord_id"] in pending_ids:
+                b["is_secured"] = True
+                b["status"] = "confirmed"
+
+        self._sync_buttons()
+        await interaction.edit_original_response(embed=self.build_embed(), view=self)
+
+        # Send confirmation DMs to approved users
+        for did in pending_ids:
+            try:
+                u_obj = await self.bot.fetch_user(int(did))
+                if u_obj:
+                    dm_embed = discord.Embed(
+                        title="🛡️ Vertex Host // Server Booster Status Verified",
+                        color=SUCCESS,
+                        description=(
+                            "Hello,\n\n"
+                            "Your Discord Server Booster status has been **verified and confirmed** by the CEO.\n\n"
+                            "• **Status:** Active & Protected Booster\n"
+                            "• **Cloud VMs:** Fully secured and active (any suspensions revoked)\n\n"
+                            "Thank you for supporting Vertex Host!"
+                        ),
+                    )
+                    await u_obj.send(embed=dm_embed)
+            except Exception:
+                pass
+
+        audit_embed = discord.Embed(
+            title="🛡️ Booster Security Approval Completed",
+            color=SUCCESS,
+            description=(
+                f"**CEO {interaction.user.mention}** approved and secured active boosters:\n\n"
+                f"• **Boosters Confirmed:** `{total_secured}`\n"
+                f"• **VMs Unsuspended / Restored:** `{total_restored}`\n"
+                f"• **Policy:** Boost status verified, active immunity applied."
+            ),
+        )
+        await send_audit_log(self.bot, audit_embed)
+        await interaction.followup.send(
+            f"✅ Successfully approved and secured `{total_secured}` booster(s)! Unsuspended `{total_restored}` server(s).",
+            ephemeral=True,
+        )
+
+
 class BoosterAbuseCog(commands.Cog):
+
     """
     CEO management cog for detecting booster abuse, enforcing 24h grace freezing,
     and executing permanent hypervisor wipes via !list-ba and !punish-ba.
@@ -407,61 +578,82 @@ class BoosterAbuseCog(commands.Cog):
                     )
                     await send_audit_log(self.bot, log_embed)
 
-            # Step 2: Sync active guild boosters across all connected guilds
+            # Step 2: Aggregate active guild boosters across all connected guilds
+            active_booster_ids: set[str] = set()
             for guild in self.bot.guilds:
                 if not guild:
                     continue
-                # guild.premium_subscribers contains all active boosters
-                active_booster_ids = {str(m.id) for m in guild.premium_subscribers}
+                try:
+                    if not guild.chunked:
+                        await guild.chunk()
+                except Exception:
+                    pass
+                for m in guild.premium_subscribers:
+                    active_booster_ids.add(str(m.id))
 
-                # Audit against panel abusers list to catch any active unboosts
-                abuse_data = await panel_api.get_booster_abuse_list()
-                if abuse_data.get("ok"):
-                    abusers = abuse_data.get("abusers", [])
-                    for a in abusers:
-                        disc_id = str(a.get("discord_id") or "")
-                        if not disc_id:
-                            continue
+            # Step 3: Audit against panel abusers list to catch real unboosts
+            abuse_data = await panel_api.get_booster_abuse_list()
+            if abuse_data.get("ok"):
+                abusers = abuse_data.get("abusers", [])
+                for a in abusers:
+                    disc_id = str(a.get("discord_id") or "")
+                    if not disc_id:
+                        continue
 
-                        # If user is in guild.premium_subscribers, restore them immediately
-                        if disc_id in active_booster_ids:
-                            await panel_api.update_booster_status(disc_id, is_boosting=True)
-                            self._notified_removal_users.discard(disc_id)
-                            continue
+                    # Live verification: Check if user is actively boosting in any guild
+                    is_actively_boosting = (disc_id in active_booster_ids)
+                    if not is_actively_boosting and disc_id.isdigit():
+                        for guild in self.bot.guilds:
+                            m = guild.get_member(int(disc_id))
+                            if not m:
+                                try:
+                                    m = await guild.fetch_member(int(disc_id))
+                                except Exception:
+                                    m = None
+                            if m and m.premium_since is not None:
+                                is_actively_boosting = True
+                                active_booster_ids.add(disc_id)
+                                break
 
-                        # If unboost is active and we haven't sent the initial 24h warning DM yet
-                        if disc_id not in self._notified_removal_users and not a.get("is_frozen"):
-                            self._notified_removal_users.add(disc_id)
-                            hours_left = a.get("hours_remaining", 24)
-                            try:
-                                u_obj = await self.bot.fetch_user(int(disc_id))
-                                if u_obj:
-                                    warn_dm = discord.Embed(
-                                        title="⚠️ Vertex Host // Boost Removal Notice",
-                                        color=DANGER,
-                                        description=(
-                                            f"Hello **{a.get('name')}**,\n\n"
-                                            "We detected that your Discord Server Boost was removed from our server.\n\n"
-                                            f"Because you claimed a VM reward using your booster status, you have a **24-hour grace period** "
-                                            f"(approximately `{hours_left:g}h remaining`) to reinstate your server boost.\n\n"
-                                            "• If you re-boost within 24 hours, your VM remains fully active.\n"
-                                            "• If 24 hours expire without a boost, your VM will be **frozen (suspended)** and "
-                                            "queued for administrative wipe (`!punish-ba`)."
-                                        ),
-                                    )
-                                    warn_dm.set_footer(text="Automated Vertex Security Guard • Single-account binding")
-                                    await u_obj.send(embed=warn_dm)
-                            except Exception as e:
-                                # Fallback: post warning alert to audit log channel
-                                fb_embed = discord.Embed(
-                                    title="⚠️ Booster Notice Delivery Fallback",
-                                    color=WARNING,
+                    # If user is actively boosting, restore them immediately and DO NOT send warning DM
+                    if is_actively_boosting:
+                        await panel_api.update_booster_status(disc_id, is_boosting=True)
+                        self._notified_removal_users.discard(disc_id)
+                        continue
+
+                    # If confirmed unboosted and we haven't sent the initial 24h warning DM yet
+                    if disc_id not in self._notified_removal_users and not a.get("is_frozen"):
+                        self._notified_removal_users.add(disc_id)
+                        hours_left = a.get("hours_remaining", 24)
+                        try:
+                            u_obj = await self.bot.fetch_user(int(disc_id))
+                            if u_obj:
+                                warn_dm = discord.Embed(
+                                    title="⚠️ Vertex Host // Boost Removal Notice",
+                                    color=DANGER,
                                     description=(
-                                        f"Could not DM user <@{disc_id}> (`{a.get('name')}`): `{e}`\n"
-                                        f"Boost removal was flagged. Grace countdown active: `{hours_left:g}h remaining`."
+                                        f"Hello **{a.get('name')}**,\n\n"
+                                        "We detected that your Discord Server Boost was removed from our server.\n\n"
+                                        f"Because you claimed a VM reward using your booster status, you have a **24-hour grace period** "
+                                        f"(approximately `{hours_left:g}h remaining`) to reinstate your server boost.\n\n"
+                                        "• If you re-boost within 24 hours, your VM remains fully active.\n"
+                                        "• If 24 hours expire without a boost, your VM will be **frozen (suspended)** and "
+                                        "queued for administrative wipe (`!punish-ba`)."
                                     ),
                                 )
-                                await send_audit_log(self.bot, fb_embed)
+                                warn_dm.set_footer(text="Automated Vertex Security Guard • Single-account binding")
+                                await u_obj.send(embed=warn_dm)
+                        except Exception as e:
+                            # Fallback: post warning alert to audit log channel
+                            fb_embed = discord.Embed(
+                                title="⚠️ Booster Notice Delivery Fallback",
+                                color=WARNING,
+                                description=(
+                                    f"Could not DM user <@{disc_id}> (`{a.get('name')}`): `{e}`\n"
+                                    f"Boost removal was flagged. Grace countdown active: `{hours_left:g}h remaining`."
+                                ),
+                            )
+                            await send_audit_log(self.bot, fb_embed)
 
         except Exception as e:
             print(f"[booster_abuse] booster_audit_task iteration error: {e}")
@@ -786,6 +978,235 @@ class BoosterAbuseCog(commands.Cog):
 
         await send_audit_log(self.bot, embed)
 
+    # ── Method: get_all_guild_boosters (Helper for !secure-ba) ────────────────
+
+    async def get_all_guild_boosters(self) -> list[dict]:
+        """Collect all active premium subscribers across guilds and fetch their panel status."""
+        active_map: dict[str, dict] = {}
+
+        for guild in self.bot.guilds:
+            try:
+                if not guild.chunked:
+                    await guild.chunk()
+            except Exception:
+                pass
+
+            for m in guild.premium_subscribers:
+                did = str(m.id)
+                if did not in active_map:
+                    since = m.premium_since
+                    since_str = since.strftime("%Y-%m-%d %H:%M UTC") if since else "Active"
+                    active_map[did] = {
+                        "discord_id": did,
+                        "discord_username": str(m),
+                        "member": m,
+                        "since_str": since_str,
+                        "is_secured": False,
+                        "status": "untracked",
+                        "is_linked": False,
+                        "servers_count": 0,
+                    }
+
+        if not active_map:
+            return []
+
+        # Query panel for list_only status
+        try:
+            bot_admin_id = str(self.bot.user.id if self.bot.user else "0")
+            status_res = await panel_api.secure_booster(
+                admin_discord_id=bot_admin_id,
+                discord_ids=list(active_map.keys()),
+                list_only=True,
+            )
+            if status_res.get("ok"):
+                for item in status_res.get("results", []):
+                    did = item.get("discord_id")
+                    if did in active_map:
+                        active_map[did]["is_secured"] = item.get("is_secured", False)
+                        active_map[did]["status"] = item.get("status", "untracked")
+                        active_map[did]["is_linked"] = item.get("is_linked", False)
+                        active_map[did]["servers_count"] = item.get("servers_count", 0)
+                        active_map[did]["name"] = item.get("name")
+        except Exception as e:
+            print(f"[booster_abuse] Error querying panel booster statuses: {e}")
+
+        # Sort: pending first, then confirmed
+        boosters_list = list(active_map.values())
+        boosters_list.sort(key=lambda x: (1 if x["is_secured"] else 0, x["discord_username"].lower()))
+        return boosters_list
+
+    # ── Command: !secure-ba (CEO verify, list, and confirm server boosters) ────
+
+    @commands.command(name="secure-ba", aliases=["secureba"])
+    async def secure_ba_cmd(self, ctx: commands.Context, target: Optional[str] = None):
+        """
+        CEO command to verify, list, and confirm server boosters.
+        Usage:
+          !secure-ba              -> Interactive paginated review of all active boosters
+          !secure-ba @user        -> Directly confirm and secure a specific user
+          !secure-ba <discord_id> -> Directly confirm and secure by Discord ID
+        """
+        if not is_ceo_or_owner(ctx.author, ctx.guild):
+            return await ctx.send("❌ Access Denied. Strictly restricted to CEO / Server Owner.")
+
+        # Single target mode
+        if target and target.lower() not in ["list", "sync", "all-boosters", "all"]:
+            target_id = extract_target_id(target)
+            if not target_id:
+                return await ctx.send(f"❌ Could not resolve Discord ID or User ID from `{target}`.")
+
+            async with ctx.typing():
+                res = await panel_api.secure_booster(
+                    admin_discord_id=str(ctx.author.id),
+                    discord_id=target_id,
+                )
+                if not res.get("ok") and target_id.isdigit() and len(target_id) < 10:
+                    res = await panel_api.secure_booster(
+                        admin_discord_id=str(ctx.author.id),
+                        user_id=int(target_id),
+                    )
+
+                if not res.get("ok"):
+                    err = res.get("error") or "Unknown error contacting panel."
+                    return await ctx.send(f"❌ Failed to secure booster: `{err}`")
+
+                restored = res.get("total_servers_restored", 0)
+
+                embed = discord.Embed(
+                    title="🛡️ Booster Status Confirmed & Secured",
+                    color=SUCCESS,
+                    description=(
+                        f"Successfully verified and secured <@{target_id}> (`{target_id}`):\n\n"
+                        f"• **Status:** Active Booster (Protected from freeze & wipes)\n"
+                        f"• **VMs Unsuspended / Restored:** `{restored}`\n"
+                        f"• **Confirmed by CEO:** {ctx.author.mention}"
+                    ),
+                )
+                await ctx.send(embed=embed)
+
+                # Send DM
+                try:
+                    u_obj = await self.bot.fetch_user(int(target_id))
+                    if u_obj:
+                        dm_embed = discord.Embed(
+                            title="🛡️ Vertex Host // Booster Verified & VM Secured",
+                            color=SUCCESS,
+                            description=(
+                                "Hello,\n\n"
+                                "Your Discord Server Booster status has been **verified and secured** by the CEO.\n\n"
+                                "• **Cloud Instances:** Fully active and protected.\n"
+                                "• Any suspensions have been lifted.\n\n"
+                                "Thank you for supporting Vertex Host!"
+                            ),
+                        )
+                        await u_obj.send(embed=dm_embed)
+                except Exception:
+                    pass
+
+                await send_audit_log(self.bot, embed)
+                return
+
+        # Paginated review mode
+        async with ctx.typing():
+            boosters = await self.get_all_guild_boosters()
+            if not boosters:
+                return await ctx.send("ℹ️ No active boosters were found on the connected Discord server(s).")
+
+            view = SecureBaView(boosters=boosters, admin=ctx.author, bot=self.bot)
+            await ctx.send(embed=view.build_embed(), view=view)
+
+    @app_commands.command(
+        name="secure-ba",
+        description="CEO: Review active boosters and confirm/secure their VM status",
+    )
+    @app_commands.describe(
+        target="Specific user to verify and secure (leave empty to open interactive review)",
+        approve_all_pending="Immediately approve and secure all pending boosters",
+    )
+    async def secure_ba_slash(
+        self,
+        interaction: discord.Interaction,
+        target: Optional[discord.User] = None,
+        approve_all_pending: bool = False,
+    ):
+        """Slash command alias for !secure-ba."""
+        if not is_ceo_or_owner(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
+
+        await interaction.response.defer(ephemeral=False)
+
+        if target:
+            res = await panel_api.secure_booster(
+                admin_discord_id=str(interaction.user.id),
+                discord_id=str(target.id),
+            )
+            if not res.get("ok"):
+                return await interaction.followup.send(f"❌ Failed: `{res.get('error')}`", ephemeral=True)
+
+            restored = res.get("total_servers_restored", 0)
+            embed = discord.Embed(
+                title="🛡️ Booster Status Confirmed & Secured",
+                color=SUCCESS,
+                description=(
+                    f"Successfully verified and secured {target.mention}:\n\n"
+                    f"• **Status:** Active Booster (Protected)\n"
+                    f"• **VMs Unsuspended / Restored:** `{restored}`\n"
+                    f"• **Confirmed by CEO:** {interaction.user.mention}"
+                ),
+            )
+            await interaction.followup.send(embed=embed)
+
+            try:
+                dm_embed = discord.Embed(
+                    title="🛡️ Vertex Host // Booster Verified & VM Secured",
+                    color=SUCCESS,
+                    description=(
+                        "Hello,\n\n"
+                        "Your Discord Server Booster status has been **verified and secured** by the CEO.\n\n"
+                        "• **Cloud Instances:** Fully active and protected.\n"
+                        "• Any suspensions have been lifted.\n\n"
+                        "Thank you for supporting Vertex Host!"
+                    ),
+                )
+                await target.send(embed=dm_embed)
+            except Exception:
+                pass
+
+            await send_audit_log(self.bot, embed)
+            return
+
+        if approve_all_pending:
+            res = await panel_api.secure_booster(
+                admin_discord_id=str(interaction.user.id),
+                all_pending=True,
+            )
+            if not res.get("ok"):
+                return await interaction.followup.send(f"❌ Failed: `{res.get('error')}`", ephemeral=True)
+
+            total = res.get("total_secured", 0)
+            restored = res.get("total_servers_restored", 0)
+            embed = discord.Embed(
+                title="🛡️ All Pending Boosters Approved & Secured",
+                color=SUCCESS,
+                description=(
+                    f"CEO {interaction.user.mention} approved all pending boosters:\n\n"
+                    f"• **Total Boosters Secured:** `{total}`\n"
+                    f"• **VMs Unsuspended / Restored:** `{restored}`\n"
+                    f"• **Status:** Active Immunity Applied"
+                ),
+            )
+            await interaction.followup.send(embed=embed)
+            await send_audit_log(self.bot, embed)
+            return
+
+        boosters = await self.get_all_guild_boosters()
+        if not boosters:
+            return await interaction.followup.send("ℹ️ No active boosters were found on the connected Discord server(s).")
+
+        view = SecureBaView(boosters=boosters, admin=interaction.user, bot=self.bot)
+        await interaction.followup.send(embed=view.build_embed(), view=view)
+
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(BoosterAbuseCog(bot))
+

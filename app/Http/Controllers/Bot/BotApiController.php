@@ -3479,12 +3479,31 @@ class BotApiController extends Controller
 
             $tracker = $trackers->get($user->id);
 
-            // If tracker says they are actively boosting, they are compliant
-            if ($tracker && $tracker->is_actively_boosting && $tracker->status === 'active_booster') {
+            // If tracker says they are actively boosting or resolved, they are compliant
+            if ($tracker && $tracker->is_actively_boosting && in_array($tracker->status, ['active_booster', 'resolved_reboosted'])) {
                 continue;
             }
 
             if ($tracker && $tracker->status === 'punished_wiped') {
+                continue;
+            }
+
+            // CRITICAL FIX: If no tracker exists yet, this user boosted/claimed previously
+            // before the tracker system was deployed. Initialize them as active_booster so they are safe!
+            if (!$tracker) {
+                DB::table('booster_abuse_trackers')->insert([
+                    'user_id'              => $user->id,
+                    'discord_id'           => $user->discord_id ?? '',
+                    'is_actively_boosting' => true,
+                    'status'               => 'active_booster',
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ]);
+                continue;
+            }
+
+            // Only users with an active notice countdown or frozen status are considered abusers
+            if (!in_array($tracker->status, ['notice_sent', 'frozen'])) {
                 continue;
             }
 
@@ -3834,6 +3853,204 @@ class BotApiController extends Controller
             'new_balance'    => $newBalance,
         ];
     }
+
+    /**
+     * Confirms & secures active booster status for a user, or a batch of users.
+     * Supports:
+     * - list_only: true -> returns verification state (is_secured, status, name, servers) for given discord_ids
+     * - specific user (discord_id or user_id)
+     * - batch of users (discord_ids array)
+     * - all_pending: true -> confirms and secures all currently unboosted/flagged/frozen users
+     *
+     * POST /api/bot/booster/secure
+     */
+    public function secureBooster(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'admin_discord_id' => 'required|string',
+            'discord_id'       => 'nullable|string',
+            'user_id'          => 'nullable',
+            'discord_ids'      => 'nullable|array',
+            'all_pending'      => 'nullable|boolean',
+            'list_only'        => 'nullable|boolean',
+        ]);
+
+        $now = Carbon::now();
+        $adminDiscordId = $validated['admin_discord_id'];
+        $isListOnly = (bool) ($validated['list_only'] ?? false);
+        $allPending = (bool) ($validated['all_pending'] ?? false);
+
+        $discordIds = $validated['discord_ids'] ?? [];
+        if (!empty($validated['discord_id'])) {
+            $discordIds[] = $validated['discord_id'];
+        }
+
+        if (!empty($validated['user_id']) && is_numeric($validated['user_id'])) {
+            $u = User::find($validated['user_id']);
+            if ($u && $u->discord_id) {
+                $discordIds[] = $u->discord_id;
+            }
+        }
+
+        $discordIds = array_values(array_unique(array_filter($discordIds)));
+
+        // Branch A: list_only check (used by the Discord bot UI to render page statuses)
+        if ($isListOnly) {
+            $users = User::with(['servers'])->whereIn('discord_id', $discordIds)->get()->keyBy('discord_id');
+            $claimUserIds = DB::table('discord_claims')
+                ->whereIn('task_key', ['boost_1', 'boost_2'])
+                ->pluck('user_id')
+                ->toArray();
+            $claimUserIdsMap = array_flip($claimUserIds);
+
+            $trackers = DB::table('booster_abuse_trackers')
+                ->whereIn('discord_id', $discordIds)
+                ->get()
+                ->keyBy('discord_id');
+
+            $results = [];
+            foreach ($discordIds as $did) {
+                $user = $users->get($did);
+                $tracker = $trackers->get($did);
+                $hasClaim = $user ? isset($claimUserIdsMap[$user->id]) : false;
+                $serversCount = $user ? $user->servers->count() : 0;
+                $isSecured = $tracker ? ($tracker->is_actively_boosting && in_array($tracker->status, ['active_booster', 'resolved_reboosted'])) : false;
+                $isFrozen = $tracker ? ($tracker->status === 'frozen') : false;
+
+                $statusText = 'untracked';
+                if ($isSecured) {
+                    $statusText = 'confirmed';
+                } elseif ($tracker) {
+                    $statusText = $tracker->status;
+                }
+
+                $results[] = [
+                    'discord_id'    => $did,
+                    'user_id'       => $user?->id,
+                    'name'          => $user?->name,
+                    'is_linked'     => $user !== null,
+                    'has_claim'     => $hasClaim,
+                    'servers_count' => $serversCount,
+                    'is_secured'    => $isSecured,
+                    'is_frozen'     => $isFrozen,
+                    'status'        => $statusText,
+                ];
+            }
+
+            return response()->json([
+                'ok'      => true,
+                'count'   => count($results),
+                'results' => $results,
+            ]);
+        }
+
+        // Branch B: Mutate and secure users
+        /** @var \Convoy\Services\Servers\ServerSuspensionService $suspensionService */
+        $suspensionService = app(\Convoy\Services\Servers\ServerSuspensionService::class);
+        $securedUsers = [];
+        $totalServersUnsuspended = 0;
+
+        // If all_pending requested, collect all discord_ids with notice_sent or frozen status
+        if ($allPending) {
+            $pendingTrackers = DB::table('booster_abuse_trackers')
+                ->whereIn('status', ['notice_sent', 'frozen'])
+                ->get();
+
+            foreach ($pendingTrackers as $pt) {
+                if ($pt->discord_id && !in_array($pt->discord_id, $discordIds)) {
+                    $discordIds[] = $pt->discord_id;
+                }
+            }
+        }
+
+        if (empty($discordIds) && !empty($validated['user_id'])) {
+            $singleUser = User::find($validated['user_id']);
+            if ($singleUser && $singleUser->discord_id) {
+                $discordIds[] = $singleUser->discord_id;
+            }
+        }
+
+        $users = User::with(['servers'])->whereIn('discord_id', $discordIds)->get()->keyBy('discord_id');
+
+        foreach ($discordIds as $did) {
+            $user = $users->get($did);
+            $userId = $user?->id;
+
+            $tracker = DB::table('booster_abuse_trackers')
+                ->where('discord_id', $did)
+                ->when($userId, fn($q) => $q->orWhere('user_id', $userId))
+                ->first();
+
+            $wasFrozen = $tracker && ($tracker->status === 'frozen');
+
+            if ($tracker) {
+                DB::table('booster_abuse_trackers')
+                    ->where('id', $tracker->id)
+                    ->update([
+                        'is_actively_boosting' => true,
+                        'boost_removed_at'     => null,
+                        'freeze_due_at'        => null,
+                        'status'               => 'active_booster',
+                        'updated_at'           => $now,
+                    ]);
+            } elseif ($userId) {
+                DB::table('booster_abuse_trackers')->insert([
+                    'user_id'              => $userId,
+                    'discord_id'           => $did,
+                    'is_actively_boosting' => true,
+                    'status'               => 'active_booster',
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ]);
+            }
+
+            // Unsuspend servers if any exist
+            $unsuspendedCount = 0;
+            if ($user) {
+                $servers = Server::where('user_id', $user->id)->where('status', 'suspended')->get();
+                foreach ($servers as $s) {
+                    try {
+                        $suspensionService->toggle($s, \Convoy\Enums\Server\SuspensionAction::UNSUSPEND);
+                        $unsuspendedCount++;
+                    } catch (\Throwable $e) {
+                        Log::warning("[BoosterAbuse] Failed to unsuspend server #{$s->id} in secureBooster: " . $e->getMessage());
+                    }
+                }
+            }
+
+            $totalServersUnsuspended += $unsuspendedCount;
+            $securedUsers[] = [
+                'discord_id'          => $did,
+                'user_id'             => $userId,
+                'name'                => $user?->name ?? "Discord User",
+                'servers_unsuspended' => $unsuspendedCount,
+                'was_frozen'          => $wasFrozen,
+            ];
+
+            // Log activity
+            try {
+                activity('booster_secured')
+                    ->causedByAnonymous()
+                    ->withProperties([
+                        'secured_by_admin' => $adminDiscordId,
+                        'target_discord'   => $did,
+                        'target_user_id'   => $userId,
+                        'servers_restored' => $unsuspendedCount,
+                    ])
+                    ->log("CEO secured booster status for Discord ID {$did}");
+            } catch (\Throwable) {}
+        }
+
+        return response()->json([
+            'ok'                     => true,
+            'total_secured'          => count($securedUsers),
+            'total_servers_restored' => $totalServersUnsuspended,
+            'users'                  => $securedUsers,
+        ]);
+    }
 }
+
 
 
