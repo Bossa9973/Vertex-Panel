@@ -668,20 +668,23 @@ async def punish_booster_abuse(
     admin_discord_id: str,
     discord_id: Optional[str] = None,
     user_id: Optional[int] = None,
+    punish_all: bool = False,
 ) -> dict:
-    """Wipe Proxmox VM, delete panel server record, and revoke boost claims for an abuser."""
+    """Wipe Proxmox VM, delete panel server record, and revoke boost claims for an abuser or all abusers."""
     payload: dict = {
         "admin_discord_id": str(admin_discord_id).strip(),
     }
-    if discord_id:
+    if punish_all:
+        payload["all"] = True
+    elif discord_id:
         payload["discord_id"] = str(discord_id).strip()
-    if user_id is not None:
+    elif user_id is not None:
         payload["user_id"] = int(user_id)
 
     try:
-        return await _post("/booster/punish", payload, timeout=180.0)
+        return await _post("/booster/punish", payload, timeout=300.0)
     except Exception as e:
-        print(f"[panel_api] punish_booster_abuse failed for target ({discord_id or user_id}): {e}")
+        print(f"[panel_api] punish_booster_abuse failed: {e}")
         return {"ok": False, "error": str(e)}
 
 

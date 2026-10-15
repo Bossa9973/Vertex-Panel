@@ -3617,6 +3617,7 @@ class BotApiController extends Controller
 
     /**
      * Wipes the VM (Proxmox VE + DB) and revokes claimed boost reward for a booster abuser.
+     * Supports both single user target and 'all' to remediate all abusers at once.
      * POST /api/bot/booster/punish
      */
     public function punishBoosterAbuse(Request $request): JsonResponse
@@ -3627,11 +3628,71 @@ class BotApiController extends Controller
             'user_id'          => 'nullable',
             'discord_id'       => 'nullable|string',
             'admin_discord_id' => 'required|string',
+            'all'              => 'nullable|boolean',
         ]);
 
         $userId = $validated['user_id'] ?? null;
         $discordId = $validated['discord_id'] ?? null;
         $adminDiscordId = $validated['admin_discord_id'];
+        $punishAll = (bool) ($validated['all'] ?? false) || $userId === 'all' || $discordId === 'all';
+
+        if ($punishAll) {
+            $claimUserIds = DB::table('discord_claims')
+                ->whereIn('task_key', ['boost_1', 'boost_2'])
+                ->distinct()
+                ->pluck('user_id')
+                ->toArray();
+
+            if (empty($claimUserIds)) {
+                return response()->json([
+                    'ok'                   => true,
+                    'all'                  => true,
+                    'total_users_punished' => 0,
+                    'total_servers_wiped'  => 0,
+                    'total_bolts_revoked'  => 0,
+                    'users'                => [],
+                    'message'              => 'No booster abuse cases found to punish.',
+                ]);
+            }
+
+            $users = User::with(['servers.node'])->whereIn('id', $claimUserIds)->get();
+            $trackers = DB::table('booster_abuse_trackers')
+                ->whereIn('user_id', $claimUserIds)
+                ->get()
+                ->keyBy('user_id');
+
+            $punishedUsers = [];
+            $totalServersWiped = 0;
+            $totalBoltsRevoked = 0.0;
+
+            foreach ($users as $user) {
+                if ($user->servers->isEmpty()) {
+                    continue;
+                }
+
+                $tracker = $trackers->get($user->id);
+                if ($tracker && $tracker->is_actively_boosting && $tracker->status === 'active_booster') {
+                    continue;
+                }
+                if ($tracker && $tracker->status === 'punished_wiped') {
+                    continue;
+                }
+
+                $res = $this->executeBoosterUserWipe($user, $adminDiscordId);
+                $punishedUsers[] = $res;
+                $totalServersWiped += $res['servers_wiped'];
+                $totalBoltsRevoked += $res['revoked_bolts'];
+            }
+
+            return response()->json([
+                'ok'                   => true,
+                'all'                  => true,
+                'total_users_punished' => count($punishedUsers),
+                'total_servers_wiped'  => $totalServersWiped,
+                'total_bolts_revoked'  => $totalBoltsRevoked,
+                'users'                => $punishedUsers,
+            ]);
+        }
 
         /** @var User|null $user */
         $user = User::query()
@@ -3646,6 +3707,15 @@ class BotApiController extends Controller
             ], 404);
         }
 
+        $res = $this->executeBoosterUserWipe($user, $adminDiscordId);
+        return response()->json(array_merge(['ok' => true], $res));
+    }
+
+    /**
+     * Helper to forcefully wipe an abusive user's VMs and revoke boost rewards.
+     */
+    protected function executeBoosterUserWipe(User $user, string $adminDiscordId): array
+    {
         $wipedServers = [];
         $servers = Server::with('node')->where('user_id', $user->id)->get();
 
@@ -3692,10 +3762,10 @@ class BotApiController extends Controller
 
         // Revoke claimed boost rewards in discord_claims
         $revokedClaims = DB::table('discord_claims')
-            ->where(function ($q) use ($user, $discordId) {
+            ->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id);
-                if ($discordId) {
-                    $q->orWhere('discord_id', $discordId);
+                if ($user->discord_id) {
+                    $q->orWhere('discord_id', $user->discord_id);
                 }
             })
             ->whereIn('task_key', ['boost_1', 'boost_2'])
@@ -3704,10 +3774,10 @@ class BotApiController extends Controller
         $revokedAmount = (float) $revokedClaims->sum('reward_bolts');
 
         DB::table('discord_claims')
-            ->where(function ($q) use ($user, $discordId) {
+            ->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id);
-                if ($discordId) {
-                    $q->orWhere('discord_id', $discordId);
+                if ($user->discord_id) {
+                    $q->orWhere('discord_id', $user->discord_id);
                 }
             })
             ->whereIn('task_key', ['boost_1', 'boost_2'])
@@ -3753,8 +3823,7 @@ class BotApiController extends Controller
                 ->log();
         } catch (\Throwable) {}
 
-        return response()->json([
-            'ok'             => true,
+        return [
             'user_id'        => $user->id,
             'name'           => $user->name,
             'discord_id'     => $user->discord_id,
@@ -3763,7 +3832,7 @@ class BotApiController extends Controller
             'revoked_bolts'  => $revokedAmount,
             'old_balance'    => $oldBalance,
             'new_balance'    => $newBalance,
-        ]);
+        ];
     }
 }
 

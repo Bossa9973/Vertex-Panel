@@ -242,6 +242,77 @@ class BoosterAbuseSelect(discord.ui.Select):
         await interaction.response.send_modal(modal)
 
 
+class PunishAllConfirmModal(discord.ui.Modal, title="Confirm Mass VM Wipe"):
+    confirm_input = discord.ui.TextInput(
+        label="Type 'PUNISH ALL' to confirm permanent wipe",
+        placeholder="PUNISH ALL",
+        required=True,
+    )
+
+    def __init__(self, admin: discord.Member | discord.User, bot: commands.Bot, count: int):
+        super().__init__()
+        self.admin = admin
+        self.bot = bot
+        self.count = count
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if self.confirm_input.value.strip().upper() not in ["PUNISH ALL", "CONFIRM", "YES"]:
+            return await interaction.response.send_message("❌ Mass wipe cancelled: confirmation text did not match.", ephemeral=True)
+
+        await interaction.response.defer(ephemeral=True)
+
+        res = await panel_api.punish_booster_abuse(
+            admin_discord_id=str(self.admin.id),
+            punish_all=True,
+        )
+
+        if not res.get("ok"):
+            err = res.get("error") or "Unknown error contacting panel."
+            return await interaction.followup.send(f"❌ Mass punishment failed: `{err}`", ephemeral=True)
+
+        users_punished = res.get("total_users_punished", 0)
+        servers_wiped = res.get("total_servers_wiped", 0)
+        bolts_revoked = res.get("total_bolts_revoked", 0)
+        users = res.get("users", [])
+
+        if users_punished == 0:
+            return await interaction.followup.send("ℹ️ No active booster abusers found to punish.", ephemeral=True)
+
+        for u in users:
+            disc_id = u.get("discord_id")
+            if disc_id:
+                try:
+                    user_obj = await self.bot.fetch_user(int(disc_id))
+                    if user_obj:
+                        dm_embed = discord.Embed(
+                            title="⚠️ Vertex Host // Cloud Instance Terminated",
+                            color=DANGER,
+                            description=(
+                                "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
+                                "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
+                                "24-hour grace window expired without reinstatement.\n\n"
+                                "If you believe this was an error, please contact server administration."
+                            ),
+                        )
+                        await user_obj.send(embed=dm_embed)
+                except Exception:
+                    pass
+
+        embed = discord.Embed(
+            title="💥 Mass Booster Abuse Remediation Complete",
+            color=SUCCESS,
+            description=(
+                f"Successfully remediated all active booster abusers:\n\n"
+                f"• **Accounts Remediated:** `{users_punished}`\n"
+                f"• **VMs Permanently Wiped:** `{servers_wiped}` (Purged from Proxmox VE & DB)\n"
+                f"• **Total Rewards Revoked:** `-{bolts_revoked:,.2f} BOLTs`\n"
+                f"• **Executed by CEO:** {self.admin.mention}"
+            ),
+        )
+        await interaction.followup.send(embed=embed, ephemeral=True)
+        await send_audit_log(self.bot, embed)
+
+
 class BoosterAbuseView(discord.ui.View):
     def __init__(self, abusers: list, admin: discord.Member | discord.User, bot: commands.Bot):
         super().__init__(timeout=300)
@@ -251,6 +322,17 @@ class BoosterAbuseView(discord.ui.View):
 
         if abusers:
             self.add_item(BoosterAbuseSelect(abusers=abusers, admin=admin, bot=bot))
+
+    @discord.ui.button(label="💥 Punish All Abusers", style=discord.ButtonStyle.danger, emoji="⚠️", row=1)
+    async def btn_punish_all(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_ceo_or_owner(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ Access Denied. Restricted to CEO/Owner.", ephemeral=True)
+
+        if not self.abusers:
+            return await interaction.response.send_message("No booster abusers found to punish.", ephemeral=True)
+
+        modal = PunishAllConfirmModal(admin=interaction.user, bot=self.bot, count=len(self.abusers))
+        await interaction.response.send_modal(modal)
 
 
 class BoosterAbuseCog(commands.Cog):
@@ -463,11 +545,68 @@ class BoosterAbuseCog(commands.Cog):
             return await ctx.send("❌ Access Denied. This command is strictly restricted to the CEO / Server Owner.", delete_after=10)
 
         if not target:
-            return await ctx.send("❌ Please specify the target abuser: `!punish-ba @user` or `!punish-ba <discord_id>`")
+            return await ctx.send("❌ Please specify the target abuser: `!punish-ba @user`, `!punish-ba <discord_id>`, or `!punish-ba all`")
 
+        # ── Branch A: Mass wipe of all active booster abusers ────────────
+        if target.strip().lower() in ["all", "everyone", "*"]:
+            async with ctx.typing():
+                res = await panel_api.punish_booster_abuse(
+                    admin_discord_id=str(ctx.author.id),
+                    punish_all=True,
+                )
+
+                if not res.get("ok"):
+                    err = res.get("error") or "Unknown error contacting panel."
+                    return await ctx.send(f"❌ Mass punishment failed: `{err}`")
+
+                users_punished = res.get("total_users_punished", 0)
+                servers_wiped = res.get("total_servers_wiped", 0)
+                bolts_revoked = res.get("total_bolts_revoked", 0)
+                users = res.get("users", [])
+
+                if users_punished == 0:
+                    return await ctx.send("ℹ️ No active booster abusers found to punish.")
+
+                embed = discord.Embed(
+                    title="💥 Mass Booster Abuse Remediation Complete",
+                    color=SUCCESS,
+                    description=(
+                        f"Successfully remediated all active booster abusers:\n\n"
+                        f"• **Accounts Remediated:** `{users_punished}`\n"
+                        f"• **VMs Permanently Wiped:** `{servers_wiped}` (Purged from Proxmox VE & DB)\n"
+                        f"• **Total Rewards Revoked:** `-{bolts_revoked:,.2f} BOLTs`\n"
+                        f"• **Executed by CEO:** {ctx.author.mention}"
+                    ),
+                )
+                await ctx.send(embed=embed)
+
+                for u in users:
+                    disc_id = u.get("discord_id")
+                    if disc_id:
+                        try:
+                            user_obj = await self.bot.fetch_user(int(disc_id))
+                            if user_obj:
+                                dm_embed = discord.Embed(
+                                    title="⚠️ Vertex Host // Cloud Instance Terminated",
+                                    color=DANGER,
+                                    description=(
+                                        "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
+                                        "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
+                                        "24-hour grace window expired without reinstatement.\n\n"
+                                        "If you believe this was an error, please contact server administration."
+                                    ),
+                                )
+                                await user_obj.send(embed=dm_embed)
+                        except Exception:
+                            pass
+
+                await send_audit_log(self.bot, embed)
+                return
+
+        # ── Branch B: Targeted user punishment ───────────────────────────
         target_id = extract_target_id(target)
         if not target_id:
-            return await ctx.send(f"❌ Could not resolve Discord ID or User ID from `{target}`.")
+            return await ctx.send(f"❌ Could not resolve Discord ID or User ID from `{target}`. Use `!punish-ba @user` or `!punish-ba all`.")
 
         async with ctx.typing():
             res = await panel_api.punish_booster_abuse(
@@ -529,17 +668,79 @@ class BoosterAbuseCog(commands.Cog):
 
     @app_commands.command(
         name="punish-ba",
-        description="CEO: Wipe VM and revoke rewards for a booster abuser",
+        description="CEO: Wipe VM and revoke rewards for a booster abuser, or all abusers",
     )
     @app_commands.describe(
-        target="Target Discord member or ID to punish",
+        target="Target Discord member to punish (leave empty if punishing all)",
+        all_abusers="Set to True to punish and wipe ALL active booster abusers",
     )
-    async def punish_ba_slash(self, interaction: discord.Interaction, target: discord.User):
+    async def punish_ba_slash(
+        self,
+        interaction: discord.Interaction,
+        target: Optional[discord.User] = None,
+        all_abusers: bool = False,
+    ):
         """Slash command alias for !punish-ba."""
         if not is_ceo_or_owner(interaction.user, interaction.guild):
             return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
 
+        if not target and not all_abusers:
+            return await interaction.response.send_message("❌ Please specify either a target user or set `all_abusers: True`.", ephemeral=True)
+
         await interaction.response.defer(ephemeral=True)
+
+        if all_abusers:
+            res = await panel_api.punish_booster_abuse(
+                admin_discord_id=str(interaction.user.id),
+                punish_all=True,
+            )
+
+            if not res.get("ok"):
+                err = res.get("error") or "Unknown error contacting panel."
+                return await interaction.followup.send(f"❌ Mass punishment failed: `{err}`", ephemeral=True)
+
+            users_punished = res.get("total_users_punished", 0)
+            servers_wiped = res.get("total_servers_wiped", 0)
+            bolts_revoked = res.get("total_bolts_revoked", 0)
+            users = res.get("users", [])
+
+            if users_punished == 0:
+                return await interaction.followup.send("ℹ️ No active booster abusers found to punish.", ephemeral=True)
+
+            for u in users:
+                disc_id = u.get("discord_id")
+                if disc_id:
+                    try:
+                        user_obj = await self.bot.fetch_user(int(disc_id))
+                        if user_obj:
+                            dm_embed = discord.Embed(
+                                title="⚠️ Vertex Host // Cloud Instance Terminated",
+                                color=DANGER,
+                                description=(
+                                    "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
+                                    "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
+                                    "24-hour grace window expired without reinstatement.\n\n"
+                                    "If you believe this was an error, please contact server administration."
+                                ),
+                            )
+                            await user_obj.send(embed=dm_embed)
+                    except Exception:
+                        pass
+
+            embed = discord.Embed(
+                title="💥 Mass Booster Abuse Remediation Complete",
+                color=SUCCESS,
+                description=(
+                    f"Successfully remediated all active booster abusers:\n\n"
+                    f"• **Accounts Remediated:** `{users_punished}`\n"
+                    f"• **VMs Permanently Wiped:** `{servers_wiped}` (Purged from Proxmox VE & DB)\n"
+                    f"• **Total Rewards Revoked:** `-{bolts_revoked:,.2f} BOLTs`\n"
+                    f"• **Executed by CEO:** {interaction.user.mention}"
+                ),
+            )
+            await interaction.followup.send(embed=embed, ephemeral=True)
+            await send_audit_log(self.bot, embed)
+            return
 
         res = await panel_api.punish_booster_abuse(
             admin_discord_id=str(interaction.user.id),
