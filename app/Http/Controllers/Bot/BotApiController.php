@@ -3431,6 +3431,62 @@ class BotApiController extends Controller
     }
 
     /**
+     * Retrieve all users who claimed boost rewards (boost_1 or boost_2) and own active VMs.
+     * Used by the Discord bot to verify live booster status against Discord API.
+     * GET /api/bot/booster/claimants
+     */
+    public function getBoosterClaimants(): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $claimUserIds = DB::table('discord_claims')
+            ->whereIn('task_key', ['boost_1', 'boost_2'])
+            ->distinct()
+            ->pluck('user_id')
+            ->toArray();
+
+        if (empty($claimUserIds)) {
+            return response()->json([
+                'ok'        => true,
+                'count'     => 0,
+                'claimants' => [],
+            ]);
+        }
+
+        $users = User::with('servers')->whereIn('id', $claimUserIds)->get();
+        $trackers = DB::table('booster_abuse_trackers')
+            ->whereIn('user_id', $claimUserIds)
+            ->get()
+            ->keyBy('user_id');
+
+        $claimants = [];
+        foreach ($users as $user) {
+            if ($user->servers->isEmpty()) {
+                continue;
+            }
+
+            $tracker = $trackers->get($user->id);
+            $claimants[] = [
+                'user_id'              => $user->id,
+                'name'                 => $user->name,
+                'email'                => $user->email,
+                'discord_id'           => $user->discord_id,
+                'discord_username'     => $user->discord_username,
+                'servers_count'        => $user->servers->count(),
+                'is_actively_boosting' => $tracker ? (bool) $tracker->is_actively_boosting : null,
+                'status'               => $tracker?->status ?? 'unverified',
+                'freeze_due_at'        => $tracker?->freeze_due_at,
+            ];
+        }
+
+        return response()->json([
+            'ok'        => true,
+            'count'     => count($claimants),
+            'claimants' => $claimants,
+        ]);
+    }
+
+    /**
      * Inspect booster abuse cases: users who claimed boost reward + VM and removed boost.
      * GET /api/bot/booster/abuse-list
      */
@@ -3488,24 +3544,11 @@ class BotApiController extends Controller
                 continue;
             }
 
-            // CRITICAL FIX: If no tracker exists yet, this user boosted/claimed previously
-            // before the tracker system was deployed. Initialize them as active_booster so they are safe!
-            if (!$tracker) {
-                DB::table('booster_abuse_trackers')->insert([
-                    'user_id'              => $user->id,
-                    'discord_id'           => $user->discord_id ?? '',
-                    'is_actively_boosting' => true,
-                    'status'               => 'active_booster',
-                    'created_at'           => $now,
-                    'updated_at'           => $now,
-                ]);
+            // Only users with an active notice countdown or frozen status are considered abusers
+            if (!$tracker || !in_array($tracker->status, ['notice_sent', 'frozen'])) {
                 continue;
             }
 
-            // Only users with an active notice countdown or frozen status are considered abusers
-            if (!in_array($tracker->status, ['notice_sent', 'frozen'])) {
-                continue;
-            }
 
             $boostRemovedAt = $tracker?->boost_removed_at ? Carbon::parse($tracker->boost_removed_at) : null;
             $freezeDueAt = $tracker?->freeze_due_at ? Carbon::parse($tracker->freeze_due_at) : null;

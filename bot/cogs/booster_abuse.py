@@ -523,6 +523,59 @@ class BoosterAbuseCog(commands.Cog):
     async def cog_unload(self):
         self.booster_audit_task.cancel()
 
+    # ── Method: sync_booster_claimants (Live Discord Audit) ───────────────────
+
+    async def sync_booster_claimants(self) -> dict:
+        """
+        Directly checks every VM claimant against Discord guild(s).
+        Verifies:
+        1. member.premium_since is not None
+        2. guild.premium_subscriber_role in member.roles
+        Updates the panel with the ground-truth boost status.
+        """
+        res = await panel_api.get_booster_claimants()
+        if not res.get("ok"):
+            return {"ok": False, "error": res.get("error")}
+
+        claimants = res.get("claimants", [])
+        verified_boosters = []
+        unboosted_abusers = []
+
+        for c in claimants:
+            disc_id = str(c.get("discord_id") or "").strip()
+            if not disc_id:
+                continue
+
+            is_boosting = False
+            for guild in self.bot.guilds:
+                try:
+                    m = guild.get_member(int(disc_id))
+                    if not m:
+                        m = await guild.fetch_member(int(disc_id))
+                except Exception:
+                    m = None
+
+                if m:
+                    booster_role = guild.premium_subscriber_role
+                    if m.premium_since is not None or (booster_role and booster_role in m.roles):
+                        is_boosting = True
+                        break
+
+            # Send live verification to panel
+            await panel_api.update_booster_status(disc_id, is_boosting=is_boosting)
+            if is_boosting:
+                verified_boosters.append(c)
+                self._notified_removal_users.discard(disc_id)
+            else:
+                unboosted_abusers.append(c)
+
+        return {
+            "ok": True,
+            "total_claimants": len(claimants),
+            "verified_boosters": len(verified_boosters),
+            "unboosted_abusers": len(unboosted_abusers),
+        }
+
     # ── Background Task: Automated Guild Sync & 24h Freeze Loop ──────────────
 
     @tasks.loop(minutes=5)
@@ -530,7 +583,7 @@ class BoosterAbuseCog(commands.Cog):
         """
         Background worker (runs every 5 minutes):
         1. Queries panel for expired 24h grace trackers and auto-freezes (suspends) VMs.
-        2. Compares guild premium subscribers with panel claimants to catch offline unboosts.
+        2. Live audits every VM claimant against Discord server roles.
         3. Sends warning DMs when an unboost is first detected.
         """
         try:
@@ -578,47 +631,16 @@ class BoosterAbuseCog(commands.Cog):
                     )
                     await send_audit_log(self.bot, log_embed)
 
-            # Step 2: Aggregate active guild boosters across all connected guilds
-            active_booster_ids: set[str] = set()
-            for guild in self.bot.guilds:
-                if not guild:
-                    continue
-                try:
-                    if not guild.chunked:
-                        await guild.chunk()
-                except Exception:
-                    pass
-                for m in guild.premium_subscribers:
-                    active_booster_ids.add(str(m.id))
+            # Step 2: Live audit every VM claimant against Discord roles
+            await self.sync_booster_claimants()
 
-            # Step 3: Audit against panel abusers list to catch real unboosts
+            # Step 3: Check abusers list to dispatch any pending 24h warning DMs
             abuse_data = await panel_api.get_booster_abuse_list()
             if abuse_data.get("ok"):
                 abusers = abuse_data.get("abusers", [])
                 for a in abusers:
                     disc_id = str(a.get("discord_id") or "")
                     if not disc_id:
-                        continue
-
-                    # Live verification: Check if user is actively boosting in any guild
-                    is_actively_boosting = (disc_id in active_booster_ids)
-                    if not is_actively_boosting and disc_id.isdigit():
-                        for guild in self.bot.guilds:
-                            m = guild.get_member(int(disc_id))
-                            if not m:
-                                try:
-                                    m = await guild.fetch_member(int(disc_id))
-                                except Exception:
-                                    m = None
-                            if m and m.premium_since is not None:
-                                is_actively_boosting = True
-                                active_booster_ids.add(disc_id)
-                                break
-
-                    # If user is actively boosting, restore them immediately and DO NOT send warning DM
-                    if is_actively_boosting:
-                        await panel_api.update_booster_status(disc_id, is_boosting=True)
-                        self._notified_removal_users.discard(disc_id)
                         continue
 
                     # If confirmed unboosted and we haven't sent the initial 24h warning DM yet
@@ -644,7 +666,6 @@ class BoosterAbuseCog(commands.Cog):
                                 warn_dm.set_footer(text="Automated Vertex Security Guard • Single-account binding")
                                 await u_obj.send(embed=warn_dm)
                         except Exception as e:
-                            # Fallback: post warning alert to audit log channel
                             fb_embed = discord.Embed(
                                 title="⚠️ Booster Notice Delivery Fallback",
                                 color=WARNING,
@@ -673,7 +694,11 @@ class BoosterAbuseCog(commands.Cog):
         if not is_ceo_or_owner(ctx.author, ctx.guild):
             return await ctx.send("❌ Access Denied. This command is strictly restricted to the CEO / Server Owner.", delete_after=10)
 
-        res = await panel_api.get_booster_abuse_list()
+        async with ctx.typing():
+            # Run live audit first so results are 100% current against Discord
+            await self.sync_booster_claimants()
+            res = await panel_api.get_booster_abuse_list()
+
         if not res.get("ok"):
             err = res.get("error") or "Unknown error contacting panel."
             return await ctx.send(f"❌ Failed to fetch booster abuse list: `{err}`")
@@ -683,7 +708,7 @@ class BoosterAbuseCog(commands.Cog):
             clean_embed = discord.Embed(
                 title="✅ No Booster Abuse Detected",
                 description=(
-                    "All users who claimed server boost rewards are actively boosting,\n"
+                    "All users who claimed server boost rewards are actively boosting in Discord,\n"
                     "or have no active cloud VM instances on the platform."
                 ),
                 color=SUCCESS,
@@ -704,6 +729,7 @@ class BoosterAbuseCog(commands.Cog):
             return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
 
         await interaction.response.defer(ephemeral=True)
+        await self.sync_booster_claimants()
         res = await panel_api.get_booster_abuse_list()
         if not res.get("ok"):
             err = res.get("error") or "Unknown error contacting panel."
@@ -714,7 +740,7 @@ class BoosterAbuseCog(commands.Cog):
             clean_embed = discord.Embed(
                 title="✅ No Booster Abuse Detected",
                 description=(
-                    "All users who claimed server boost rewards are actively boosting,\n"
+                    "All users who claimed server boost rewards are actively boosting in Discord,\n"
                     "or have no active cloud VM instances on the platform."
                 ),
                 color=SUCCESS,
@@ -724,6 +750,68 @@ class BoosterAbuseCog(commands.Cog):
         embed = format_booster_abuse_embed(abusers)
         view = BoosterAbuseView(abusers=abusers, admin=interaction.user, bot=self.bot)
         await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+
+    # ── Command: !sync-ba (CEO force sync with Discord) ───────────────────────
+
+    @commands.command(name="sync-ba", aliases=["syncba"])
+    async def sync_ba_cmd(self, ctx: commands.Context):
+        """CEO command to force a live sync of all booster claimants with Discord."""
+        if not is_ceo_or_owner(ctx.author, ctx.guild):
+            return await ctx.send("❌ Access Denied. Restricted to CEO / Server Owner.")
+
+        async with ctx.typing():
+            res = await self.sync_booster_claimants()
+            if not res.get("ok"):
+                return await ctx.send(f"❌ Live sync failed: `{res.get('error')}`")
+
+            total = res.get("total_claimants", 0)
+            verified = res.get("verified_boosters", 0)
+            abusers = res.get("unboosted_abusers", 0)
+
+            embed = discord.Embed(
+                title="🔄 Live Booster Audit & Sync Complete",
+                color=PRIMARY,
+                description=(
+                    f"Successfully audited all panel VM claimants against Discord server roles:\n\n"
+                    f"• **Total VM Claimants Checked:** `{total}`\n"
+                    f"• **Actively Boosting in Discord:** `{verified}` 🟢\n"
+                    f"• **Unboosted Abusers Flagged:** `{abusers}` ⚠️\n\n"
+                    f"Run `!list-ba` to inspect abusers or `!punish-ba` to remediate."
+                ),
+            )
+            await ctx.send(embed=embed)
+
+    @app_commands.command(
+        name="sync-ba",
+        description="CEO: Live audit and sync all booster claimants against Discord roles",
+    )
+    async def sync_ba_slash(self, interaction: discord.Interaction):
+        """Slash command alias for !sync-ba."""
+        if not is_ceo_or_owner(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
+
+        await interaction.response.defer(ephemeral=False)
+        res = await self.sync_booster_claimants()
+        if not res.get("ok"):
+            return await interaction.followup.send(f"❌ Live sync failed: `{res.get('error')}`", ephemeral=True)
+
+        total = res.get("total_claimants", 0)
+        verified = res.get("verified_boosters", 0)
+        abusers = res.get("unboosted_abusers", 0)
+
+        embed = discord.Embed(
+            title="🔄 Live Booster Audit & Sync Complete",
+            color=PRIMARY,
+            description=(
+                f"Successfully audited all panel VM claimants against Discord server roles:\n\n"
+                f"• **Total VM Claimants Checked:** `{total}`\n"
+                f"• **Actively Boosting in Discord:** `{verified}` 🟢\n"
+                f"• **Unboosted Abusers Flagged:** `{abusers}` ⚠️\n\n"
+                f"Run `/list-ba` to inspect abusers or `/punish-ba` to remediate."
+            ),
+        )
+        await interaction.followup.send(embed=embed)
+
 
     # ── Command: !punish-ba <target> (CEO wipe VM & revoke claim) ─────────────
 

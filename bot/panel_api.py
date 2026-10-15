@@ -655,6 +655,15 @@ async def get_booster_abuse_list() -> dict:
         return {"ok": False, "error": str(e), "abusers": []}
 
 
+async def get_booster_claimants() -> dict:
+    """Retrieve all users who claimed boost rewards and own VMs for Discord live audit."""
+    try:
+        return await _get("/booster/claimants", timeout=30.0)
+    except Exception as e:
+        print(f"[panel_api] get_booster_claimants failed: {e}")
+        return {"ok": False, "error": str(e), "claimants": []}
+
+
 async def freeze_expired_boosters() -> dict:
     """Trigger suspension/freeze of VMs whose 24-hour grace window expired without re-boosting."""
     try:
