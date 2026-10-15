@@ -21,6 +21,7 @@ from discord.ext import commands, tasks
 import panel_api
 
 ACCENT  = 0x5865F2
+PRIMARY = ACCENT
 SUCCESS = 0x57F287
 WARNING = 0xFEE75C
 DANGER  = 0xED4245
