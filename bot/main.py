@@ -94,6 +94,7 @@ class LumenHelper(commands.Bot):
         await self.load_extension("cogs.abuse")
         await self.load_extension("cogs.purge")
         await self.load_extension("cogs.booster_abuse")
+        await self.load_extension("cogs.event_2x")
         self.add_view(StatsView())  # Restore persistent views on restart
         pterodactyl_dm_task.start()  # Start Pterodactyl DM delivery loop
         print("Cogs loaded.")

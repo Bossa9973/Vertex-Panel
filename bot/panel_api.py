@@ -88,12 +88,16 @@ async def add_message(discord_id: str, amount: int = 1) -> None:
     except Exception as e:
         print(f"[panel_api] add_message failed for {discord_id}: {e}")
 
-async def add_boost(discord_id: str) -> None:
-    """Increment the boost counter for a Discord user."""
+async def add_boost(discord_id: str, guild_boost_count: int | None = None) -> dict:
+    """Increment the boost counter for a Discord user and process 2X bonuses."""
     try:
-        await _post("/stats/boost", {"discord_id": discord_id})
+        payload = {"discord_id": discord_id}
+        if guild_boost_count is not None:
+            payload["guild_boost_count"] = guild_boost_count
+        return await _post("/stats/boost", payload)
     except Exception as e:
         print(f"[panel_api] add_boost failed for {discord_id}: {e}")
+        return {"ok": False}
 
 async def get_stats(discord_id: str) -> dict:
     """Fetch aggregated stats for a Discord user."""
@@ -102,6 +106,41 @@ async def get_stats(discord_id: str) -> dict:
     except Exception as e:
         print(f"[panel_api] get_stats failed for {discord_id}: {e}")
         return {"messages": 0, "boosts": 0, "joined": 0, "left": 0, "fake": 0, "valid": 0}
+
+# ─── 2X Multiplier Event System ───────────────────────────────────────────────
+
+async def start_2x_event(payload: dict) -> dict:
+    """Start a new 2X Multiplier Event in the panel."""
+    return await _post("/2x/start", payload)
+
+async def get_active_2x_event() -> dict:
+    """Fetch current active 2X Multiplier Event."""
+    try:
+        return await _get("/2x/active")
+    except Exception as e:
+        print(f"[panel_api] get_active_2x_event failed: {e}")
+        return {"ok": False, "is_active": False, "event": None}
+
+async def end_2x_event(reason: str = "manual_stop") -> dict:
+    """End or cancel the active 2X Multiplier Event."""
+    try:
+        return await _post("/2x/end", {"reason": reason})
+    except Exception as e:
+        print(f"[panel_api] end_2x_event failed: {e}")
+        return {"ok": False, "ended": False}
+
+async def sync_2x_counts(current_member_count: int | None = None, current_boost_count: int | None = None) -> dict:
+    """Sync guild member & boost counts and evaluate completion goals."""
+    payload = {}
+    if current_member_count is not None:
+        payload["current_member_count"] = current_member_count
+    if current_boost_count is not None:
+        payload["current_boost_count"] = current_boost_count
+    try:
+        return await _post("/2x/sync-counts", payload)
+    except Exception as e:
+        print(f"[panel_api] sync_2x_counts failed: {e}")
+        return {"ok": False, "is_active": False}
 
 # ─── Invite tracking ──────────────────────────────────────────────────────────
 
@@ -121,16 +160,20 @@ async def track_invites_bulk(invites: list[dict]) -> None:
     except Exception as e:
         print(f"[panel_api] track_invites_bulk failed: {e}")
 
-async def add_invited_user(discord_id: str, inviter_id: str, is_fake: bool) -> None:
-    """Record that discord_id joined via inviter_id's invite link."""
+async def add_invited_user(discord_id: str, inviter_id: str, is_fake: bool, guild_member_count: int | None = None) -> dict:
+    """Record that discord_id joined via inviter_id's invite link and apply 2X bonus."""
     try:
-        await _post("/invite/join", {
+        payload = {
             "discord_id":         discord_id,
             "inviter_discord_id": inviter_id,
             "is_fake":            is_fake,
-        })
+        }
+        if guild_member_count is not None:
+            payload["guild_member_count"] = guild_member_count
+        return await _post("/invite/join", payload)
     except Exception as e:
         print(f"[panel_api] add_invited_user failed: {e}")
+        return {"ok": False}
 
 async def update_invited_user_status(discord_id: str, status: str) -> None:
     """Mark a user as having left (status='left')."""

@@ -447,5 +447,101 @@ class AdminSettingsController extends ApiController
             'data'    => $request->all(),
         ]);
     }
+
+    /**
+     * Get active/recent 2X Multiplier Event settings and real-time goal metrics.
+     */
+    public function get2xEventSettings()
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('discord_events_2x')) {
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'active_event' => null,
+                    'is_active' => false,
+                    'total_bonus_users' => 0,
+                ],
+            ]);
+        }
+
+        $event = DB::table('discord_events_2x')
+            ->where('status', 'active')
+            ->orderBy('id', 'desc')
+            ->first();
+
+        if ($event && $event->ends_at && \Illuminate\Support\Carbon::now()->greaterThanOrEqualTo($event->ends_at)) {
+            DB::table('discord_events_2x')
+                ->where('id', $event->id)
+                ->update([
+                    'status' => 'completed',
+                    'end_reason' => 'time_expired',
+                    'updated_at' => now(),
+                ]);
+            $event = DB::table('discord_events_2x')->where('id', $event->id)->first();
+        }
+
+        if (!$event) {
+            $event = DB::table('discord_events_2x')
+                ->orderBy('id', 'desc')
+                ->first();
+        }
+
+        $totalBonusUsers = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards') && $event) {
+            $totalBonusUsers = DB::table('discord_bonus_rewards')
+                ->where('event_id', $event->id)
+                ->count();
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'active_event' => $event,
+                'is_active' => $event && $event->status === 'active',
+                'total_bonus_users' => $totalBonusUsers,
+            ],
+        ]);
+    }
+
+    /**
+     * Admin emergency stop/cancel the active 2X Multiplier Event.
+     */
+    public function stop2xEvent(Request $request)
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('discord_events_2x')) {
+            return response()->json(['success' => false, 'message' => '2X event table does not exist.'], 400);
+        }
+
+        $event = DB::table('discord_events_2x')
+            ->where('status', 'active')
+            ->first();
+
+        if (!$event) {
+            return response()->json(['success' => false, 'message' => 'No active 2X event is currently running.'], 400);
+        }
+
+        DB::table('discord_events_2x')
+            ->where('id', $event->id)
+            ->update([
+                'status' => 'cancelled',
+                'end_reason' => 'cancelled_by_admin',
+                'ends_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        try {
+            \Convoy\Facades\Activity::event('admin:2x-event-stop')
+                ->actor($request->user())
+                ->description("Admin stopped 2X Multiplier Event #{$event->id} ({$event->title})")
+                ->property(['event_id' => $event->id, 'title' => $event->title])
+                ->withRequestMetadata()
+                ->log();
+        } catch (\Throwable $e) {}
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Active 2X event has been stopped successfully.',
+        ]);
+    }
 }
 

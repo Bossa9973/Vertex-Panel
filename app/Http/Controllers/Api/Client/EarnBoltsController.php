@@ -236,15 +236,68 @@ class EarnBoltsController extends ApiController
         $user->credits += $rewardBolts;
         $user->save();
 
-        // RESET REQUIREMENTS ON CLAIM
+        // RESET REQUIREMENTS ON CLAIM (Anti-Abuse: never delete rows so re-joins are permanently blocked)
         if ($task['category'] === 'invites') {
-            \Illuminate\Support\Facades\DB::table('discord_invited_users')
+            $unclaimedQuery = \Illuminate\Support\Facades\DB::table('discord_invited_users')
                 ->where('inviter_discord_id', $discordId)
-                ->delete();
+                ->where('status', 'joined')
+                ->where('is_fake', false)
+                ->where(function ($q) {
+                    $q->where('is_rejoin', false)->orWhereNull('is_rejoin');
+                })
+                ->whereNull('claimed_at');
+
+            $unclaimedIds = (clone $unclaimedQuery)
+                ->limit((int) $task['target_count'])
+                ->pluck('discord_id');
+
+            $realUsedCount = $unclaimedIds->count();
+            if ($realUsedCount > 0) {
+                \Illuminate\Support\Facades\DB::table('discord_invited_users')
+                    ->whereIn('discord_id', $unclaimedIds)
+                    ->update(['claimed_at' => now(), 'updated_at' => now()]);
+            }
+
+            $diff = max(0, (int) $task['target_count'] - (int) $realUsedCount);
+            if ($diff > 0 && \Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+                $bonusRecs = \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                    ->where('discord_id', $discordId)
+                    ->whereRaw('bonus_invites > claimed_bonus_invites')
+                    ->orderBy('id', 'asc')
+                    ->get();
+                foreach ($bonusRecs as $bRec) {
+                    $avail = $bRec->bonus_invites - $bRec->claimed_bonus_invites;
+                    $take = min($diff, $avail);
+                    \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                        ->where('id', $bRec->id)
+                        ->increment('claimed_bonus_invites', $take);
+                    $diff -= $take;
+                    if ($diff <= 0) break;
+                }
+            }
         } elseif ($task['category'] === 'boosts') {
+            $baseBoosts = (int) (\Illuminate\Support\Facades\DB::table('discord_stats')->where('discord_id', $discordId)->value('boosts') ?? 0);
             \Illuminate\Support\Facades\DB::table('discord_stats')
                 ->where('discord_id', $discordId)
                 ->update(['boosts' => 0, 'updated_at' => now()]);
+
+            $diff = max(0, (int) $task['target_count'] - $baseBoosts);
+            if ($diff > 0 && \Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+                $bonusRecs = \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                    ->where('discord_id', $discordId)
+                    ->whereRaw('bonus_boosts > claimed_bonus_boosts')
+                    ->orderBy('id', 'asc')
+                    ->get();
+                foreach ($bonusRecs as $bRec) {
+                    $avail = $bRec->bonus_boosts - $bRec->claimed_bonus_boosts;
+                    $take = min($diff, $avail);
+                    \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                        ->where('id', $bRec->id)
+                        ->increment('claimed_bonus_boosts', $take);
+                    $diff -= $take;
+                    if ($diff <= 0) break;
+                }
+            }
         } elseif ($task['category'] === 'messages') {
             \Illuminate\Support\Facades\DB::table('discord_stats')
                 ->where('discord_id', $discordId)

@@ -140,6 +140,54 @@ class EarnBoltsController extends ApiController
             ]);
         }
 
+        $activeEvent = null;
+        if (\Illuminate\Support\Facades\Schema::hasTable('discord_events_2x')) {
+            $rawEvent = \Illuminate\Support\Facades\DB::table('discord_events_2x')
+                ->where('status', 'active')
+                ->orderBy('id', 'desc')
+                ->first();
+
+            if ($rawEvent) {
+                if ($rawEvent->ends_at && \Illuminate\Support\Carbon::now()->greaterThanOrEqualTo($rawEvent->ends_at)) {
+                    \Illuminate\Support\Facades\DB::table('discord_events_2x')
+                        ->where('id', $rawEvent->id)
+                        ->update(['status' => 'completed', 'end_reason' => 'time_expired', 'updated_at' => now()]);
+                } else {
+                    $userBonus = null;
+                    if ($discordId && \Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+                        $userBonus = \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                            ->where('discord_id', $discordId)
+                            ->where('event_id', $rawEvent->id)
+                            ->first();
+                    }
+
+                    $usedInvites = (int) ($userBonus?->bonus_invites ?? 0);
+                    $usedBoosts = (int) ($userBonus?->bonus_boosts ?? 0);
+                    $cap = (int) $rawEvent->bonus_cap_per_user;
+
+                    $activeEvent = [
+                        'id'                     => $rawEvent->id,
+                        'title'                  => $rawEvent->title,
+                        'description'            => $rawEvent->description,
+                        'reward_type'            => $rawEvent->reward_type,
+                        'bonus_cap_per_user'     => $cap,
+                        'goal_members'           => $rawEvent->goal_members ? (int) $rawEvent->goal_members : null,
+                        'goal_boosts'            => $rawEvent->goal_boosts ? (int) $rawEvent->goal_boosts : null,
+                        'starts_at'              => $rawEvent->starts_at,
+                        'ends_at'                => $rawEvent->ends_at,
+                        'current_member_count'   => (int) $rawEvent->current_member_count,
+                        'current_boost_count'    => (int) $rawEvent->current_boost_count,
+                        'initial_member_count'   => (int) $rawEvent->initial_member_count,
+                        'initial_boost_count'    => (int) $rawEvent->initial_boost_count,
+                        'user_bonus_invites'     => $usedInvites,
+                        'user_bonus_boosts'      => $usedBoosts,
+                        'bonus_invites_left'     => max(0, $cap - $usedInvites),
+                        'bonus_boosts_left'      => max(0, $cap - $usedBoosts),
+                    ];
+                }
+            }
+        }
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -148,6 +196,7 @@ class EarnBoltsController extends ApiController
                 'discord_username' => $user->discord_username,
                 'stats'            => $stats,
                 'tasks'            => $formattedTasks,
+                'active_2x_event'  => $activeEvent,
             ],
         ]);
     }
@@ -270,15 +319,69 @@ class EarnBoltsController extends ApiController
             $lockedUser->save();
             $user->credits = $lockedUser->credits;
 
-            // RESET REQUIREMENTS ON CLAIM:
+            // RESET REQUIREMENTS ON CLAIM (Anti-Abuse: never delete rows so re-joins are permanently blocked)
             if ($task['category'] === 'invites') {
-                \Illuminate\Support\Facades\DB::table('discord_invited_users')
+                $unclaimedQuery = \Illuminate\Support\Facades\DB::table('discord_invited_users')
                     ->where('inviter_discord_id', $discordId)
-                    ->delete();
+                    ->where('status', 'joined')
+                    ->where('is_fake', false)
+                    ->where(function ($q) {
+                        $q->where('is_rejoin', false)->orWhereNull('is_rejoin');
+                    })
+                    ->whereNull('claimed_at');
+
+                $unclaimedIds = (clone $unclaimedQuery)
+                    ->limit((int) $task['target_count'])
+                    ->pluck('discord_id');
+
+                $realUsedCount = $unclaimedIds->count();
+                if ($realUsedCount > 0) {
+                    \Illuminate\Support\Facades\DB::table('discord_invited_users')
+                        ->whereIn('discord_id', $unclaimedIds)
+                        ->update(['claimed_at' => now(), 'updated_at' => now()]);
+                }
+
+                // If real claimed is less than required, deduct remaining from bonus invites
+                $diff = max(0, (int) $task['target_count'] - (int) $realUsedCount);
+                if ($diff > 0 && \Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+                    $bonusRecs = \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                        ->where('discord_id', $discordId)
+                        ->whereRaw('bonus_invites > claimed_bonus_invites')
+                        ->orderBy('id', 'asc')
+                        ->get();
+                    foreach ($bonusRecs as $bRec) {
+                        $avail = $bRec->bonus_invites - $bRec->claimed_bonus_invites;
+                        $take = min($diff, $avail);
+                        \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                            ->where('id', $bRec->id)
+                            ->increment('claimed_bonus_invites', $take);
+                        $diff -= $take;
+                        if ($diff <= 0) break;
+                    }
+                }
             } elseif ($task['category'] === 'boosts') {
+                $baseBoosts = (int) (\Illuminate\Support\Facades\DB::table('discord_stats')->where('discord_id', $discordId)->value('boosts') ?? 0);
                 \Illuminate\Support\Facades\DB::table('discord_stats')
                     ->where('discord_id', $discordId)
                     ->update(['boosts' => 0, 'updated_at' => now()]);
+
+                $diff = max(0, (int) $task['target_count'] - $baseBoosts);
+                if ($diff > 0 && \Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+                    $bonusRecs = \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                        ->where('discord_id', $discordId)
+                        ->whereRaw('bonus_boosts > claimed_bonus_boosts')
+                        ->orderBy('id', 'asc')
+                        ->get();
+                    foreach ($bonusRecs as $bRec) {
+                        $avail = $bRec->bonus_boosts - $bRec->claimed_bonus_boosts;
+                        $take = min($diff, $avail);
+                        \Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                            ->where('id', $bRec->id)
+                            ->increment('claimed_bonus_boosts', $take);
+                        $diff -= $take;
+                        if ($diff <= 0) break;
+                    }
+                }
             } elseif ($task['category'] === 'messages') {
                 \Illuminate\Support\Facades\DB::table('discord_stats')
                     ->where('discord_id', $discordId)
@@ -323,12 +426,20 @@ class EarnBoltsController extends ApiController
     }
 
     /**
-     * Helper to retrieve live Discord stats from MySQL tracking tables.
+     * Helper to retrieve live Discord stats from MySQL tracking tables including 2X bonuses.
      */
     protected function getUserDiscordStats(?string $discordId): array
     {
         if (empty($discordId)) {
-            return ['messages' => 0, 'boosts' => 0, 'invites' => 0];
+            return [
+                'messages'      => 0,
+                'boosts'        => 0,
+                'invites'       => 0,
+                'real_invites'  => 0,
+                'bonus_invites' => 0,
+                'real_boosts'   => 0,
+                'bonus_boosts'  => 0,
+            ];
         }
 
         $stats = \Illuminate\Support\Facades\DB::table('discord_stats')
@@ -339,12 +450,33 @@ class EarnBoltsController extends ApiController
             ->where('inviter_discord_id', $discordId)
             ->where('status', 'joined')
             ->where('is_fake', false)
+            ->where(function ($q) {
+                $q->where('is_rejoin', false)->orWhereNull('is_rejoin');
+            })
+            ->whereNull('claimed_at')
             ->count();
 
+        $bonusInvites = 0;
+        $bonusBoosts = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+            $bonusInvites = (int) (\Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                ->where('discord_id', $discordId)
+                ->sum(\Illuminate\Support\Facades\DB::raw('GREATEST(0, CAST(bonus_invites AS SIGNED) - CAST(claimed_bonus_invites AS SIGNED))')) ?? 0);
+            $bonusBoosts = (int) (\Illuminate\Support\Facades\DB::table('discord_bonus_rewards')
+                ->where('discord_id', $discordId)
+                ->sum(\Illuminate\Support\Facades\DB::raw('GREATEST(0, CAST(bonus_boosts AS SIGNED) - CAST(claimed_bonus_boosts AS SIGNED))')) ?? 0);
+        }
+
+        $baseBoosts = (int) ($stats?->boosts ?? 0);
+
         return [
-            'messages' => (int) ($stats?->messages ?? 0),
-            'boosts'   => (int) ($stats?->boosts ?? 0),
-            'invites'  => $validInvites,
+            'messages'      => (int) ($stats?->messages ?? 0),
+            'boosts'        => $baseBoosts + $bonusBoosts,
+            'invites'       => $validInvites + $bonusInvites,
+            'real_invites'  => $validInvites,
+            'bonus_invites' => $bonusInvites,
+            'real_boosts'   => $baseBoosts,
+            'bonus_boosts'  => $bonusBoosts,
         ];
     }
 

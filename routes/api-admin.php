@@ -27,6 +27,8 @@ Route::get('/settings/earn-awards', [Admin\AdminSettingsController::class, 'getE
 Route::post('/settings/earn-awards', [Admin\AdminSettingsController::class, 'updateEarnAwardsSettings']);
 Route::get('/settings/free-activity', [Admin\AdminSettingsController::class, 'getFreeServerActivitySettings']);
 Route::post('/settings/free-activity', [Admin\AdminSettingsController::class, 'updateFreeServerActivitySettings']);
+Route::get('/settings/2x-event', [Admin\AdminSettingsController::class, 'get2xEventSettings']);
+Route::post('/settings/2x-event/stop', [Admin\AdminSettingsController::class, 'stop2xEvent']);
 
 
 /*

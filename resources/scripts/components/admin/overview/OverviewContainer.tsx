@@ -24,6 +24,7 @@ import AdminAnnouncementToggle from '@/components/admin/overview/AdminAnnounceme
 import AdminTerminalToggle from '@/components/admin/overview/AdminTerminalToggle'
 import AdminAppInstallToggle from '@/components/admin/overview/AdminAppInstallToggle'
 import AdminEarnAwardsToggle from '@/components/admin/overview/AdminEarnAwardsToggle'
+import Admin2xEventCard from '@/components/admin/overview/Admin2xEventCard'
 
 interface IconProps {
     className?: string
@@ -229,6 +230,7 @@ const OverviewContainer = () => {
                     <AdminTerminalToggle />
                     <AdminAppInstallToggle />
                     <AdminEarnAwardsToggle />
+                    <Admin2xEventCard />
 
                     <div className='col-span-12 bg-neutral-900/70 border border-white/10 rounded-2xl p-6 shadow-xl shadow-blue-950/20 backdrop-blur-xl hover:border-white/20 transition-all font-sans'>
                         <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4'>

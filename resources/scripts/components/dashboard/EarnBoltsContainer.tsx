@@ -47,6 +47,7 @@ export const EarnBoltsContainer: React.FC = () => {
     const [claimingKey, setClaimingKey] = useState<string | null>(null)
     const [activeTab, setActiveTab] = useState<'all' | 'invites' | 'boosts' | 'messages'>('all')
     const [connectModalOpen, setConnectModalOpen] = useState(false)
+    const [activeEvent, setActiveEvent] = useState<any | null>(null)
 
     const fetchStatus = async () => {
         setLoading(true)
@@ -55,6 +56,11 @@ export const EarnBoltsContainer: React.FC = () => {
             if (res.data?.data) {
                 const data = res.data.data
                 if (data.tasks) setTasks(data.tasks)
+                if (data.active_2x_event) {
+                    setActiveEvent(data.active_2x_event)
+                } else {
+                    setActiveEvent(null)
+                }
                 if (data.discord_id) {
                     setDiscordId(data.discord_id)
                     setConnectModalOpen(false)
@@ -166,6 +172,89 @@ export const EarnBoltsContainer: React.FC = () => {
                             Complete Discord community challenges, invite new members, boost our server, and chat to earn free BOLTs added directly to your account balance.
                         </p>
                     </div>
+
+                    {/* LIVE 2X MULTIPLIER PROMO HERO BANNER */}
+                    {activeEvent && (
+                        <div className='relative overflow-hidden rounded-2xl bg-gradient-to-r from-purple-950/80 via-indigo-950/70 to-neutral-900/90 border border-purple-500/30 p-5 mb-6 shadow-2xl shadow-purple-950/40 backdrop-blur-xl'>
+                            <div className='absolute -top-12 -left-12 w-48 h-48 bg-purple-500/20 rounded-full blur-3xl pointer-events-none animate-pulse' />
+                            <div className='absolute -bottom-12 -right-12 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none' />
+
+                            <div className='relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
+                                <div className='flex items-start gap-3.5'>
+                                    <div className='w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-purple-500/30 shrink-0'>
+                                        <SparklesIcon className='w-6 h-6 animate-pulse' />
+                                    </div>
+                                    <div>
+                                        <div className='flex flex-wrap items-center gap-2 mb-1'>
+                                            <span className='inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/40 animate-pulse'>
+                                                🔥 2X REWARDS ACTIVE
+                                            </span>
+                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-gray-200 border border-white/15'>
+                                                {activeEvent.reward_type === 'both' ? 'Invites & Boosts Doubled' : `${activeEvent.reward_type.toUpperCase()} Doubled`}
+                                            </span>
+                                        </div>
+                                        <h2 className='text-lg md:text-xl font-extrabold text-white tracking-tight'>
+                                            {activeEvent.title}
+                                        </h2>
+                                        <p className='text-xs text-gray-300 max-w-xl mt-1 leading-relaxed'>
+                                            {activeEvent.description || 'Every new member you invite or server boost you add is doubled towards milestone claims! Earn BOLTs twice as fast!'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {/* User Personal 2X Cap Progress */}
+                                <div className='bg-neutral-900/80 border border-white/10 rounded-xl p-3 shrink-0 flex items-center gap-4 text-left'>
+                                    <div>
+                                        <span className='text-[10px] font-bold text-gray-400 uppercase tracking-wider block'>Your 2X Bonus Progress</span>
+                                        <span className='text-sm font-black text-white font-mono'>
+                                            {activeEvent.reward_type === 'boosts'
+                                                ? `${activeEvent.user_bonus_boosts || 0} / ${activeEvent.bonus_cap_per_user} Boosts Doubled`
+                                                : `${activeEvent.user_bonus_invites || 0} / ${activeEvent.bonus_cap_per_user} Invites Doubled`}
+                                        </span>
+                                        <span className='text-[10px] text-purple-300 block font-medium'>
+                                            {activeEvent.reward_type === 'boosts'
+                                                ? `${activeEvent.bonus_boosts_left ?? activeEvent.bonus_cap_per_user} bonus boosts remaining`
+                                                : `${activeEvent.bonus_invites_left ?? activeEvent.bonus_cap_per_user} bonus invites remaining`}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Live Goal Progress Bar if goal set */}
+                            {(activeEvent.goal_members || activeEvent.goal_boosts) && (
+                                <div className='mt-4 pt-3 border-t border-purple-500/20 flex flex-wrap items-center gap-6 text-xs text-gray-300'>
+                                    {activeEvent.goal_members && (
+                                        <div className='flex items-center gap-2'>
+                                            <span className='font-bold text-gray-400'>Server Member Goal:</span>
+                                            <span className='font-mono font-bold text-white'>
+                                                {(activeEvent.current_member_count || 0).toLocaleString()} / {activeEvent.goal_members.toLocaleString()}
+                                            </span>
+                                            <div className='w-24 bg-gray-800 rounded-full h-1.5 overflow-hidden'>
+                                                <div
+                                                    className='bg-purple-400 h-1.5 rounded-full'
+                                                    style={{ width: `${Math.min(100, Math.round(((activeEvent.current_member_count || 0) / activeEvent.goal_members) * 100))}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                    {activeEvent.goal_boosts && (
+                                        <div className='flex items-center gap-2'>
+                                            <span className='font-bold text-gray-400'>Server Boost Goal:</span>
+                                            <span className='font-mono font-bold text-pink-400'>
+                                                {activeEvent.current_boost_count || 0} / {activeEvent.goal_boosts}
+                                            </span>
+                                            <div className='w-24 bg-gray-800 rounded-full h-1.5 overflow-hidden'>
+                                                <div
+                                                    className='bg-pink-400 h-1.5 rounded-full'
+                                                    style={{ width: `${Math.min(100, Math.round(((activeEvent.current_boost_count || 0) / activeEvent.goal_boosts) * 100))}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* DISCORD CONNECTION — Inline Slim Status Bar */}
                     <div className='flex flex-wrap items-center justify-between gap-3 py-3 px-0 border-b border-white/[0.06] mb-6 font-sans text-left'>

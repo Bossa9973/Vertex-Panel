@@ -22,6 +22,12 @@ Route::post('/invite/track-bulk',   [BotApiController::class, 'trackInvitesBulk'
 Route::post('/invite/join',         [BotApiController::class, 'recordJoin']);
 Route::post('/invite/leave',   [BotApiController::class, 'recordLeave']);
 
+// 2X Multiplier Event System (managed by CEO via /2x and Admin Overview)
+Route::post('/2x/start',            [BotApiController::class, 'start2xEvent']);
+Route::get('/2x/active',            [BotApiController::class, 'getActive2xEvent']);
+Route::post('/2x/end',              [BotApiController::class, 'end2xEvent']);
+Route::post('/2x/sync-counts',      [BotApiController::class, 'sync2xCounts']);
+
 // Admin operations
 Route::post('/admin/add-messages',   [BotApiController::class, 'adminAddMessages']);
 Route::post('/admin/add-invites',    [BotApiController::class, 'adminAddInvites']);

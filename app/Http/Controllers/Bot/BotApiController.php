@@ -44,15 +44,104 @@ class BotApiController extends Controller
     }
 
     /**
-     * Increment the boost counter for a Discord user.
-     * POST /api/bot/stats/boost   { discord_id }
+     * Increment the boost counter for a Discord user and apply active 2X multiplier.
+     * POST /api/bot/stats/boost   { discord_id, guild_boost_count? }
      */
     public function trackBoost(Request $request): JsonResponse
     {
-        $request->validate(['discord_id' => 'required|string|max:32']);
-        $this->incrementStat($request->input('discord_id'), 'boosts', 1);
+        $request->validate([
+            'discord_id'        => 'required|string|max:32',
+            'guild_boost_count' => 'nullable|integer|min:0',
+        ]);
+        $discordId = $request->input('discord_id');
+        $this->incrementStat($discordId, 'boosts', 1);
 
-        return response()->json(['ok' => true]);
+        $this->ensure2xTables();
+        $event = $this->getActive2xEventModel();
+        $bonusAwarded = false;
+        $bonusBoostsForUser = 0;
+        $eventEnded = false;
+        $endReason = null;
+
+        if ($event) {
+            $guildBoostCount = $request->input('guild_boost_count');
+            if ($guildBoostCount !== null) {
+                DB::table('discord_events_2x')->where('id', $event->id)->update([
+                    'current_boost_count' => (int) $guildBoostCount,
+                    'updated_at' => now(),
+                ]);
+                $event->current_boost_count = (int) $guildBoostCount;
+            }
+
+            if (in_array($event->reward_type, ['boosts', 'both'])) {
+                $userBonus = DB::table('discord_bonus_rewards')
+                    ->where('discord_id', $discordId)
+                    ->where('event_id', $event->id)
+                    ->first();
+                $currentBonus = $userBonus ? (int) $userBonus->bonus_boosts : 0;
+
+                if ($currentBonus < (int) $event->bonus_cap_per_user) {
+                    if ($userBonus) {
+                        DB::table('discord_bonus_rewards')
+                            ->where('id', $userBonus->id)
+                            ->increment('bonus_boosts', 1);
+                    } else {
+                        DB::table('discord_bonus_rewards')->insert([
+                            'discord_id'   => $discordId,
+                            'event_id'     => $event->id,
+                            'bonus_boosts' => 1,
+                            'created_at'   => now(),
+                            'updated_at'   => now(),
+                        ]);
+                    }
+                    DB::table('discord_events_2x')
+                        ->where('id', $event->id)
+                        ->increment('total_bonus_boosts_awarded', 1);
+                    $bonusAwarded = true;
+                    $bonusBoostsForUser = $currentBonus + 1;
+                } else {
+                    $bonusBoostsForUser = $currentBonus;
+                }
+            }
+
+            // Check goal condition (First goal reached ends event)
+            if ($event->goal_boosts && $event->current_boost_count >= $event->goal_boosts) {
+                DB::table('discord_events_2x')->where('id', $event->id)->update([
+                    'status'     => 'completed',
+                    'end_reason' => 'boost_goal_reached',
+                    'ends_at'    => now(),
+                    'updated_at' => now(),
+                ]);
+                $eventEnded = true;
+                $endReason = 'boost_goal_reached';
+            }
+        }
+
+        $totalBonusBoosts = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+            $totalBonusBoosts = (int) (DB::table('discord_bonus_rewards')
+                ->where('discord_id', $discordId)
+                ->sum(DB::raw('GREATEST(0, CAST(bonus_boosts AS SIGNED) - CAST(claimed_bonus_boosts AS SIGNED))')) ?? 0);
+        }
+
+        $realBoosts = (int) (DB::table('discord_stats')->where('discord_id', $discordId)->value('boosts') ?? 0);
+
+        return response()->json([
+            'ok'                     => true,
+            'bonus_awarded'          => $bonusAwarded,
+            'bonus_boosts_for_event' => $bonusBoostsForUser,
+            'bonus_cap'              => $event ? (int) $event->bonus_cap_per_user : 0,
+            'bonus_boosts_left'      => $event ? max(0, (int) $event->bonus_cap_per_user - $bonusBoostsForUser) : 0,
+            'total_real_boosts'      => $realBoosts,
+            'total_bonus_boosts'     => $totalBonusBoosts,
+            'total_valid_boosts'     => $realBoosts + $totalBonusBoosts,
+            'event_active'           => (bool) ($event && !$eventEnded),
+            'event_ended'            => $eventEnded,
+            'end_reason'             => $endReason,
+            'event_title'            => $event?->title,
+            'goal_boosts'            => $event?->goal_boosts,
+            'current_boosts'         => $event?->current_boost_count,
+        ]);
     }
 
     /**
@@ -107,8 +196,9 @@ class BotApiController extends Controller
     }
 
     /**
-     * Record that a member joined via a specific inviter.
-     * POST /api/bot/invite/join   { discord_id, inviter_discord_id, is_fake }
+     * Record that a member joined via a specific inviter, apply 2X bonus if active, and evaluate goals.
+     * Prevents self-invites and blocks re-joins from generating repeat reward points.
+     * POST /api/bot/invite/join   { discord_id, inviter_discord_id, is_fake, guild_member_count? }
      */
     public function recordJoin(Request $request): JsonResponse
     {
@@ -116,19 +206,158 @@ class BotApiController extends Controller
             'discord_id'         => 'required|string|max:32',
             'inviter_discord_id' => 'required|string|max:32',
             'is_fake'            => 'boolean',
+            'guild_member_count' => 'nullable|integer|min:0',
         ]);
 
-        DB::table('discord_invited_users')->updateOrInsert(
-            ['discord_id' => $request->input('discord_id')],
-            [
-                'inviter_discord_id' => $request->input('inviter_discord_id'),
-                'is_fake'            => $request->boolean('is_fake', false),
+        $discordId = $request->input('discord_id');
+        $inviterId = $request->input('inviter_discord_id');
+        $isFake = $request->boolean('is_fake', false);
+
+        // Anti-Abuse 1: Block self-invites
+        if ($discordId === $inviterId) {
+            return response()->json([
+                'ok'            => false,
+                'error'         => 'self_invite_disallowed',
+                'bonus_awarded' => false,
+            ]);
+        }
+
+        $this->ensure2xTables();
+
+        // Anti-Abuse 2: Block Re-Join Churn. If discord_id has EVER joined before, flag as is_rejoin
+        $existing = DB::table('discord_invited_users')
+            ->where('discord_id', $discordId)
+            ->first();
+
+        $isRejoin = false;
+        if ($existing) {
+            $isRejoin = true;
+            DB::table('discord_invited_users')
+                ->where('discord_id', $discordId)
+                ->update([
+                    'status'     => 'joined',
+                    'is_rejoin'  => true,
+                    'updated_at' => now(),
+                ]);
+        } else {
+            DB::table('discord_invited_users')->insert([
+                'discord_id'         => $discordId,
+                'inviter_discord_id' => $inviterId,
+                'is_fake'            => $isFake,
+                'is_rejoin'          => false,
                 'status'             => 'joined',
                 'created_at'         => now(),
-            ]
-        );
+                'updated_at'         => now(),
+            ]);
+        }
 
-        return response()->json(['ok' => true]);
+        $event = $this->getActive2xEventModel();
+        $bonusAwarded = false;
+        $bonusInvitesForUser = 0;
+        $eventEnded = false;
+        $endReason = null;
+
+        if ($event) {
+            $guildMemberCount = $request->input('guild_member_count');
+            if ($guildMemberCount !== null) {
+                DB::table('discord_events_2x')->where('id', $event->id)->update([
+                    'current_member_count' => (int) $guildMemberCount,
+                    'updated_at' => now(),
+                ]);
+                $event->current_member_count = (int) $guildMemberCount;
+            }
+
+            // Exclude fake/alt accounts (<90 days old) AND re-joins from receiving 2X bonus
+            if (!$isFake && !$isRejoin && in_array($event->reward_type, ['invites', 'both'])) {
+                $userBonus = DB::table('discord_bonus_rewards')
+                    ->where('discord_id', $inviterId)
+                    ->where('event_id', $event->id)
+                    ->first();
+                $currentBonus = $userBonus ? (int) $userBonus->bonus_invites : 0;
+
+                if ($currentBonus < (int) $event->bonus_cap_per_user) {
+                    if ($userBonus) {
+                        DB::table('discord_bonus_rewards')
+                            ->where('id', $userBonus->id)
+                            ->increment('bonus_invites', 1);
+                    } else {
+                        DB::table('discord_bonus_rewards')->insert([
+                            'discord_id'    => $inviterId,
+                            'event_id'      => $event->id,
+                            'bonus_invites' => 1,
+                            'created_at'    => now(),
+                            'updated_at'    => now(),
+                        ]);
+                    }
+                    DB::table('discord_events_2x')
+                        ->where('id', $event->id)
+                        ->increment('total_bonus_invites_awarded', 1);
+                    $bonusAwarded = true;
+                    $bonusInvitesForUser = $currentBonus + 1;
+                } else {
+                    $bonusInvitesForUser = $currentBonus;
+                }
+            }
+
+            // Anti-Abuse 3: Goal Protection against fake/alt raids
+            // Deduct fake/alt joins to ensure only legitimate community growth triggers the member goal
+            $sanitizedCount = (int) $event->current_member_count;
+            if ($event->goal_members) {
+                $fakeJoinsCount = DB::table('discord_invited_users')
+                    ->where('is_fake', true)
+                    ->where('created_at', '>=', $event->starts_at)
+                    ->count();
+                $sanitizedCount = max((int) $event->initial_member_count, (int) $event->current_member_count - $fakeJoinsCount);
+            }
+
+            if (!$isFake && !$isRejoin && $event->goal_members && $sanitizedCount >= $event->goal_members) {
+                DB::table('discord_events_2x')->where('id', $event->id)->update([
+                    'status'     => 'completed',
+                    'end_reason' => 'member_goal_reached',
+                    'ends_at'    => now(),
+                    'updated_at' => now(),
+                ]);
+                $eventEnded = true;
+                $endReason = 'member_goal_reached';
+            }
+        }
+
+        // Get total valid unclaimed invites for inviter (excluding left, fake, rejoined, or claimed)
+        $validInvites = DB::table('discord_invited_users')
+            ->where('inviter_discord_id', $inviterId)
+            ->where('status', 'joined')
+            ->where('is_fake', false)
+            ->where(function ($q) {
+                $q->where('is_rejoin', false)->orWhereNull('is_rejoin');
+            })
+            ->whereNull('claimed_at')
+            ->count();
+
+        $totalBonusInvites = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+            $totalBonusInvites = (int) (DB::table('discord_bonus_rewards')
+                ->where('discord_id', $inviterId)
+                ->sum(DB::raw('GREATEST(0, CAST(bonus_invites AS SIGNED) - CAST(claimed_bonus_invites AS SIGNED))')) ?? 0);
+        }
+
+        return response()->json([
+            'ok'                      => true,
+            'is_fake'                 => $isFake,
+            'is_rejoin'               => $isRejoin,
+            'bonus_awarded'           => $bonusAwarded,
+            'bonus_invites_for_event' => $bonusInvitesForUser,
+            'bonus_cap'               => $event ? (int) $event->bonus_cap_per_user : 0,
+            'bonus_invites_left'      => $event ? max(0, (int) $event->bonus_cap_per_user - $bonusInvitesForUser) : 0,
+            'total_real_invites'      => $validInvites,
+            'total_bonus_invites'     => $totalBonusInvites,
+            'total_valid_invites'     => $validInvites + $totalBonusInvites,
+            'event_active'            => (bool) ($event && !$eventEnded),
+            'event_ended'             => $eventEnded,
+            'end_reason'              => $endReason,
+            'event_title'             => $event?->title,
+            'goal_members'            => $event?->goal_members,
+            'current_members'         => $event?->current_member_count,
+        ]);
     }
 
     /**
@@ -141,13 +370,17 @@ class BotApiController extends Controller
 
         DB::table('discord_invited_users')
             ->where('discord_id', $request->input('discord_id'))
-            ->update(['status' => 'left']);
+            ->update([
+                'status'     => 'left',
+                'updated_at' => now(),
+            ]);
 
         return response()->json(['ok' => true]);
     }
 
     /**
-     * Get full aggregated stats for a Discord user.
+     * Get full aggregated stats for a Discord user including 2X bonus credits.
+     * Excludes re-joined accounts and previously claimed invites.
      * GET /api/bot/stats/{discord_id}
      */
     public function getStats(Request $request, string $discordId): JsonResponse
@@ -163,16 +396,37 @@ class BotApiController extends Controller
         $joined = $invited->count();
         $left   = $invited->where('status', 'left')->count();
         $fake   = $invited->where('is_fake', true)->count();
-        $valid  = $invited->where('status', 'joined')->where('is_fake', false)->count();
+        $valid  = $invited
+            ->where('status', 'joined')
+            ->where('is_fake', false)
+            ->filter(fn ($r) => empty($r->is_rejoin) && empty($r->claimed_at))
+            ->count();
+
+        $bonusInvites = 0;
+        $bonusBoosts = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+            $bonusInvites = (int) (DB::table('discord_bonus_rewards')
+                ->where('discord_id', $discordId)
+                ->sum(DB::raw('GREATEST(0, CAST(bonus_invites AS SIGNED) - CAST(claimed_bonus_invites AS SIGNED))')) ?? 0);
+            $bonusBoosts = (int) (DB::table('discord_bonus_rewards')
+                ->where('discord_id', $discordId)
+                ->sum(DB::raw('GREATEST(0, CAST(bonus_boosts AS SIGNED) - CAST(claimed_bonus_boosts AS SIGNED))')) ?? 0);
+        }
+
+        $baseBoosts = (int) ($stats?->boosts ?? 0);
 
         return response()->json([
-            'discord_id' => $discordId,
-            'messages'   => (int) ($stats?->messages ?? 0),
-            'boosts'     => (int) ($stats?->boosts ?? 0),
-            'joined'     => $joined,
-            'left'       => $left,
-            'fake'       => $fake,
-            'valid'      => $valid,
+            'discord_id'          => $discordId,
+            'messages'            => (int) ($stats?->messages ?? 0),
+            'boosts'              => $baseBoosts,
+            'bonus_boosts'        => $bonusBoosts,
+            'total_valid_boosts'  => $baseBoosts + $bonusBoosts,
+            'joined'              => $joined,
+            'left'                => $left,
+            'fake'                => $fake,
+            'valid'               => $valid,
+            'bonus_invites'       => $bonusInvites,
+            'total_valid_invites' => $valid + $bonusInvites,
         ]);
     }
 
@@ -4092,6 +4346,277 @@ class BotApiController extends Controller
             'total_servers_restored' => $totalServersUnsuspended,
             'users'                  => $securedUsers,
         ]);
+    }
+
+    // =========================================================================
+    // 2X MULTIPLIER EVENT SYSTEM (CEO Managed via /2x & Admin Overview)
+    // =========================================================================
+
+    /**
+     * Start a new 2X Multiplier Event.
+     * POST /api/bot/2x/start
+     */
+    public function start2xEvent(Request $request): JsonResponse
+    {
+        $request->validate([
+            'title'                   => 'required|string|max:255',
+            'description'             => 'nullable|string',
+            'reward_type'             => 'required|in:invites,boosts,both',
+            'bonus_cap_per_user'      => 'required|integer|min:1|max:1000',
+            'goal_members'            => 'nullable|integer|min:1',
+            'goal_boosts'             => 'nullable|integer|min:1',
+            'duration_hours'          => 'nullable|integer|min:1|max:8760',
+            'initial_member_count'    => 'nullable|integer|min:0',
+            'initial_boost_count'     => 'nullable|integer|min:0',
+            'discord_event_id'        => 'nullable|string|max:64',
+            'announcement_channel_id' => 'nullable|string|max:64',
+            'created_by_discord_id'   => 'nullable|string|max:32',
+        ]);
+
+        $this->ensure2xTables();
+
+        // End any active event
+        DB::table('discord_events_2x')
+            ->where('status', 'active')
+            ->update([
+                'status'     => 'completed',
+                'end_reason' => 'superseded_by_new_event',
+                'ends_at'    => now(),
+                'updated_at' => now(),
+            ]);
+
+        $durationHours = $request->input('duration_hours');
+        $endsAt = $durationHours ? Carbon::now()->addHours((int) $durationHours) : null;
+        $initialMembers = (int) $request->input('initial_member_count', 0);
+        $initialBoosts = (int) $request->input('initial_boost_count', 0);
+
+        $eventId = DB::table('discord_events_2x')->insertGetId([
+            'title'                   => $request->input('title'),
+            'description'             => $request->input('description'),
+            'reward_type'             => $request->input('reward_type'),
+            'bonus_cap_per_user'      => (int) $request->input('bonus_cap_per_user'),
+            'goal_members'            => $request->input('goal_members'),
+            'goal_boosts'             => $request->input('goal_boosts'),
+            'duration_hours'          => $durationHours,
+            'starts_at'               => now(),
+            'ends_at'                 => $endsAt,
+            'initial_member_count'    => $initialMembers,
+            'initial_boost_count'     => $initialBoosts,
+            'current_member_count'    => $initialMembers,
+            'current_boost_count'     => $initialBoosts,
+            'status'                  => 'active',
+            'discord_event_id'        => $request->input('discord_event_id'),
+            'announcement_channel_id' => $request->input('announcement_channel_id'),
+            'created_by_discord_id'   => $request->input('created_by_discord_id'),
+            'created_at'              => now(),
+            'updated_at'              => now(),
+        ]);
+
+        $event = DB::table('discord_events_2x')->where('id', $eventId)->first();
+
+        return response()->json([
+            'ok'    => true,
+            'event' => $event,
+        ]);
+    }
+
+    /**
+     * Get the active 2X Multiplier Event.
+     * GET /api/bot/2x/active
+     */
+    public function getActive2xEvent(Request $request): JsonResponse
+    {
+        $this->ensure2xTables();
+        $event = $this->getActive2xEventModel();
+
+        return response()->json([
+            'ok'        => true,
+            'is_active' => (bool) $event,
+            'event'     => $event,
+        ]);
+    }
+
+    /**
+     * End/complete or cancel an active 2X event.
+     * POST /api/bot/2x/end
+     */
+    public function end2xEvent(Request $request): JsonResponse
+    {
+        $this->ensure2xTables();
+        $reason = (string) $request->input('reason', 'manual_stop');
+
+        $event = DB::table('discord_events_2x')
+            ->where('status', 'active')
+            ->first();
+
+        if ($event) {
+            DB::table('discord_events_2x')
+                ->where('id', $event->id)
+                ->update([
+                    'status'     => 'completed',
+                    'end_reason' => $reason,
+                    'ends_at'    => now(),
+                    'updated_at' => now(),
+                ]);
+        }
+
+        return response()->json([
+            'ok'    => true,
+            'ended' => (bool) $event,
+        ]);
+    }
+
+    /**
+     * Sync latest guild member and boost counts and verify goals.
+     * POST /api/bot/2x/sync-counts
+     */
+    public function sync2xCounts(Request $request): JsonResponse
+    {
+        $this->ensure2xTables();
+        $event = $this->getActive2xEventModel();
+        if (!$event) {
+            return response()->json(['ok' => true, 'is_active' => false]);
+        }
+
+        $memberCount = $request->input('current_member_count');
+        $boostCount = $request->input('current_boost_count');
+
+        $updates = ['updated_at' => now()];
+        if ($memberCount !== null) {
+            $updates['current_member_count'] = (int) $memberCount;
+            $event->current_member_count = (int) $memberCount;
+        }
+        if ($boostCount !== null) {
+            $updates['current_boost_count'] = (int) $boostCount;
+            $event->current_boost_count = (int) $boostCount;
+        }
+
+        DB::table('discord_events_2x')->where('id', $event->id)->update($updates);
+
+        $eventEnded = false;
+        $endReason = null;
+
+        // First goal reached ends event (OR condition)
+        // Anti-Abuse: Deduct alt/fake accounts from raw member count to prevent fake-raid griefing
+        $sanitizedMemberCount = (int) $event->current_member_count;
+        if ($event->goal_members) {
+            $fakeJoinsCount = DB::table('discord_invited_users')
+                ->where('is_fake', true)
+                ->where('created_at', '>=', $event->starts_at)
+                ->count();
+            $sanitizedMemberCount = max((int) $event->initial_member_count, (int) $event->current_member_count - $fakeJoinsCount);
+        }
+
+        if ($event->goal_members && $sanitizedMemberCount >= $event->goal_members) {
+            $eventEnded = true;
+            $endReason = 'member_goal_reached';
+        } elseif ($event->goal_boosts && $event->current_boost_count >= $event->goal_boosts) {
+            $eventEnded = true;
+            $endReason = 'boost_goal_reached';
+        }
+
+        if ($eventEnded) {
+            DB::table('discord_events_2x')->where('id', $event->id)->update([
+                'status'     => 'completed',
+                'end_reason' => $endReason,
+                'ends_at'    => now(),
+                'updated_at' => now(),
+            ]);
+            $event->status = 'completed';
+            $event->end_reason = $endReason;
+        }
+
+        return response()->json([
+            'ok'          => true,
+            'is_active'   => !$eventEnded,
+            'event_ended' => $eventEnded,
+            'end_reason'  => $endReason,
+            'event'       => $event,
+        ]);
+    }
+
+    /**
+     * Ensure database tables for 2X event and bonus tracking exist.
+     */
+    protected function ensure2xTables(): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('discord_events_2x')) {
+            \Illuminate\Support\Facades\Schema::create('discord_events_2x', function (\Illuminate\Database\Schema\Blueprint $table) {
+                $table->id();
+                $table->string('title', 255)->default('2X Community Multiplier Event');
+                $table->text('description')->nullable();
+                $table->enum('reward_type', ['invites', 'boosts', 'both'])->default('both');
+                $table->unsignedInteger('bonus_cap_per_user')->default(10);
+                $table->unsignedInteger('goal_members')->nullable();
+                $table->unsignedInteger('goal_boosts')->nullable();
+                $table->unsignedInteger('duration_hours')->nullable();
+                $table->timestamp('starts_at')->useCurrent();
+                $table->timestamp('ends_at')->nullable();
+                $table->unsignedInteger('initial_member_count')->default(0);
+                $table->unsignedInteger('initial_boost_count')->default(0);
+                $table->unsignedInteger('current_member_count')->default(0);
+                $table->unsignedInteger('current_boost_count')->default(0);
+                $table->enum('status', ['active', 'completed', 'cancelled'])->default('active');
+                $table->string('end_reason', 255)->nullable();
+                $table->string('discord_event_id', 64)->nullable();
+                $table->string('announcement_channel_id', 64)->nullable();
+                $table->string('created_by_discord_id', 32)->nullable();
+                $table->unsignedBigInteger('total_bonus_invites_awarded')->default(0);
+                $table->unsignedBigInteger('total_bonus_boosts_awarded')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+            \Illuminate\Support\Facades\Schema::create('discord_bonus_rewards', function (\Illuminate\Database\Schema\Blueprint $table) {
+                $table->id();
+                $table->string('discord_id', 32)->index();
+                $table->unsignedBigInteger('event_id')->nullable()->index();
+                $table->unsignedInteger('bonus_invites')->default(0);
+                $table->unsignedInteger('bonus_boosts')->default(0);
+                $table->unsignedInteger('claimed_bonus_invites')->default(0);
+                $table->unsignedInteger('claimed_bonus_boosts')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('discord_invited_users')) {
+            if (!\Illuminate\Support\Facades\Schema::hasColumn('discord_invited_users', 'is_rejoin')) {
+                \Illuminate\Support\Facades\Schema::table('discord_invited_users', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->boolean('is_rejoin')->default(false);
+                    $table->timestamp('claimed_at')->nullable()->index();
+                    $table->timestamp('updated_at')->nullable();
+                });
+            }
+        }
+    }
+
+    /**
+     * Retrieve the current active 2X event model, checking if time expired.
+     */
+    protected function getActive2xEventModel(): ?object
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('discord_events_2x')) {
+            return null;
+        }
+
+        $event = DB::table('discord_events_2x')
+            ->where('status', 'active')
+            ->orderBy('id', 'desc')
+            ->first();
+
+        if ($event && $event->ends_at && Carbon::now()->greaterThanOrEqualTo($event->ends_at)) {
+            DB::table('discord_events_2x')
+                ->where('id', $event->id)
+                ->update([
+                    'status'     => 'completed',
+                    'end_reason' => 'time_expired',
+                    'updated_at' => now(),
+                ]);
+            return null;
+        }
+
+        return $event;
     }
 }
 
