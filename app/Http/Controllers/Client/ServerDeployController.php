@@ -169,7 +169,17 @@ class ServerDeployController extends Controller
             $nodeName = strtolower($node->name ?? '');
 
             $flag = 'https://flagcdn.com/w40/de.png';
-            if (Str::contains($locCode, ['in', 'ind']) || Str::contains($locDesc, ['india', 'mumbai', 'delhi', 'bangalore', 'chennai', 'hyderabad', 'pune', 'kolkata']) || Str::contains($nodeName, ['india', 'in-', 'in_', 'mumbai', 'delhi', 'bangalore', 'chennai', 'hyderabad', 'pune', 'kolkata', 'ind-'])) {
+            if (
+                Str::contains($locCode, ['id', 'idn']) ||
+                Str::contains($locDesc, ['indonesia', 'jakarta', 'surabaya', 'bandung', 'bali']) ||
+                Str::contains($nodeName, ['indonesia', 'id-', 'id_', 'idn-', 'jakarta', 'surabaya']) ||
+                $locCode === 'id' ||
+                $locCode === 'idn' ||
+                Str::endsWith($locDesc, [', id', ' id']) ||
+                Str::is(['id', 'id-*', 'id_*', '*: id*', '* id*'], $nodeName)
+            ) {
+                $flag = 'https://flagcdn.com/w40/id.png';
+            } elseif (Str::contains($locCode, ['in', 'ind']) || Str::contains($locDesc, ['india', 'mumbai', 'delhi', 'bangalore', 'chennai', 'hyderabad', 'pune', 'kolkata']) || Str::contains($nodeName, ['india', 'in-', 'in_', 'mumbai', 'delhi', 'bangalore', 'chennai', 'hyderabad', 'pune', 'kolkata', 'ind-'])) {
                 $flag = 'https://flagcdn.com/w40/in.png';
             } elseif (Str::contains($locCode, 'us') || Str::contains($locDesc, ['united states', 'usa', 'america', 'new york', 'dallas', 'chicago', 'los angeles', 'miami']) || Str::contains($nodeName, ['us-', 'us_', 'usa', 'new york'])) {
                 $flag = 'https://flagcdn.com/w40/us.png';

@@ -9,6 +9,8 @@ use Convoy\Models\Node;
 use Convoy\Models\Template;
 use Convoy\Models\TemplateGroup;
 use Convoy\Transformers\Admin\TemplateTransformer;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Spatie\QueryBuilder\QueryBuilder;
 
 class TemplateController extends ApiController
@@ -33,6 +35,30 @@ class TemplateController extends ApiController
         );
 
         return fractal($template, new TemplateTransformer())->respond();
+    }
+
+    public function bulkCreate(Request $request, Node $node, TemplateGroup $templateGroup)
+    {
+        $request->validate([
+            'templates'          => 'required|array|min:1',
+            'templates.*.name'   => 'required|string|max:40',
+            'templates.*.vmid'   => 'required|numeric|min:100|max:999999999',
+            'templates.*.hidden' => 'sometimes|boolean',
+        ]);
+
+        $created = [];
+        DB::transaction(function () use ($request, $templateGroup, &$created) {
+            foreach ($request->input('templates') as $item) {
+                $created[] = Template::create([
+                    'template_group_id' => $templateGroup->id,
+                    'name'              => $item['name'],
+                    'vmid'              => $item['vmid'],
+                    'hidden'            => $item['hidden'] ?? false,
+                ]);
+            }
+        });
+
+        return fractal($created, new TemplateTransformer())->respond();
     }
 
     public function update(

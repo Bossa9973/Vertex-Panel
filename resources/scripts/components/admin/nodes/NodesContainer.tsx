@@ -24,6 +24,7 @@ import Table, {
 import SearchBar from '@/components/admin/SearchBar'
 import CreateNodeModal from '@/components/admin/nodes/CreateNodeModal'
 import ResetPveRootPasswordModal from '@/components/admin/nodes/ResetPveRootPasswordModal'
+import CopyTemplatesModal from '@/components/admin/nodes/templates/CopyTemplatesModal'
 
 const NodesContainer = () => {
     const { t: tStrings } = useTranslation('strings')
@@ -31,6 +32,7 @@ const NodesContainer = () => {
     const [page, setPage] = usePagination()
     const [open, setOpen] = useState(false)
     const [passwordResetNode, setPasswordResetNode] = useState<Node | null>(null)
+    const [copyTemplatesNode, setCopyTemplatesNode] = useState<Node | null>(null)
     const { clearFlashes, clearAndAddHttpError } =
         useFlashKey('admin.nodes.index')
 
@@ -44,6 +46,13 @@ const NodesContainer = () => {
             header: tStrings('node'),
             cell: ({ value, row }) => (
                 <div className='flex items-center gap-2'>
+                    {row.flag && (
+                        <img
+                            src={row.flag}
+                            alt=''
+                            className='w-5 h-3.5 rounded-xs object-cover shrink-0 shadow-xs border border-neutral-700/60'
+                        />
+                    )}
                     <Link
                         to={`/admin/nodes/${row.id}`}
                         className='link text-foreground font-medium'
@@ -191,6 +200,11 @@ const NodesContainer = () => {
                 >
                     Reset PVE Password
                 </Menu.Item>
+                <Menu.Item
+                    onClick={() => setCopyTemplatesNode(node)}
+                >
+                    Copy Templates from Node...
+                </Menu.Item>
                 <Menu.Item onClick={handleToggleHidden}>
                     {node.hidden ? 'Show in Deploy Menu' : 'Hide from Deploy Menu'}
                 </Menu.Item>
@@ -220,6 +234,11 @@ const NodesContainer = () => {
                     open={Boolean(passwordResetNode)}
                     onClose={() => setPasswordResetNode(null)}
                     node={passwordResetNode}
+                />
+                <CopyTemplatesModal
+                    open={Boolean(copyTemplatesNode)}
+                    onClose={() => setCopyTemplatesNode(null)}
+                    targetNode={copyTemplatesNode}
                 />
                 <SearchBar
                     value={query}

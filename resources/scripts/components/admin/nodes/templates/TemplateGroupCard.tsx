@@ -219,7 +219,27 @@ const TemplateGroupCard = ({ group, className }: Props) => {
                                         )
                                     }
                                 >
-                                    Copy ID
+                                    Copy Group UUID
+                                </Menu.Item>
+                                <Menu.Item
+                                    onClick={() => {
+                                        const text =
+                                            group.templates
+                                                ?.map(
+                                                    t => `${t.vmid} - ${t.name}`
+                                                )
+                                                .join('\n') || ''
+                                        navigator.clipboard.writeText(text)
+                                        notify({
+                                            id: 'copy-group-templates',
+                                            message: `Copied ${
+                                                group.templates?.length || 0
+                                            } template IDs & names to clipboard!`,
+                                            autoClose: 2500,
+                                        })
+                                    }}
+                                >
+                                    Copy IDs & Names
                                 </Menu.Item>
                                 <Menu.Item
                                     onClick={() => setShowEditModal(true)}

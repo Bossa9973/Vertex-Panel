@@ -12,6 +12,7 @@ import {
 } from '@dnd-kit/core'
 import { restrictToWindowEdges } from '@dnd-kit/modifiers'
 import { SortableContext, arrayMove } from '@dnd-kit/sortable'
+import { DocumentDuplicateIcon } from '@heroicons/react/20/solid'
 import { updateNotification } from '@mantine/notifications'
 import { useState } from 'react'
 
@@ -25,6 +26,7 @@ import Button from '@/components/elements/Button'
 import Spinner from '@/components/elements/Spinner'
 
 import NodeContentBlock from '@/components/admin/nodes/NodeContentBlock'
+import CopyTemplatesModal from '@/components/admin/nodes/templates/CopyTemplatesModal'
 import EditTemplateGroupModal from '@/components/admin/nodes/templates/EditTemplateGroupModal'
 import TemplateGroupCard from '@/components/admin/nodes/templates/TemplateGroupCard'
 
@@ -33,6 +35,7 @@ const NodeTemplatesContainer = () => {
     const { data, mutate } = useTemplatesGroupSWR(node.id, [])
     const notify = useNotify()
     const [showCreateModal, setShowCreateModal] = useState(false)
+    const [showCopyModal, setShowCopyModal] = useState(false)
     const [activeId, setActiveId] = useState<TemplateGroup | undefined>()
     const { clearFlashes, clearAndAddHttpError } = useFlash()
 
@@ -107,7 +110,20 @@ const NodeTemplatesContainer = () => {
                 open={showCreateModal}
                 onClose={() => setShowCreateModal(false)}
             />
-            <div className='flex justify-end items-center mb-3'>
+            <CopyTemplatesModal
+                open={showCopyModal}
+                onClose={() => setShowCopyModal(false)}
+                currentNodeId={node.id}
+            />
+            <div className='flex justify-end items-center gap-2 mb-3'>
+                <Button
+                    onClick={() => setShowCopyModal(true)}
+                    variant='outline'
+                    className='flex items-center gap-1.5'
+                >
+                    <DocumentDuplicateIcon className='w-4 h-4 text-blue-400' />
+                    Copy Templates
+                </Button>
                 <Button
                     onClick={() => setShowCreateModal(true)}
                     disabled={data!.length >= 50}

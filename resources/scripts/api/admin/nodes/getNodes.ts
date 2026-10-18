@@ -22,6 +22,9 @@ export interface Node {
     network: string
     cotermId: number | null
     serversCount: number
+    flag?: string
+    locationCode?: string
+    locationName?: string
     // SSH / backup upload fields
     sshHost: string | null
     sshPort: number
@@ -52,6 +55,9 @@ export const rawDataToNode = (data: any): Node => ({
     network: data.network,
     cotermId: data.coterm_id,
     serversCount: data.servers_count,
+    flag: data.flag ?? undefined,
+    locationCode: data.location_code ?? undefined,
+    locationName: data.location_name ?? undefined,
     sshHost: data.ssh_host ?? null,
     sshPort: data.ssh_port ?? 22,
     sshUsername: data.ssh_username ?? 'root',

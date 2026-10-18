@@ -58,11 +58,16 @@ Route::prefix('/nodes')->group(function () {
         | Endpoint: /api/application/nodes/{node}/template-groups
         |
         */
+        Route::post('/copy-templates', [Admin\Nodes\TemplateGroupController::class, 'copyTemplates']);
+
         Route::prefix('/template-groups')->group(function () {
             Route::get('/', [Admin\Nodes\TemplateGroupController::class, 'index']);
             Route::post('/', [Admin\Nodes\TemplateGroupController::class, 'store']);
             Route::post(
                 '/reorder', [Admin\Nodes\TemplateGroupController::class, 'updateOrder'],
+            );
+            Route::post(
+                '/copy', [Admin\Nodes\TemplateGroupController::class, 'copyTemplates'],
             );
 
             Route::prefix('/{template_group}')->group(function () {
@@ -71,6 +76,7 @@ Route::prefix('/nodes')->group(function () {
                 Route::prefix('/templates')->group(function () {
                     Route::get('/', [Admin\Nodes\TemplateController::class, 'index']);
                     Route::post('/', [Admin\Nodes\TemplateController::class, 'store']);
+                    Route::post('/bulk', [Admin\Nodes\TemplateController::class, 'bulkCreate']);
                     Route::post(
                         '/reorder',
                         [Admin\Nodes\TemplateController::class, 'updateOrder'],

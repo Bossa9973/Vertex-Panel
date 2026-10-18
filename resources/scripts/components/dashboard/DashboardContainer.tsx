@@ -19,6 +19,15 @@ const SuspendedClaimBackModal = lazy(() => import('@/components/dashboard/Suspen
 const VpsUpgradeModal = lazy(() => import('@/components/dashboard/VpsUpgradeModal'))
 
 const LOCATION_FLAGS: Record<string, string> = {
+    'Indonesia': 'https://flagcdn.com/id.svg',
+    'Jakarta, Indonesia': 'https://flagcdn.com/id.svg',
+    'Jakarta, ID': 'https://flagcdn.com/id.svg',
+    'Node: ID-1': 'https://flagcdn.com/id.svg',
+    'Node: ID-2': 'https://flagcdn.com/id.svg',
+    'ID-1': 'https://flagcdn.com/id.svg',
+    'ID-2': 'https://flagcdn.com/id.svg',
+    'ID': 'https://flagcdn.com/id.svg',
+    'IDN': 'https://flagcdn.com/id.svg',
     'India': 'https://flagcdn.com/in.svg',
     'Mumbai, India': 'https://flagcdn.com/in.svg',
     'Mumbai, IN': 'https://flagcdn.com/in.svg',
@@ -50,6 +59,23 @@ const LOCATION_FLAGS: Record<string, string> = {
 const getFlagForLocationString = (locString: string): string => {
     if (!locString) return 'https://flagcdn.com/w40/de.png'
     const lower = locString.toLowerCase()
+    if (
+        lower.includes('indonesia') ||
+        lower.includes('jakarta') ||
+        lower.includes('surabaya') ||
+        lower.includes('bandung') ||
+        lower.includes('id-') ||
+        lower.includes('id_') ||
+        lower.includes('idn-') ||
+        lower === 'id' ||
+        lower === 'idn' ||
+        lower.endsWith(', id') ||
+        lower.startsWith('id ') ||
+        lower.includes('node: id-') ||
+        lower.includes('node: id')
+    ) {
+        return 'https://flagcdn.com/id.svg'
+    }
     if (lower.includes('india') || lower.includes('mumbai') || lower.includes('delhi') || lower.includes('bangalore') || lower.includes('chennai') || lower.includes('hyderabad') || lower.includes('in-') || lower.includes('in_') || lower === 'in' || lower === 'ind') {
         return 'https://flagcdn.com/in.svg'
     }
