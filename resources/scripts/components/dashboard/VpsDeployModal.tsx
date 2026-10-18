@@ -86,6 +86,93 @@ const generateSecurePassword = () => {
     return pwd
 }
 
+const generateRandomVpsName = () => {
+    const chars = '0123456789abcdef'
+    let suffix = ''
+    for (let i = 0; i < 4; i++) {
+        suffix += chars.charAt(Math.floor(Math.random() * chars.length))
+    }
+    return `vps-${suffix}`
+}
+
+interface OsFamilyGroup {
+    id: string
+    name: string
+    icon_svg: string
+    templates: {
+        template: TemplateOption
+        versionLabel: string
+        badge?: string
+    }[]
+}
+
+const detectOsFamily = (name: string, category?: string): { familyName: string; familyId: string; versionLabel: string; badge?: string } => {
+    const raw = (name || '').trim()
+    const lower = raw.toLowerCase()
+
+    if (/ubuntu/i.test(lower)) {
+        const vMatch = raw.match(/ubuntu\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        const badge = /lts/i.test(versionLabel) ? 'LTS' : (versionLabel.includes('24') || versionLabel.includes('22') || versionLabel.includes('20') ? 'LTS' : undefined)
+        return { familyName: 'Ubuntu', familyId: 'ubuntu', versionLabel, badge }
+    }
+
+    if (/debian/i.test(lower)) {
+        const vMatch = raw.match(/debian\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        let badge: string | undefined = undefined
+        if (/13/i.test(versionLabel)) badge = 'Trixie'
+        else if (/12/i.test(versionLabel)) badge = 'Bookworm'
+        else if (/11/i.test(versionLabel)) badge = 'Bullseye'
+        return { familyName: 'Debian', familyId: 'debian', versionLabel, badge }
+    }
+
+    if (/alma/i.test(lower)) {
+        const vMatch = raw.match(/alma(?:linux)?\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        return { familyName: 'AlmaLinux', familyId: 'almalinux', versionLabel, badge: 'Enterprise' }
+    }
+
+    if (/rocky/i.test(lower)) {
+        const vMatch = raw.match(/rocky(?:\s*linux)?\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        return { familyName: 'Rocky Linux', familyId: 'rocky', versionLabel, badge: 'Enterprise' }
+    }
+
+    if (/centos/i.test(lower)) {
+        const vMatch = raw.match(/centos(?:\s*stream)?\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        return { familyName: 'CentOS', familyId: 'centos', versionLabel, badge: 'RHEL' }
+    }
+
+    if (/alpine/i.test(lower)) {
+        const vMatch = raw.match(/alpine(?:\s*linux)?\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        return { familyName: 'Alpine', familyId: 'alpine', versionLabel, badge: 'Minimal' }
+    }
+
+    if (/windows|win\s*server/i.test(lower)) {
+        const vMatch = raw.match(/(?:windows(?:\s*server)?|win)\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        return { familyName: 'Windows', familyId: 'windows', versionLabel, badge: 'Windows' }
+    }
+
+    if (/fedora/i.test(lower)) {
+        const vMatch = raw.match(/fedora\s*(.+)/i)
+        const versionLabel = vMatch ? vMatch[1].trim() : raw
+        return { familyName: 'Fedora', familyId: 'fedora', versionLabel, badge: 'Standard' }
+    }
+
+    if (/arch/i.test(lower)) {
+        return { familyName: 'Arch Linux', familyId: 'arch', versionLabel: raw.replace(/arch(?:\s*linux)?/i, '').trim() || 'Rolling', badge: 'Rolling' }
+    }
+
+    const parts = raw.split(/\s+/)
+    const familyName = parts[0] || category || 'Other'
+    const versionLabel = parts.slice(1).join(' ').trim() || raw
+    return { familyName, familyId: familyName.toLowerCase().replace(/[^a-z0-9]/g, '-'), versionLabel }
+}
+
 const stepTitles = [
     { num: 1, label: '1. Plan & Billing' },
     { num: 2, label: '2. OS & Node' },
@@ -272,6 +359,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
     const [serverName, setServerName] = useState('')
     const [hostnamePrefix, setHostnamePrefix] = useState('')
+    const [randomVpsName, setRandomVpsName] = useState(generateRandomVpsName)
     const [rootPassword, setRootPassword] = useState(generateSecurePassword)
     const [showPassword, setShowPassword] = useState(false)
     const [startOnCompletion, setStartOnCompletion] = useState(true)
@@ -300,7 +388,31 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
     // Node-filtered templates & Ubuntu 22.04 template detection for selected node
     const effectiveNodeId = selectedNodeId ?? (nodes[0]?.id ?? null)
     const nodeTemplates = templates.filter(t => t.node_id === null || t.node_id === effectiveNodeId)
-    const selectedTemplate = nodeTemplates.find(t => t.id === selectedTemplateId) || nodeTemplates[0] || templates[0]
+    const availableTemplates = nodeTemplates.length > 0 ? nodeTemplates : templates
+    const selectedTemplate = availableTemplates.find(t => t.id === selectedTemplateId) || availableTemplates[0] || templates[0]
+
+    // Group templates into OS distribution families
+    const osFamilies: OsFamilyGroup[] = []
+    availableTemplates.forEach(tpl => {
+        const info = detectOsFamily(tpl.name, tpl.category)
+        let group = osFamilies.find(g => g.id === info.familyId)
+        if (!group) {
+            group = {
+                id: info.familyId,
+                name: info.familyName,
+                icon_svg: tpl.icon_svg,
+                templates: [],
+            }
+            osFamilies.push(group)
+        }
+        group.templates.push({
+            template: tpl,
+            versionLabel: info.versionLabel,
+            badge: info.badge,
+        })
+    })
+
+    const activeFamily = osFamilies.find(f => f.templates.some(t => t.template.id === selectedTemplate?.id)) || osFamilies[0] || null
 
     const isUbuntu2204Name = (name: string) => /(ubuntu|ubutnu).?22.?04|22\.04|ubuntu-22/i.test(name || '')
     const ubuntu2204Template = nodeTemplates.find(t => isUbuntu2204Name(t.name)) || nodeTemplates[0] || templates[0]
@@ -328,6 +440,10 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
             setPlanPage(1)
             setPlanPageDir(1)
             setError(null)
+            setServerName('')
+            setHostnamePrefix('')
+            setRandomVpsName(generateRandomVpsName())
+            setRootPassword(generateSecurePassword())
             setLoading(true)
             http.get('/api/client/plans')
                 .then(res => {
@@ -410,9 +526,16 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
         }
     }, [submitting, createdServer?.id, isProvisioned])
 
-    const computedServerName = serverName.trim() || 'vps-instance-1'
-    const rawPrefix = (hostnamePrefix.trim() || serverName.trim() || 'vps-instance-1').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-    const computedFullHostname = `${rawPrefix}.vertex-vms.host`
+    const computedServerName = serverName.trim() || randomVpsName
+    const rawHostname = (hostnamePrefix.trim() || (serverName.trim() ? serverName.trim() : randomVpsName))
+        .toLowerCase()
+        .replace(/[^a-z0-9-]/g, '-')
+        .replace(/^-+|-+$/g, '') || randomVpsName
+    const computedFullHostname = `${rawHostname}.vertex-vms.host`
+
+    const hostnamePlaceholder = (serverName.trim()
+        ? serverName.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '')
+        : randomVpsName) || randomVpsName
 
     const selectedPlan = plans.find(p => p.id === selectedPlanId) || plans[0]
     const selectedNode = nodes.find(n => n.id === selectedNodeId) || nodes[0]
@@ -944,39 +1067,120 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                 <ComputerDesktopIcon className='w-4 h-4 text-blue-400' />
                                                 Choose Operating System
                                             </h3>
-                                            <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
-                                                {(() => {
-                                                    const availableTemplates = nodeTemplates.length > 0 ? nodeTemplates : templates
-                                                    if (availableTemplates.length === 0) {
-                                                        return (
-                                                            <div className='col-span-1 sm:col-span-3 text-center py-6 text-xs text-gray-400 bg-neutral-900/40 rounded-xl border border-neutral-800'>
-                                                                No operating system templates available.
-                                                            </div>
-                                                        )
-                                                    }
-                                                    return availableTemplates.map((tpl) => {
-                                                        const isSelected = selectedTemplateId === tpl.id
-                                                        return (
-                                                            <Card
-                                                                key={tpl.id}
-                                                                onClick={() => setSelectedTemplateId(tpl.id)}
-                                                                className={cn(
-                                                                    'p-4 cursor-pointer transition-all duration-200 text-white border-neutral-800 flex items-center gap-3',
-                                                                    isSelected
-                                                                        ? 'bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border-blue-500 shadow-[0px_0px_20px_0px_#0900ff] ring-1 ring-blue-500/50'
-                                                                        : 'bg-neutral-900/60 hover:bg-neutral-800/80 hover:border-neutral-700'
-                                                                )}
+                                            <div>
+                                                {availableTemplates.length === 0 ? (
+                                                    <div className='text-center py-6 text-xs text-gray-400 bg-neutral-900/40 rounded-xl border border-neutral-800'>
+                                                        No operating system templates available.
+                                                    </div>
+                                                ) : (
+                                                    <div className='space-y-3.5'>
+                                                        {/* Tier 1: Operating System Distribution Cards */}
+                                                        <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>
+                                                            {osFamilies.map((family) => {
+                                                                const isFamilyActive = activeFamily?.id === family.id
+                                                                return (
+                                                                    <Card
+                                                                        key={family.id}
+                                                                        onClick={() => {
+                                                                            if (family.templates.length > 0) {
+                                                                                // If not already on a version in this family, select the first/latest version
+                                                                                if (!family.templates.some(t => t.template.id === selectedTemplateId)) {
+                                                                                    setSelectedTemplateId(family.templates[0].template.id)
+                                                                                }
+                                                                            }
+                                                                        }}
+                                                                        className={cn(
+                                                                            'p-3.5 cursor-pointer transition-all duration-200 text-white border-neutral-800 flex flex-col justify-between gap-3 relative group rounded-2xl',
+                                                                            isFamilyActive
+                                                                                ? 'bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border-blue-500 shadow-[0px_0px_20px_0px_#0900ff] ring-1 ring-blue-500/50'
+                                                                                : 'bg-neutral-900/60 hover:bg-neutral-800/80 hover:border-neutral-700'
+                                                                        )}
+                                                                    >
+                                                                        <div className='flex items-center justify-between w-full'>
+                                                                            <img src={family.icon_svg} alt={family.name} className='w-8 h-8 object-contain shrink-0' />
+                                                                            {isFamilyActive ? (
+                                                                                <CheckCircleIcon className='w-4 h-4 text-blue-400 shrink-0' />
+                                                                            ) : (
+                                                                                <span className='w-2 h-2 rounded-full bg-neutral-700 group-hover:bg-neutral-600 transition' />
+                                                                            )}
+                                                                        </div>
+                                                                        <div>
+                                                                            <span className='text-xs font-bold block truncate text-white'>{family.name}</span>
+                                                                            <span className='text-[10px] text-gray-400 block truncate mt-0.5'>
+                                                                                {family.templates.length} {family.templates.length === 1 ? 'version' : 'versions'}
+                                                                            </span>
+                                                                        </div>
+                                                                    </Card>
+                                                                )
+                                                            })}
+                                                        </div>
+
+                                                        {/* Tier 2: Version Selector for Active OS Family */}
+                                                        {activeFamily && activeFamily.templates.length > 0 && (
+                                                            <motion.div
+                                                                key={activeFamily.id}
+                                                                initial={{ opacity: 0, y: 6 }}
+                                                                animate={{ opacity: 1, y: 0 }}
+                                                                transition={{ duration: 0.2 }}
+                                                                className='p-3.5 rounded-2xl bg-black/40 border border-neutral-800/80 backdrop-blur-sm space-y-2.5'
                                                             >
-                                                                <img src={tpl.icon_svg} alt={tpl.name} className='w-8 h-8 object-contain shrink-0' />
-                                                                <div className='min-w-0 flex-1'>
-                                                                    <span className='text-xs font-bold block truncate text-white'>{tpl.name}</span>
-                                                                    <span className='text-[10px] text-gray-400 block truncate'>{tpl.category}</span>
+                                                                <div className='flex items-center justify-between px-0.5'>
+                                                                    <div className='flex items-center gap-1.5'>
+                                                                        <span className='text-[11px] font-bold uppercase tracking-wider text-gray-300'>
+                                                                            Available {activeFamily.name} Versions
+                                                                        </span>
+                                                                        <span className='text-[10px] text-blue-400 font-semibold px-1.5 py-0.2 rounded-full bg-blue-500/10 border border-blue-500/20'>
+                                                                            {activeFamily.templates.length}
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className='text-[10px] text-gray-500'>Click version to select</span>
                                                                 </div>
-                                                                {isSelected && <CheckCircleIcon className='w-4 h-4 text-blue-400 shrink-0' />}
-                                                            </Card>
-                                                        )
-                                                    })
-                                                })()}
+
+                                                                <div className='grid grid-cols-1 sm:grid-cols-3 gap-2.5'>
+                                                                    {activeFamily.templates.map(({ template, versionLabel, badge }) => {
+                                                                        const isSelected = selectedTemplateId === template.id
+                                                                        const displayTitle = versionLabel.toLowerCase().includes(activeFamily.name.toLowerCase())
+                                                                            ? versionLabel
+                                                                            : `${activeFamily.name} ${versionLabel}`
+
+                                                                        return (
+                                                                            <div
+                                                                                key={template.id}
+                                                                                onClick={() => setSelectedTemplateId(template.id)}
+                                                                                className={cn(
+                                                                                    'p-3 rounded-xl cursor-pointer transition-all duration-200 border flex items-center justify-between gap-3',
+                                                                                    isSelected
+                                                                                        ? 'bg-gradient-to-r from-blue-950/60 to-neutral-900 border-blue-500/80 shadow-[0_0_15px_rgba(59,130,246,0.25)] ring-1 ring-blue-500/50'
+                                                                                        : 'bg-neutral-900/60 border-neutral-800 hover:bg-neutral-800/80 hover:border-neutral-700'
+                                                                                )}
+                                                                            >
+                                                                                <div className='min-w-0 flex-1'>
+                                                                                    <div className='flex items-center gap-1.5'>
+                                                                                        <span className={cn('text-xs font-bold truncate', isSelected ? 'text-white' : 'text-gray-200')}>
+                                                                                            {displayTitle}
+                                                                                        </span>
+                                                                                        {badge && (
+                                                                                            <span className={cn(
+                                                                                                'text-[9px] px-1.5 py-0.2 rounded-md font-semibold border shrink-0',
+                                                                                                badge === 'LTS' || badge === 'Enterprise'
+                                                                                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                                                                                    : 'bg-blue-500/10 text-blue-300 border-blue-500/30'
+                                                                                            )}>
+                                                                                                {badge}
+                                                                                            </span>
+                                                                                        )}
+                                                                                    </div>
+                                                                                    <span className='text-[10px] text-gray-400 block truncate mt-0.5'>{template.name}</span>
+                                                                                </div>
+                                                                                {isSelected && <CheckCircleIcon className='w-4 h-4 text-blue-400 shrink-0' />}
+                                                                            </div>
+                                                                        )
+                                                                    })}
+                                                                </div>
+                                                            </motion.div>
+                                                        )}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
 
@@ -1240,29 +1444,47 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                         <Card className='p-5 bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border-neutral-800 space-y-4 text-white'>
                                             <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                                                 <div>
-                                                    <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5'>Server Label</label>
+                                                    <div className='flex items-center justify-between mb-1.5'>
+                                                        <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>Server Label</label>
+                                                        <button
+                                                            type='button'
+                                                            onClick={() => setRandomVpsName(generateRandomVpsName())}
+                                                            title='Generate new random name'
+                                                            className='px-2 py-0.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-gray-300 hover:text-white text-[10px] font-bold flex items-center gap-1 transition border border-neutral-700 cursor-pointer active:scale-95'
+                                                        >
+                                                            <ArrowPathIcon className='w-3 h-3 text-blue-400' /> Gen
+                                                        </button>
+                                                    </div>
                                                     <input
                                                         type='text'
                                                         value={serverName}
                                                         onChange={e => setServerName(e.target.value)}
-                                                        className='w-full px-4 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-semibold text-xs focus:outline-none focus:border-blue-500 transition'
-                                                        placeholder='vps-instance-1'
+                                                        className='w-full px-4 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-semibold text-xs placeholder:text-gray-500 focus:outline-none focus:border-blue-500 transition'
+                                                        placeholder={randomVpsName}
                                                     />
+                                                    <p className='text-[10px] text-gray-500 mt-1'>
+                                                        Leave empty to use <span className='font-mono text-gray-400'>{randomVpsName}</span>
+                                                    </p>
                                                 </div>
                                                 <div>
-                                                    <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5'>Hostname FQDN</label>
+                                                    <div className='flex items-center justify-between mb-1.5'>
+                                                        <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>Hostname FQDN</label>
+                                                    </div>
                                                     <div className='flex items-center w-full'>
                                                         <input
                                                             type='text'
                                                             value={hostnamePrefix}
                                                             onChange={e => setHostnamePrefix(e.target.value)}
-                                                            className='w-full px-3.5 py-2.5 rounded-l-xl border border-r-0 border-neutral-700 bg-black/60 text-white font-mono text-[11px] focus:outline-none focus:border-blue-500 transition'
-                                                            placeholder='vps-instance-1'
+                                                            className='w-full px-3.5 py-2.5 rounded-l-xl border border-r-0 border-neutral-700 bg-black/60 text-white font-mono text-[11px] placeholder:text-gray-500 focus:outline-none focus:border-blue-500 transition'
+                                                            placeholder={hostnamePlaceholder}
                                                         />
                                                         <div className='px-3.5 py-2.5 rounded-r-xl border border-neutral-700 bg-neutral-800/90 text-blue-400 font-mono text-[11px] font-bold shrink-0 select-none flex items-center shadow-inner tracking-tight'>
                                                             .vertex-vms.host
                                                         </div>
                                                     </div>
+                                                    <p className='text-[10px] text-gray-500 mt-1 truncate'>
+                                                        Resolves to: <span className='font-mono text-blue-400/90'>{computedFullHostname}</span>
+                                                    </p>
                                                 </div>
                                             </div>
 
