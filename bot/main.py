@@ -706,6 +706,8 @@ class UserInfoView(discord.ui.View):
         return True
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
+        if isinstance(error, discord.NotFound) or "10062" in str(error) or "Unknown interaction" in str(error):
+            return
         print(f"[UserInfoView Error] tab={self.current_tab}, error={error}")
         err_embed = discord.Embed(
             title="⚠️ Tab Loading Error",
@@ -716,9 +718,24 @@ class UserInfoView(discord.ui.View):
             if interaction.response.is_done():
                 await interaction.followup.send(embed=err_embed, ephemeral=True)
             else:
-                await interaction.response.edit_message(embed=err_embed, view=self)
+                await interaction.response.send_message(embed=err_embed, ephemeral=True)
         except Exception as e:
-            print(f"[UserInfoView fallback error]: {e}")
+            pass
+
+    async def _switch_tab(self, interaction: discord.Interaction, tab_name: str, build_fn):
+        self.current_tab = tab_name
+        self._update_button_styles()
+        try:
+            if not interaction.response.is_done():
+                await interaction.response.defer()
+            await interaction.message.edit(embed=build_fn(), view=self)
+        except (discord.NotFound, discord.HTTPException) as e:
+            if "10062" in str(e) or "Unknown interaction" in str(e):
+                pass
+            else:
+                print(f"[UserInfoView _switch_tab error]: {e}")
+        except Exception as e:
+            print(f"[UserInfoView _switch_tab error]: {e}")
 
     def _update_button_styles(self):
         tab_map = {
@@ -1028,33 +1045,23 @@ class UserInfoView(discord.ui.View):
 
     @discord.ui.button(label="Overview", style=discord.ButtonStyle.primary, emoji="📊", row=0)
     async def btn_overview(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.current_tab = "overview"
-        self._update_button_styles()
-        await interaction.response.edit_message(embed=self.build_overview_embed(), view=self)
+        await self._switch_tab(interaction, "overview", self.build_overview_embed)
 
     @discord.ui.button(label="Spending & Gains", style=discord.ButtonStyle.secondary, emoji="💳", row=0)
     async def btn_spending(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.current_tab = "spending"
-        self._update_button_styles()
-        await interaction.response.edit_message(embed=self.build_spending_embed(), view=self)
+        await self._switch_tab(interaction, "spending", self.build_spending_embed)
 
     @discord.ui.button(label="Promo Codes", style=discord.ButtonStyle.secondary, emoji="🎁", row=0)
     async def btn_promos(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.current_tab = "promos"
-        self._update_button_styles()
-        await interaction.response.edit_message(embed=self.build_promos_embed(), view=self)
+        await self._switch_tab(interaction, "promos", self.build_promos_embed)
 
     @discord.ui.button(label="Servers & History", style=discord.ButtonStyle.secondary, emoji="🖥️", row=0)
     async def btn_servers(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.current_tab = "servers"
-        self._update_button_styles()
-        await interaction.response.edit_message(embed=self.build_servers_embed(), view=self)
+        await self._switch_tab(interaction, "servers", self.build_servers_embed)
 
     @discord.ui.button(label="Discord Stats", style=discord.ButtonStyle.secondary, emoji="📡", row=0)
     async def btn_discord(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.current_tab = "discord"
-        self._update_button_styles()
-        await interaction.response.edit_message(embed=self.build_discord_embed(), view=self)
+        await self._switch_tab(interaction, "discord", self.build_discord_embed)
 
     @discord.ui.button(label="Lookup Transaction", style=discord.ButtonStyle.success, emoji="🔍", row=1)
     async def btn_lookup_tx(self, interaction: discord.Interaction, button: discord.ui.Button):

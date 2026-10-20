@@ -1367,8 +1367,8 @@ class BotApiController extends Controller
                     'node_name'    => $props['node_name'] ?? null,
                     'cost'         => $props['cost'] ?? $props['price'] ?? $props['amount'] ?? null,
                     'properties'   => $props,
-                    'created_at'   => $log->created_at ? Carbon::parse($log->created_at)->toIso8601String() : null,
-                    'timestamp'    => $log->created_at ? Carbon::parse($log->created_at)->timestamp : time(),
+                    'created_at'   => $log->timestamp ? Carbon::parse($log->timestamp)->toIso8601String() : null,
+                    'timestamp'    => $log->timestamp ? Carbon::parse($log->timestamp)->timestamp : time(),
                 ];
             });
         }
@@ -1452,332 +1452,352 @@ class BotApiController extends Controller
     {
         $this->ensureTablesExist();
 
-        $rawQuery = trim($identifier ?? (string) $request->input('reference_id', $request->input('query', '')));
-        if (empty($rawQuery)) {
-            return response()->json([
-                'ok'    => false,
-                'error' => 'Please provide a transaction ID, reference ID, promo code, or server identifier.',
-            ], 422);
-        }
-
-        // Clean prefixes for numeric queries: e.g. "TX#142", "#142", "tx-142", "TX: 142"
-        $cleanNumeric = preg_replace('/^(?:tx[#\-_:\s]*|#)/i', '', $rawQuery);
-        $cleanNumeric = trim($cleanNumeric);
-        $numericId = is_numeric($cleanNumeric) ? (int) $cleanNumeric : null;
-
-        // 1. Direct query in CreditTransaction (case-insensitive reference or numeric ID)
-        $tx = CreditTransaction::where(function ($q) use ($rawQuery, $numericId) {
-            $q->whereRaw('LOWER(reference_id) = ?', [strtolower($rawQuery)]);
-            if ($numericId !== null) {
-                $q->orWhere('id', $numericId);
+        try {
+            $rawQuery = trim($identifier ?? (string) $request->input('reference_id', $request->input('query', '')));
+            if (empty($rawQuery)) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => 'Please provide a transaction ID, reference ID, promo code, or server identifier.',
+                ], 422);
             }
-        })->first();
 
-        // 2. Check Promo Codes (both redeemed and unredeemed)
-        $promo = null;
-        if (!$tx) {
-            $promo = DB::table('promo_codes')
-                ->whereRaw('LOWER(code) = ?', [strtolower($rawQuery)])
-                ->orWhereRaw('LOWER(code) = ?', [strtolower(str_replace('PROMO-', '', $rawQuery))])
-                ->first();
+            // Clean prefixes for numeric queries: e.g. "TX#142", "#142", "tx-142", "TX: 142"
+            $cleanNumeric = preg_replace('/^(?:tx[#\-_:\s]*|#)/i', '', $rawQuery);
+            $cleanNumeric = trim($cleanNumeric);
+            $numericId = is_numeric($cleanNumeric) ? (int) $cleanNumeric : null;
 
-            if ($promo && $promo->user_id) {
-                $tx = CreditTransaction::where('user_id', $promo->user_id)
-                    ->where(function ($q) use ($promo) {
-                        $q->where('reference_id', $promo->code)
-                          ->orWhere('description', 'like', "%{$promo->code}%");
+            // 1. Direct query in CreditTransaction (case-insensitive reference or numeric ID)
+            $tx = CreditTransaction::where(function ($q) use ($rawQuery, $numericId) {
+                $q->whereRaw('LOWER(reference_id) = ?', [strtolower($rawQuery)]);
+                if ($numericId !== null) {
+                    $q->orWhere('id', $numericId);
+                }
+            })->first();
+
+            // 2. Check Promo Codes (both redeemed and unredeemed)
+            $promo = null;
+            if (!$tx) {
+                $promo = DB::table('promo_codes')
+                    ->whereRaw('LOWER(code) = ?', [strtolower($rawQuery)])
+                    ->orWhereRaw('LOWER(code) = ?', [strtolower(str_replace('PROMO-', '', $rawQuery))])
+                    ->first();
+
+                if ($promo && $promo->user_id) {
+                    $tx = CreditTransaction::where('user_id', $promo->user_id)
+                        ->where(function ($q) use ($promo) {
+                            $q->where('reference_id', $promo->code)
+                              ->orWhere('description', 'like', "%{$promo->code}%");
+                        })
+                        ->first();
+                }
+            }
+
+            // 3. Fallback: Search by Server (VMID, ID, UUID short, UUID, Name, Hostname)
+            $serverMatch = null;
+            if (!$tx && !$promo) {
+                $serverMatch = Server::with(['node.location', 'addresses', 'user'])
+                    ->where(function ($q) use ($rawQuery, $numericId) {
+                        if ($numericId !== null) {
+                            $q->where('vmid', $numericId)->orWhere('id', $numericId);
+                        }
+                        $q->orWhere('uuid_short', $rawQuery)
+                          ->orWhere('uuid', $rawQuery)
+                          ->orWhereRaw('LOWER(name) = ?', [strtolower($rawQuery)])
+                          ->orWhereRaw('LOWER(hostname) = ?', [strtolower($rawQuery)]);
                     })
                     ->first();
+
+                if ($serverMatch) {
+                    // Find latest deployment or renewal transaction for this server
+                    $tx = CreditTransaction::where('user_id', $serverMatch->user_id)
+                        ->where(function ($q) use ($serverMatch) {
+                            $q->where('description', 'like', "%{$serverMatch->name}%")
+                              ->orWhere('description', 'like', "%{$serverMatch->uuid_short}%");
+                        })
+                        ->orderBy('id', 'desc')
+                        ->first();
+                }
             }
-        }
 
-        // 3. Fallback: Search by Server (VMID, ID, UUID short, UUID, Name, Hostname)
-        $serverMatch = null;
-        if (!$tx && !$promo) {
-            $serverMatch = Server::with(['node.location', 'addresses', 'user'])
-                ->where(function ($q) use ($rawQuery, $numericId) {
-                    if ($numericId !== null) {
-                        $q->where('vmid', $numericId)->orWhere('id', $numericId);
-                    }
-                    $q->orWhere('uuid_short', $rawQuery)
-                      ->orWhere('uuid', $rawQuery)
-                      ->orWhereRaw('LOWER(name) = ?', [strtolower($rawQuery)])
-                      ->orWhereRaw('LOWER(hostname) = ?', [strtolower($rawQuery)]);
-                })
-                ->first();
-
-            if ($serverMatch) {
-                // Find latest deployment or renewal transaction for this server
-                $tx = CreditTransaction::where('user_id', $serverMatch->user_id)
-                    ->where(function ($q) use ($serverMatch) {
-                        $q->where('description', 'like', "%{$serverMatch->name}%")
-                          ->orWhere('description', 'like', "%{$serverMatch->uuid_short}%");
+            // 4. Fallback: Activity Logs
+            $activityLog = null;
+            if (!$tx && !$promo && !$serverMatch) {
+                try {
+                    $activityLog = ActivityLog::where(function ($q) use ($rawQuery) {
+                        $q->where('properties->reference_id', $rawQuery)
+                          ->orWhere('properties->tx_id', $rawQuery)
+                          ->orWhere('properties->server_name', $rawQuery)
+                          ->orWhere('description', 'like', "%{$rawQuery}%");
                     })
                     ->orderBy('id', 'desc')
                     ->first();
-            }
-        }
-
-        // 4. Fallback: Activity Logs
-        $activityLog = null;
-        if (!$tx && !$promo && !$serverMatch) {
-            $activityLog = ActivityLog::where(function ($q) use ($rawQuery) {
-                $q->where('properties->reference_id', $rawQuery)
-                  ->orWhere('properties->tx_id', $rawQuery)
-                  ->orWhere('properties->server_name', $rawQuery)
-                  ->orWhere('description', 'like', "%{$rawQuery}%");
-            })
-            ->orderBy('id', 'desc')
-            ->first();
-        }
-
-        if (!$tx && !$promo && !$serverMatch && !$activityLog) {
-            return response()->json([
-                'ok'    => false,
-                'error' => "Transaction, promo code, or server record matching '{$rawQuery}' was not found in the system.",
-            ], 404);
-        }
-
-        // Resolve associated user
-        /** @var User|null $user */
-        $user = null;
-        if ($tx && $tx->user_id) {
-            $user = User::find($tx->user_id);
-        } elseif ($serverMatch && $serverMatch->user) {
-            $user = $serverMatch->user;
-        } elseif ($promo) {
-            if ($promo->user_id) {
-                $user = User::find($promo->user_id);
-            } elseif (!empty($promo->discord_id)) {
-                $user = User::where('discord_id', $promo->discord_id)->first();
-            }
-        } elseif ($activityLog && $activityLog->actor_id) {
-            $user = User::find($activityLog->actor_id);
-        }
-
-        // Extract server name from description, matched server, or activity logs
-        $serverName = $serverMatch?->name;
-        $desc = $tx->description ?? ($activityLog->description ?? '');
-        if (!$serverName && preg_match('/(?:Deployed VPS:\s*|Renewed VPS Instance:\s*|VPS server \')([^\'|(]+)/i', $desc, $matches)) {
-            $serverName = trim($matches[1]);
-        }
-
-        // Search for related activity logs
-        $relatedLogs = collect();
-        if ($user) {
-            $logQuery = ActivityLog::where('actor_id', $user->id)
-                ->where('actor_type', User::class);
-
-            if ($tx && $tx->created_at) {
-                $windowStart = Carbon::parse($tx->created_at)->subMinutes(30);
-                $windowEnd   = Carbon::parse($tx->created_at)->addMinutes(30);
-                $logQuery->whereBetween('created_at', [$windowStart, $windowEnd]);
+                } catch (\Throwable $ae) {
+                    Log::warning("ActivityLog query in getTransactionDetails fallback failed: " . $ae->getMessage());
+                }
             }
 
-            $relatedLogs = $logQuery->orderBy('id', 'desc')->take(10)->get();
-        }
+            if (!$tx && !$promo && !$serverMatch && !$activityLog) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "Transaction, promo code, or server record matching '{$rawQuery}' was not found in the system.",
+                ], 404);
+            }
 
-        // Try resolving server from serverName or related logs if not already matched
-        $server = $serverMatch;
-        if (!$server && $serverName && $user) {
-            $server = Server::with(['node.location', 'addresses'])
-                ->where('user_id', $user->id)
-                ->where(function ($q) use ($serverName) {
-                    $q->where('name', $serverName)
-                      ->orWhereRaw('LOWER(name) = ?', [strtolower($serverName)]);
-                })
-                ->first();
-        }
+            // Resolve associated user
+            /** @var User|null $user */
+            $user = null;
+            if ($tx && $tx->user_id) {
+                $user = User::find($tx->user_id);
+            } elseif ($serverMatch && $serverMatch->user) {
+                $user = $serverMatch->user;
+            } elseif ($promo) {
+                if ($promo->user_id) {
+                    $user = User::find($promo->user_id);
+                } elseif (!empty($promo->discord_id)) {
+                    $user = User::where('discord_id', $promo->discord_id)->first();
+                }
+            } elseif ($activityLog && $activityLog->actor_id) {
+                $user = User::find($activityLog->actor_id);
+            }
 
-        if (!$server && $user) {
-            foreach ($relatedLogs as $l) {
-                $props = $l->properties ? $l->properties->toArray() : [];
-                if (!empty($props['server_name'])) {
-                    $sName = $props['server_name'];
-                    $server = Server::with(['node.location', 'addresses'])
-                        ->where('user_id', $user->id)
-                        ->where('name', $sName)
-                        ->first();
-                    if ($server) {
-                        $serverName = $sName;
-                        break;
+            // Extract server name from description, matched server, or activity logs
+            $serverName = $serverMatch?->name;
+            $desc = $tx->description ?? ($activityLog->description ?? '');
+            if (!$serverName && preg_match('/(?:Deployed VPS:\s*|Renewed VPS Instance:\s*|VPS server \')([^\'|(]+)/i', $desc, $matches)) {
+                $serverName = trim($matches[1]);
+            }
+
+            // Search for related activity logs
+            $relatedLogs = collect();
+            if ($user) {
+                try {
+                    $logQuery = ActivityLog::where('actor_id', $user->id)
+                        ->where('actor_type', User::class);
+
+                    if ($tx && $tx->created_at) {
+                        $windowStart = Carbon::parse($tx->created_at)->subMinutes(30);
+                        $windowEnd   = Carbon::parse($tx->created_at)->addMinutes(30);
+                        $logQuery->whereBetween('timestamp', [$windowStart, $windowEnd]);
+                    }
+
+                    $relatedLogs = $logQuery->orderBy('id', 'desc')->take(10)->get();
+                } catch (\Throwable $le) {
+                    Log::warning("Related ActivityLog fetch failed: " . $le->getMessage());
+                }
+            }
+
+            // Try resolving server from serverName or related logs if not already matched
+            $server = $serverMatch;
+            if (!$server && $serverName && $user) {
+                $server = Server::with(['node.location', 'addresses'])
+                    ->where('user_id', $user->id)
+                    ->where(function ($q) use ($serverName) {
+                        $q->where('name', $serverName)
+                          ->orWhereRaw('LOWER(name) = ?', [strtolower($serverName)]);
+                    })
+                    ->first();
+            }
+
+            if (!$server && $user) {
+                foreach ($relatedLogs as $l) {
+                    $props = $l->properties ? $l->properties->toArray() : [];
+                    if (!empty($props['server_name'])) {
+                        $sName = $props['server_name'];
+                        $server = Server::with(['node.location', 'addresses'])
+                            ->where('user_id', $user->id)
+                            ->where('name', $sName)
+                            ->first();
+                        if ($server) {
+                            $serverName = $sName;
+                            break;
+                        }
                     }
                 }
             }
-        }
 
-        // Format Server Info
-        $serverInfo = null;
-        if ($server) {
-            $status = $server->status ?? 'in_use';
-            if ($server->expires_at && Carbon::parse($server->expires_at)->isPast() && $status === 'suspended') {
-                $status = 'expired';
-            }
+            // Format Server Info
+            $serverInfo = null;
+            if ($server) {
+                $status = $server->status ?? 'in_use';
+                if ($server->expires_at && Carbon::parse($server->expires_at)->isPast() && $status === 'suspended') {
+                    $status = 'expired';
+                }
 
-            $ramMb = $server->memory > 100000 ? (int) round($server->memory / (1024 * 1024)) : (int) $server->memory;
-            $diskMb = $server->disk > 100000 ? (int) round($server->disk / (1024 * 1024)) : (int) $server->disk;
+                $ramMb = $server->memory > 100000 ? (int) round($server->memory / (1024 * 1024)) : (int) $server->memory;
+                $diskMb = $server->disk > 100000 ? (int) round($server->disk / (1024 * 1024)) : (int) $server->disk;
 
-            $planName = 'Standard Cloud VPS';
-            if (!empty($server->description) && preg_match('/Plan:\s*([^|]+)/i', $server->description, $pMatches)) {
-                $planName = trim($pMatches[1]);
-            }
+                $planName = 'Standard Cloud VPS';
+                if (!empty($server->description) && preg_match('/Plan:\s*([^|]+)/i', $server->description, $pMatches)) {
+                    $planName = trim($pMatches[1]);
+                }
 
-            $realIp = $server->addresses->first()?->address ?? $server->addresses->first()?->ip ?? $server->node?->fqdn ?? 'N/A';
-            $loc = $server->node?->location;
-            $locName = $loc ? ($loc->description ?: $loc->short_code) : ($server->node?->name ?? 'Default Location');
+                $realIp = $server->addresses->first()?->address ?? $server->addresses->first()?->ip ?? $server->node?->fqdn ?? 'N/A';
+                $loc = $server->node?->location;
+                $locName = $loc ? ($loc->description ?: $loc->short_code) : ($server->node?->name ?? 'Default Location');
 
-            $serverInfo = [
-                'server_exists'       => true,
-                'id'                  => $server->id,
-                'uuid'                => $server->uuid,
-                'uuid_short'          => $server->uuid_short,
-                'vmid'                => $server->vmid,
-                'name'                => $server->name,
-                'hostname'            => $server->hostname,
-                'status'              => $status,
-                'node_name'           => $server->node?->name ?? 'Primary Node',
-                'node_ip'             => $server->node?->fqdn ?? 'N/A',
-                'location'            => $locName,
-                'ip_address'          => $realIp,
-                'ip'                  => $realIp,
-                'cpu_cores'           => (float) $server->cpu,
-                'memory_mb'           => $ramMb,
-                'disk_mb'             => $diskMb,
-                'plan_name'           => $planName,
-                'description'         => $server->description,
-                'server_created_at'   => $server->created_at ? $server->created_at->toIso8601String() : null,
-                'server_expires_at'   => $server->expires_at ? Carbon::parse($server->expires_at)->toIso8601String() : null,
-                'is_expired'          => $server->expires_at ? Carbon::parse($server->expires_at)->isPast() : false,
-                'price_when_bought'   => $tx ? abs((float) $tx->amount) : 0,
-            ];
-        } elseif ($serverName) {
-            $createLog = $user ? ActivityLog::where('actor_id', $user->id)
-                ->where('event', 'server:create')
-                ->where(function ($q) use ($serverName) {
-                    $q->where('description', 'like', "%{$serverName}%")
-                      ->orWhere('properties->server_name', $serverName);
-                })
-                ->first() : null;
+                $serverInfo = [
+                    'server_exists'       => true,
+                    'id'                  => $server->id,
+                    'uuid'                => $server->uuid,
+                    'uuid_short'          => $server->uuid_short,
+                    'vmid'                => $server->vmid,
+                    'name'                => $server->name,
+                    'hostname'            => $server->hostname,
+                    'status'              => $status,
+                    'node_name'           => $server->node?->name ?? 'Primary Node',
+                    'node_ip'             => $server->node?->fqdn ?? 'N/A',
+                    'location'            => $locName,
+                    'ip_address'          => $realIp,
+                    'ip'                  => $realIp,
+                    'cpu_cores'           => (float) $server->cpu,
+                    'memory_mb'           => $ramMb,
+                    'disk_mb'             => $diskMb,
+                    'plan_name'           => $planName,
+                    'description'         => $server->description,
+                    'server_created_at'   => $server->created_at ? $server->created_at->toIso8601String() : null,
+                    'server_expires_at'   => $server->expires_at ? Carbon::parse($server->expires_at)->toIso8601String() : null,
+                    'is_expired'          => $server->expires_at ? Carbon::parse($server->expires_at)->isPast() : false,
+                    'price_when_bought'   => $tx ? abs((float) $tx->amount) : 0,
+                ];
+            } elseif ($serverName) {
+                $createLog = null;
+                $deleteLog = null;
+                try {
+                    $createLog = $user ? ActivityLog::where('actor_id', $user->id)
+                        ->where('event', 'server:create')
+                        ->where(function ($q) use ($serverName) {
+                            $q->where('description', 'like', "%{$serverName}%")
+                              ->orWhere('properties->server_name', $serverName);
+                        })
+                        ->first() : null;
 
-            $deleteLog = $user ? ActivityLog::where('actor_id', $user->id)
-                ->where('event', 'server:delete')
-                ->where(function ($q) use ($serverName) {
-                    $q->where('description', 'like', "%{$serverName}%")
-                      ->orWhere('properties->server_name', $serverName);
-                })
-                ->first() : null;
+                    $deleteLog = $user ? ActivityLog::where('actor_id', $user->id)
+                        ->where('event', 'server:delete')
+                        ->where(function ($q) use ($serverName) {
+                            $q->where('description', 'like', "%{$serverName}%")
+                              ->orWhere('properties->server_name', $serverName);
+                        })
+                        ->first() : null;
+                } catch (\Throwable $e) {}
 
-            $cProps = $createLog && $createLog->properties ? $createLog->properties->toArray() : [];
-            $dProps = $deleteLog && $deleteLog->properties ? $deleteLog->properties->toArray() : [];
+                $cProps = $createLog && $createLog->properties ? $createLog->properties->toArray() : [];
+                $dProps = $deleteLog && $deleteLog->properties ? $deleteLog->properties->toArray() : [];
 
-            $serverInfo = [
-                'server_exists'       => false,
-                'status'              => 'deleted',
-                'name'                => $serverName,
-                'vmid'                => $cProps['vmid'] ?? $dProps['vmid'] ?? null,
-                'node_name'           => $cProps['node_name'] ?? 'Primary Node',
-                'plan_name'           => $cProps['plan_name'] ?? 'VPS Plan',
-                'price_when_bought'   => (float) ($cProps['price'] ?? ($tx ? abs((float) $tx->amount) : 0)),
-                'server_created_at'   => $createLog && $createLog->created_at ? $createLog->created_at->toIso8601String() : null,
-                'server_deleted_at'   => $deleteLog && $deleteLog->created_at ? $deleteLog->created_at->toIso8601String() : null,
-                'server_expires_at'   => null,
-                'description'         => 'Deleted Cloud Server',
-            ];
-        }
-
-        // Promo code information if applicable
-        $promoInfo = null;
-        if ($promo || ($tx && str_starts_with($tx->reference_id ?? '', 'PROMO-'))) {
-            $pRecord = $promo ?: DB::table('promo_codes')->where('code', $tx->reference_id)->first();
-            if ($pRecord) {
-                $promoInfo = [
-                    'code'                  => $pRecord->code,
-                    'amount'                => (float) $pRecord->amount,
-                    'used'                  => (bool) $pRecord->used,
-                    'used_at'               => $pRecord->used_at ? Carbon::parse($pRecord->used_at)->toIso8601String() : null,
-                    'revoked'               => (bool) ($pRecord->revoked ?? false),
-                    'revoked_at'            => !empty($pRecord->revoked_at) ? Carbon::parse($pRecord->revoked_at)->toIso8601String() : null,
-                    'revoked_by_discord_id' => $pRecord->revoked_by_discord_id ?? null,
-                    'revoke_reason'         => $pRecord->revoke_reason ?? null,
-                    'created_by_discord_id' => $pRecord->created_by_discord_id,
-                    'reason'                => $pRecord->reason ?? 'Admin Gift',
-                    'created_at'            => $pRecord->created_at ? Carbon::parse($pRecord->created_at)->toIso8601String() : null,
+                $serverInfo = [
+                    'server_exists'       => false,
+                    'status'              => 'deleted',
+                    'name'                => $serverName,
+                    'vmid'                => $cProps['vmid'] ?? $dProps['vmid'] ?? null,
+                    'node_name'           => $cProps['node_name'] ?? 'Primary Node',
+                    'plan_name'           => $cProps['plan_name'] ?? 'VPS Plan',
+                    'price_when_bought'   => (float) ($cProps['price'] ?? ($tx ? abs((float) $tx->amount) : 0)),
+                    'server_created_at'   => $createLog && $createLog->timestamp ? Carbon::parse($createLog->timestamp)->toIso8601String() : null,
+                    'server_deleted_at'   => $deleteLog && $deleteLog->timestamp ? Carbon::parse($deleteLog->timestamp)->toIso8601String() : null,
+                    'server_expires_at'   => null,
+                    'description'         => 'Deleted Cloud Server',
                 ];
             }
+
+            // Promo code information if applicable
+            $promoInfo = null;
+            if ($promo || ($tx && str_starts_with($tx->reference_id ?? '', 'PROMO-'))) {
+                $pRecord = $promo ?: DB::table('promo_codes')->where('code', $tx->reference_id)->first();
+                if ($pRecord) {
+                    $promoInfo = [
+                        'code'                  => $pRecord->code,
+                        'amount'                => (float) $pRecord->amount,
+                        'used'                  => (bool) $pRecord->used,
+                        'used_at'               => $pRecord->used_at ? Carbon::parse($pRecord->used_at)->toIso8601String() : null,
+                        'revoked'               => (bool) ($pRecord->revoked ?? false),
+                        'revoked_at'            => !empty($pRecord->revoked_at) ? Carbon::parse($pRecord->revoked_at)->toIso8601String() : null,
+                        'revoked_by_discord_id' => $pRecord->revoked_by_discord_id ?? null,
+                        'revoke_reason'         => $pRecord->revoke_reason ?? null,
+                        'created_by_discord_id' => $pRecord->created_by_discord_id,
+                        'reason'                => $pRecord->reason ?? 'Admin Gift',
+                        'created_at'            => $pRecord->created_at ? Carbon::parse($pRecord->created_at)->toIso8601String() : null,
+                    ];
+                }
+            }
+
+            // Collect lifecycle events
+            $lifecycleLogs = $relatedLogs->map(function ($l) {
+                return [
+                    'event'       => $l->event,
+                    'description' => $l->description,
+                    'ip'          => $l->ip,
+                    'properties'  => $l->properties ? $l->properties->toArray() : [],
+                    'timestamp'   => $l->timestamp ? Carbon::parse($l->timestamp)->toIso8601String() : null,
+                ];
+            });
+
+            $txResponse = null;
+            if ($tx) {
+                $txResponse = [
+                    'id'           => $tx->id,
+                    'reference_id' => $tx->reference_id ?: "TX#{$tx->id}",
+                    'amount'       => (float) $tx->amount,
+                    'type'         => $tx->type,
+                    'description'  => $tx->description,
+                    'created_at'   => $tx->created_at ? $tx->created_at->toIso8601String() : null,
+                    'timestamp'    => $tx->created_at ? $tx->created_at->timestamp : time(),
+                ];
+            } elseif ($promo) {
+                $txResponse = [
+                    'id'           => 0,
+                    'reference_id' => $promo->code,
+                    'amount'       => (float) $promo->amount,
+                    'type'         => 'promo',
+                    'description'  => "Promo Code: " . ($promo->reason ?: 'Admin Gift'),
+                    'created_at'   => $promo->created_at,
+                    'timestamp'    => strtotime($promo->created_at ?: 'now'),
+                ];
+            } elseif ($activityLog) {
+                $aProps = $activityLog->properties ? $activityLog->properties->toArray() : [];
+                $txResponse = [
+                    'id'           => $activityLog->id,
+                    'reference_id' => $rawQuery,
+                    'amount'       => (float) ($aProps['amount'] ?? $aProps['price'] ?? $aProps['cost'] ?? 0),
+                    'type'         => $activityLog->event,
+                    'description'  => $activityLog->description,
+                    'created_at'   => $activityLog->timestamp ? Carbon::parse($activityLog->timestamp)->toIso8601String() : null,
+                    'timestamp'    => $activityLog->timestamp ? Carbon::parse($activityLog->timestamp)->timestamp : time(),
+                ];
+            } elseif ($serverInfo) {
+                $txResponse = [
+                    'id'           => 0,
+                    'reference_id' => $rawQuery,
+                    'amount'       => -(float) ($serverInfo['price_when_bought'] ?? 0),
+                    'type'         => 'server_record',
+                    'description'  => "Server: {$serverInfo['name']} ({$serverInfo['plan_name']})",
+                    'created_at'   => $serverInfo['server_created_at'],
+                    'timestamp'    => strtotime($serverInfo['server_created_at'] ?: 'now'),
+                ];
+            }
+
+            return response()->json([
+                'ok'          => true,
+                'transaction' => $txResponse,
+                'user'        => $user ? [
+                    'id'               => $user->id,
+                    'name'             => $user->name,
+                    'email'            => $user->email,
+                    'discord_id'       => $user->discord_id,
+                    'discord_username' => $user->discord_username,
+                    'credits'          => (float) $user->credits,
+                    'root_admin'       => (bool) $user->root_admin,
+                    'created_at'       => $user->created_at ? $user->created_at->toIso8601String() : null,
+                ] : null,
+                'server'      => $serverInfo,
+                'promo'       => $promoInfo,
+                'lifecycle'   => $lifecycleLogs->values(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error("getTransactionDetails fatal error: " . $e->getMessage() . "\n" . $e->getTraceAsString());
+            return response()->json([
+                'ok'    => false,
+                'error' => "Internal error looking up transaction: " . $e->getMessage(),
+            ], 500);
         }
-
-        // Collect lifecycle events
-        $lifecycleLogs = $relatedLogs->map(function (ActivityLog $l) {
-            return [
-                'event'       => $l->event,
-                'description' => $l->description,
-                'ip'          => $l->ip,
-                'properties'  => $l->properties ? $l->properties->toArray() : [],
-                'timestamp'   => $l->created_at ? $l->created_at->toIso8601String() : null,
-            ];
-        });
-
-        $txResponse = null;
-        if ($tx) {
-            $txResponse = [
-                'id'           => $tx->id,
-                'reference_id' => $tx->reference_id ?: "TX#{$tx->id}",
-                'amount'       => (float) $tx->amount,
-                'type'         => $tx->type,
-                'description'  => $tx->description,
-                'created_at'   => $tx->created_at ? $tx->created_at->toIso8601String() : null,
-                'timestamp'    => $tx->created_at ? $tx->created_at->timestamp : time(),
-            ];
-        } elseif ($promo) {
-            $txResponse = [
-                'id'           => 0,
-                'reference_id' => $promo->code,
-                'amount'       => (float) $promo->amount,
-                'type'         => 'promo',
-                'description'  => "Promo Code: " . ($promo->reason ?: 'Admin Gift'),
-                'created_at'   => $promo->created_at,
-                'timestamp'    => strtotime($promo->created_at ?: 'now'),
-            ];
-        } elseif ($activityLog) {
-            $aProps = $activityLog->properties ? $activityLog->properties->toArray() : [];
-            $txResponse = [
-                'id'           => $activityLog->id,
-                'reference_id' => $rawQuery,
-                'amount'       => (float) ($aProps['amount'] ?? $aProps['price'] ?? $aProps['cost'] ?? 0),
-                'type'         => $activityLog->event,
-                'description'  => $activityLog->description,
-                'created_at'   => $activityLog->created_at ? $activityLog->created_at->toIso8601String() : null,
-                'timestamp'    => $activityLog->created_at ? $activityLog->created_at->timestamp : time(),
-            ];
-        } elseif ($serverInfo) {
-            $txResponse = [
-                'id'           => 0,
-                'reference_id' => $rawQuery,
-                'amount'       => -(float) ($serverInfo['price_when_bought'] ?? 0),
-                'type'         => 'server_record',
-                'description'  => "Server: {$serverInfo['name']} ({$serverInfo['plan_name']})",
-                'created_at'   => $serverInfo['server_created_at'],
-                'timestamp'    => strtotime($serverInfo['server_created_at'] ?: 'now'),
-            ];
-        }
-
-        return response()->json([
-            'ok'          => true,
-            'transaction' => $txResponse,
-            'user'        => $user ? [
-                'id'               => $user->id,
-                'name'             => $user->name,
-                'email'            => $user->email,
-                'discord_id'       => $user->discord_id,
-                'discord_username' => $user->discord_username,
-                'credits'          => (float) $user->credits,
-                'root_admin'       => (bool) $user->root_admin,
-                'created_at'       => $user->created_at ? $user->created_at->toIso8601String() : null,
-            ] : null,
-            'server'      => $serverInfo,
-            'promo'       => $promoInfo,
-            'lifecycle'   => $lifecycleLogs->values(),
-        ]);
     }
 
     /**
@@ -2262,7 +2282,7 @@ class BotApiController extends Controller
                 return [
                     'event'       => $a->event,
                     'description' => $a->description,
-                    'timestamp'   => $a->created_at ? $a->created_at->toIso8601String() : null,
+                    'timestamp'   => $a->timestamp ? Carbon::parse($a->timestamp)->toIso8601String() : null,
                 ];
             }),
         ]);
