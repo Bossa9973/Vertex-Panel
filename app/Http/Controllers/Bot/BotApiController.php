@@ -1827,23 +1827,103 @@ class BotApiController extends Controller
 
         $awardTasks = [
             [
+                'key'            => 'invites_5',
+                'category'       => 'invites',
+                'title'          => 'VPS Nano (5 Invites)',
+                'reward_bolts'   => 1000.0,
+                'amount'         => 1000.0,
+                'target_count'   => 5,
+                'description'    => '5 invites | 1k BOLTs • 100GB Storage • 13 GB RAM DDR4 • 3 Cores',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_8',
+                'category'       => 'invites',
+                'title'          => 'VPS Micro (8 Invites)',
+                'reward_bolts'   => 1600.0,
+                'amount'         => 1600.0,
+                'target_count'   => 8,
+                'description'    => '8 invites | 1.6k BOLTs • 160GB Storage • 21 GB RAM DDR4 • 4 Cores',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_10',
+                'category'       => 'invites',
+                'title'          => 'VPS Mini (10 Invites)',
+                'reward_bolts'   => 2000.0,
+                'amount'         => 2000.0,
+                'target_count'   => 10,
+                'description'    => '10 invites | 2k BOLTs • 200GB Storage • 25 GB RAM DDR4 • 6 Cores',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_12',
+                'category'       => 'invites',
+                'title'          => 'VPS Small (12 Invites)',
+                'reward_bolts'   => 2400.0,
+                'amount'         => 2400.0,
+                'target_count'   => 12,
+                'description'    => '12 invites | 2.4k BOLTs • 240GB Storage • 30 GB RAM DDR4 • 6 Cores',
+                'type'           => 'task',
+            ],
+            [
                 'key'            => 'invites_15',
                 'category'       => 'invites',
-                'title'          => '15 Verified Invites',
+                'title'          => 'VPS Medium (15 Invites)',
                 'reward_bolts'   => 3000.0,
                 'amount'         => 3000.0,
                 'target_count'   => 15,
-                'description'    => 'Invite 15 verified members to our Discord community',
+                'description'    => '15 invites | 3k BOLTs • 300GB Storage • 32 GB RAM DDR4 • 8 Cores',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_16',
+                'category'       => 'invites',
+                'title'          => 'VPS Large (16 Invites)',
+                'reward_bolts'   => 3200.0,
+                'amount'         => 3200.0,
+                'target_count'   => 16,
+                'description'    => '16 invites | 3.2k BOLTs • 320GB Storage • 40 GB RAM DDR4 • 8 Cores',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_20',
+                'category'       => 'invites',
+                'title'          => 'VPS XL (20 Invites)',
+                'reward_bolts'   => 4000.0,
+                'amount'         => 4000.0,
+                'target_count'   => 20,
+                'description'    => '20 invites | 4k BOLTs • 400GB Storage • 50 GB RAM DDR4 • 10 Cores',
                 'type'           => 'task',
             ],
             [
                 'key'            => 'invites_25',
                 'category'       => 'invites',
-                'title'          => '25 Verified Invites',
+                'title'          => 'VPS XXL (25 Invites)',
                 'reward_bolts'   => 5000.0,
                 'amount'         => 5000.0,
                 'target_count'   => 25,
-                'description'    => 'Invite 25 verified members to our Discord community',
+                'description'    => '25 invites | 5k BOLTs • 500GB Storage • 64 GB RAM DDR4 • 10 Cores',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_30',
+                'category'       => 'invites',
+                'title'          => 'VPS Jumbo (30 Invites)',
+                'reward_bolts'   => 6000.0,
+                'amount'         => 6000.0,
+                'target_count'   => 30,
+                'description'    => '30 invites | 6k BOLTs • 650GB Storage • 80 GB RAM DDR4 • 12 Cores',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_40',
+                'category'       => 'invites',
+                'title'          => 'VPS Enterprise (40 Invites)',
+                'reward_bolts'   => 8000.0,
+                'amount'         => 8000.0,
+                'target_count'   => 40,
+                'description'    => '40 invites | 8k BOLTs • 800GB Storage • 96 GB RAM DDR4 • 16 Cores',
                 'type'           => 'task',
             ],
             [
@@ -1939,8 +2019,16 @@ class BotApiController extends Controller
 
         foreach ($claimedPromos as $p) {
             $r = strtolower($p->reason ?? '');
-            if (str_contains($r, '15 invite')) $claimedKeys->push('invites_15');
-            if (str_contains($r, '25 invite')) $claimedKeys->push('invites_25');
+            if (str_contains($r, '5 invite') || str_contains($r, 'nano')) $claimedKeys->push('invites_5');
+            if (str_contains($r, '8 invite') || str_contains($r, 'micro')) $claimedKeys->push('invites_8');
+            if (str_contains($r, '10 invite') || str_contains($r, 'mini')) $claimedKeys->push('invites_10');
+            if (str_contains($r, '12 invite') || str_contains($r, 'small')) $claimedKeys->push('invites_12');
+            if (str_contains($r, '15 invite') || str_contains($r, 'medium')) $claimedKeys->push('invites_15');
+            if (str_contains($r, '16 invite') || str_contains($r, 'large')) $claimedKeys->push('invites_16');
+            if (str_contains($r, '20 invite') || (str_contains($r, 'xl') && !str_contains($r, 'xxl'))) $claimedKeys->push('invites_20');
+            if (str_contains($r, '25 invite') || str_contains($r, 'xxl')) $claimedKeys->push('invites_25');
+            if (str_contains($r, '30 invite') || str_contains($r, 'jumbo')) $claimedKeys->push('invites_30');
+            if (str_contains($r, '40 invite') || str_contains($r, 'enterprise')) $claimedKeys->push('invites_40');
             if (str_contains($r, '1x boost') || str_contains($r, '1 boost')) $claimedKeys->push('boost_1');
             if (str_contains($r, '2x boost') || str_contains($r, '2 boost')) $claimedKeys->push('boost_2');
             if (str_contains($r, '200 message')) $claimedKeys->push('messages_200');
@@ -1969,9 +2057,57 @@ class BotApiController extends Controller
         // 5. Build Tasks List
         $tasks = [
             [
+                'key'            => 'invites_5',
+                'category'       => 'invites',
+                'title'          => 'VPS Nano (5 Invites)',
+                'amount'         => 1000,
+                'target_count'   => 5,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_5'),
+                'eligible'       => ($validInvites >= 5 && !$claimedKeys->contains('invites_5')),
+                'requirement'    => "Requires 5 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_8',
+                'category'       => 'invites',
+                'title'          => 'VPS Micro (8 Invites)',
+                'amount'         => 1600,
+                'target_count'   => 8,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_8'),
+                'eligible'       => ($validInvites >= 8 && !$claimedKeys->contains('invites_8')),
+                'requirement'    => "Requires 8 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_10',
+                'category'       => 'invites',
+                'title'          => 'VPS Mini (10 Invites)',
+                'amount'         => 2000,
+                'target_count'   => 10,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_10'),
+                'eligible'       => ($validInvites >= 10 && !$claimedKeys->contains('invites_10')),
+                'requirement'    => "Requires 10 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_12',
+                'category'       => 'invites',
+                'title'          => 'VPS Small (12 Invites)',
+                'amount'         => 2400,
+                'target_count'   => 12,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_12'),
+                'eligible'       => ($validInvites >= 12 && !$claimedKeys->contains('invites_12')),
+                'requirement'    => "Requires 12 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
                 'key'            => 'invites_15',
                 'category'       => 'invites',
-                'title'          => '15 Verified Invites',
+                'title'          => 'VPS Medium (15 Invites)',
                 'amount'         => 3000,
                 'target_count'   => 15,
                 'current_count'  => $validInvites,
@@ -1981,15 +2117,63 @@ class BotApiController extends Controller
                 'type'           => 'task',
             ],
             [
+                'key'            => 'invites_16',
+                'category'       => 'invites',
+                'title'          => 'VPS Large (16 Invites)',
+                'amount'         => 3200,
+                'target_count'   => 16,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_16'),
+                'eligible'       => ($validInvites >= 16 && !$claimedKeys->contains('invites_16')),
+                'requirement'    => "Requires 16 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_20',
+                'category'       => 'invites',
+                'title'          => 'VPS XL (20 Invites)',
+                'amount'         => 4000,
+                'target_count'   => 20,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_20'),
+                'eligible'       => ($validInvites >= 20 && !$claimedKeys->contains('invites_20')),
+                'requirement'    => "Requires 20 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
                 'key'            => 'invites_25',
                 'category'       => 'invites',
-                'title'          => '25 Verified Invites',
+                'title'          => 'VPS XXL (25 Invites)',
                 'amount'         => 5000,
                 'target_count'   => 25,
                 'current_count'  => $validInvites,
                 'already_claimed'=> $claimedKeys->contains('invites_25'),
                 'eligible'       => ($validInvites >= 25 && !$claimedKeys->contains('invites_25')),
                 'requirement'    => "Requires 25 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_30',
+                'category'       => 'invites',
+                'title'          => 'VPS Jumbo (30 Invites)',
+                'amount'         => 6000,
+                'target_count'   => 30,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_30'),
+                'eligible'       => ($validInvites >= 30 && !$claimedKeys->contains('invites_30')),
+                'requirement'    => "Requires 30 verified invites (User has {$validInvites})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'invites_40',
+                'category'       => 'invites',
+                'title'          => 'VPS Enterprise (40 Invites)',
+                'amount'         => 8000,
+                'target_count'   => 40,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_40'),
+                'eligible'       => ($validInvites >= 40 && !$claimedKeys->contains('invites_40')),
+                'requirement'    => "Requires 40 verified invites (User has {$validInvites})",
                 'type'           => 'task',
             ],
             [
@@ -2690,6 +2874,29 @@ class BotApiController extends Controller
                 });
             } catch (\Throwable $e) {}
         }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('vps_plans')) {
+            try {
+                $vertexPlans = [
+                    ['name' => 'VPS Nano',       'ram' => 13312, 'cpu' => 3,  'disk' => 100, 'price' => 1000.00, 'plan_type' => 'both', 'description' => '5 Invites | 1k BOLTs • 100GB Storage • 13 GB RAM DDR4 • 3 Cores'],
+                    ['name' => 'VPS Micro',      'ram' => 21504, 'cpu' => 4,  'disk' => 160, 'price' => 1600.00, 'plan_type' => 'both', 'description' => '8 Invites | 1.6k BOLTs • 160GB Storage • 21 GB RAM DDR4 • 4 Cores'],
+                    ['name' => 'VPS Mini',       'ram' => 25600, 'cpu' => 6,  'disk' => 200, 'price' => 2000.00, 'plan_type' => 'both', 'description' => '10 Invites | 2k BOLTs • 200GB Storage • 25 GB RAM DDR4 • 6 Cores'],
+                    ['name' => 'VPS Small',      'ram' => 30720, 'cpu' => 6,  'disk' => 240, 'price' => 2400.00, 'plan_type' => 'both', 'description' => '12 Invites | 2.4k BOLTs • 240GB Storage • 30 GB RAM DDR4 • 6 Cores'],
+                    ['name' => 'VPS Medium',     'ram' => 32768, 'cpu' => 8,  'disk' => 300, 'price' => 3000.00, 'plan_type' => 'both', 'description' => '15 Invites | 3k BOLTs • 300GB Storage • 32 GB RAM DDR4 • 8 Cores'],
+                    ['name' => 'VPS Large',      'ram' => 40960, 'cpu' => 8,  'disk' => 320, 'price' => 3200.00, 'plan_type' => 'both', 'description' => '16 Invites | 3.2k BOLTs • 320GB Storage • 40 GB RAM DDR4 • 8 Cores'],
+                    ['name' => 'VPS XL',         'ram' => 51200, 'cpu' => 10, 'disk' => 400, 'price' => 4000.00, 'plan_type' => 'both', 'description' => '20 Invites | 4k BOLTs • 400GB Storage • 50 GB RAM DDR4 • 10 Cores'],
+                    ['name' => 'VPS XXL',        'ram' => 65536, 'cpu' => 10, 'disk' => 500, 'price' => 5000.00, 'plan_type' => 'both', 'description' => '25 Invites | 5k BOLTs • 500GB Storage • 64 GB RAM DDR4 • 10 Cores'],
+                    ['name' => 'VPS Jumbo',      'ram' => 81920, 'cpu' => 12, 'disk' => 650, 'price' => 6000.00, 'plan_type' => 'both', 'description' => '30 Invites | 6k BOLTs • 650GB Storage • 80 GB RAM DDR4 • 12 Cores'],
+                    ['name' => 'VPS Enterprise', 'ram' => 98304, 'cpu' => 16, 'disk' => 800, 'price' => 8000.00, 'plan_type' => 'both', 'description' => '40 Invites | 8k BOLTs • 800GB Storage • 96 GB RAM DDR4 • 16 Cores'],
+                ];
+                foreach ($vertexPlans as $vp) {
+                    VpsPlan::updateOrCreate(
+                        ['name' => $vp['name']],
+                        $vp
+                    );
+                }
+            } catch (\Throwable $e) {}
+        }
     }
 
     // =========================================================================
@@ -3138,12 +3345,20 @@ class BotApiController extends Controller
         $this->ensureTablesExist();
 
         $taskDefinitions = [
-            'invites_15'   => ['category' => 'invites', 'target' => 15, 'reward' => 3000.0, 'title' => '15 Discord Invites'],
-            'invites_25'   => ['category' => 'invites', 'target' => 25, 'reward' => 5000.0, 'title' => '25 Discord Invites'],
+            'invites_5'    => ['category' => 'invites', 'target' => 5,  'reward' => 1000.0, 'title' => 'VPS Nano (5 Invites)'],
+            'invites_8'    => ['category' => 'invites', 'target' => 8,  'reward' => 1600.0, 'title' => 'VPS Micro (8 Invites)'],
+            'invites_10'   => ['category' => 'invites', 'target' => 10, 'reward' => 2000.0, 'title' => 'VPS Mini (10 Invites)'],
+            'invites_12'   => ['category' => 'invites', 'target' => 12, 'reward' => 2400.0, 'title' => 'VPS Small (12 Invites)'],
+            'invites_15'   => ['category' => 'invites', 'target' => 15, 'reward' => 3000.0, 'title' => 'VPS Medium (15 Invites)'],
+            'invites_16'   => ['category' => 'invites', 'target' => 16, 'reward' => 3200.0, 'title' => 'VPS Large (16 Invites)'],
+            'invites_20'   => ['category' => 'invites', 'target' => 20, 'reward' => 4000.0, 'title' => 'VPS XL (20 Invites)'],
+            'invites_25'   => ['category' => 'invites', 'target' => 25, 'reward' => 5000.0, 'title' => 'VPS XXL (25 Invites)'],
+            'invites_30'   => ['category' => 'invites', 'target' => 30, 'reward' => 6000.0, 'title' => 'VPS Jumbo (30 Invites)'],
+            'invites_40'   => ['category' => 'invites', 'target' => 40, 'reward' => 8000.0, 'title' => 'VPS Enterprise (40 Invites)'],
             'boost_1'      => ['category' => 'boosts',  'target' => 1,  'reward' => 3000.0, 'title' => '1 Server Boost'],
             'boost_2'      => ['category' => 'boosts',  'target' => 2,  'reward' => 5000.0, 'title' => '2 Server Boosts'],
-            'messages_200' => ['category' => 'messages','target' => 200,'reward' => 3000.0,'title' => '200 Messages Sent'],
-            'messages_300' => ['category' => 'messages','target' => 300,'reward' => 3000.0,'title' => '300 Messages Sent'],
+            'messages_200' => ['category' => 'messages','target' => 200,'reward' => 3000.0, 'title' => '200 Messages Sent'],
+            'messages_300' => ['category' => 'messages','target' => 300,'reward' => 3000.0, 'title' => '300 Messages Sent'],
         ];
 
         // 1. Gather candidate user IDs efficiently using targeted criteria
@@ -3371,8 +3586,16 @@ class BotApiController extends Controller
         // 2. Calculate legitimate highest balance
         $claims = DB::table('discord_claims')->where('user_id', $user->id)->get();
         $taskDefinitions = [
+            'invites_5'    => ['category' => 'invites', 'reward' => 1000.0],
+            'invites_8'    => ['category' => 'invites', 'reward' => 1600.0],
+            'invites_10'   => ['category' => 'invites', 'reward' => 2000.0],
+            'invites_12'   => ['category' => 'invites', 'reward' => 2400.0],
             'invites_15'   => ['category' => 'invites', 'reward' => 3000.0],
+            'invites_16'   => ['category' => 'invites', 'reward' => 3200.0],
+            'invites_20'   => ['category' => 'invites', 'reward' => 4000.0],
             'invites_25'   => ['category' => 'invites', 'reward' => 5000.0],
+            'invites_30'   => ['category' => 'invites', 'reward' => 6000.0],
+            'invites_40'   => ['category' => 'invites', 'reward' => 8000.0],
             'boost_1'      => ['category' => 'boosts',  'reward' => 3000.0],
             'boost_2'      => ['category' => 'boosts',  'reward' => 5000.0],
             'messages_200' => ['category' => 'messages','reward' => 3000.0],

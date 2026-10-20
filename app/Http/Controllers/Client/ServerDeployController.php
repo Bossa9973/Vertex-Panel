@@ -30,30 +30,16 @@ class ServerDeployController extends Controller
         $plans = VpsPlan::orderBy('price', 'asc')->get();
         if ($plans->isEmpty()) {
             $defaultPlans = [
-                [
-                    'name' => 'KVM Starter',
-                    'ram' => 1024,
-                    'cpu' => 1,
-                    'disk' => 25,
-                    'price' => 5.00,
-                    'description' => 'Ideal for micro services, web hosting, and lightweight bots.',
-                ],
-                [
-                    'name' => 'KVM Pro',
-                    'ram' => 4096,
-                    'cpu' => 2,
-                    'disk' => 50,
-                    'price' => 15.00,
-                    'description' => 'High performance dual-core server for production applications.',
-                ],
-                [
-                    'name' => 'KVM Enterprise',
-                    'ram' => 8192,
-                    'cpu' => 4,
-                    'disk' => 100,
-                    'price' => 30.00,
-                    'description' => 'Dedicated quad-core performance for resource intensive workloads.',
-                ],
+                ['name' => 'VPS Nano',       'ram' => 13312, 'cpu' => 3,  'disk' => 100, 'price' => 1000.00, 'plan_type' => 'both', 'description' => '5 Invites | 1k BOLTs • 100GB Storage • 13 GB RAM DDR4 • 3 Cores'],
+                ['name' => 'VPS Micro',      'ram' => 21504, 'cpu' => 4,  'disk' => 160, 'price' => 1600.00, 'plan_type' => 'both', 'description' => '8 Invites | 1.6k BOLTs • 160GB Storage • 21 GB RAM DDR4 • 4 Cores'],
+                ['name' => 'VPS Mini',       'ram' => 25600, 'cpu' => 6,  'disk' => 200, 'price' => 2000.00, 'plan_type' => 'both', 'description' => '10 Invites | 2k BOLTs • 200GB Storage • 25 GB RAM DDR4 • 6 Cores'],
+                ['name' => 'VPS Small',      'ram' => 30720, 'cpu' => 6,  'disk' => 240, 'price' => 2400.00, 'plan_type' => 'both', 'description' => '12 Invites | 2.4k BOLTs • 240GB Storage • 30 GB RAM DDR4 • 6 Cores'],
+                ['name' => 'VPS Medium',     'ram' => 32768, 'cpu' => 8,  'disk' => 300, 'price' => 3000.00, 'plan_type' => 'both', 'description' => '15 Invites | 3k BOLTs • 300GB Storage • 32 GB RAM DDR4 • 8 Cores'],
+                ['name' => 'VPS Large',      'ram' => 40960, 'cpu' => 8,  'disk' => 320, 'price' => 3200.00, 'plan_type' => 'both', 'description' => '16 Invites | 3.2k BOLTs • 320GB Storage • 40 GB RAM DDR4 • 8 Cores'],
+                ['name' => 'VPS XL',         'ram' => 51200, 'cpu' => 10, 'disk' => 400, 'price' => 4000.00, 'plan_type' => 'both', 'description' => '20 Invites | 4k BOLTs • 400GB Storage • 50 GB RAM DDR4 • 10 Cores'],
+                ['name' => 'VPS XXL',        'ram' => 65536, 'cpu' => 10, 'disk' => 500, 'price' => 5000.00, 'plan_type' => 'both', 'description' => '25 Invites | 5k BOLTs • 500GB Storage • 64 GB RAM DDR4 • 10 Cores'],
+                ['name' => 'VPS Jumbo',      'ram' => 81920, 'cpu' => 12, 'disk' => 650, 'price' => 6000.00, 'plan_type' => 'both', 'description' => '30 Invites | 6k BOLTs • 650GB Storage • 80 GB RAM DDR4 • 12 Cores'],
+                ['name' => 'VPS Enterprise', 'ram' => 98304, 'cpu' => 16, 'disk' => 800, 'price' => 8000.00, 'plan_type' => 'both', 'description' => '40 Invites | 8k BOLTs • 800GB Storage • 96 GB RAM DDR4 • 16 Cores'],
             ];
             foreach ($defaultPlans as $dp) {
                 VpsPlan::create($dp);

@@ -257,16 +257,7 @@ async def staff_unsuspend_sweep_task():
             server_names = ", ".join([f"`{s.get('name')}` (ID {s.get('id')})" for s in servers[:5]])
             if len(servers) > 5:
                 server_names += f" and {len(servers) - 5} more"
-
-            embed = discord.Embed(
-                title="🔓 [Staff Discipline Sweep] 4-Day Suspension Elapsed",
-                description=f"Automated disciplinary check restored **{count}** VM(s) whose 4-day Strike 2 penalty period has completed.",
-                color=0x10B981,
-                timestamp=discord.utils.utcnow()
-            )
-            embed.add_field(name="Restored Instances", value=server_names or f"{count} server(s)", inline=False)
-            embed.set_footer(text="Vertex Automated Staff Discipline Sweep")
-            await log_to_channel(embed)
+            print(f"[staff_sweep] Restored {count} VM(s) whose 4-day penalty period completed.")
     except Exception as e:
         print(f"[staff_sweep] Sweep loop error: {e}")
 
@@ -337,45 +328,48 @@ async def set_log_channel(interaction: discord.Interaction, channel: discord.Tex
 @bot.tree.command(name="help", description="Show all available commands")
 async def help_cmd(interaction: discord.Interaction):
     embed = discord.Embed(title="🚀 Vertex Helper | Command Center", color=0x5865F2)
-    embed.add_field(
-        name="👑 Executive & Disciplinary Commands (CEO Only)",
-        value=(
-            "`/staff-strike @staff <strike> <reason>` — Zero-tolerance staff disciplinary enforcement (CEO Only)\n"
-            "`/add_balance @user amount [reason]` — Add BOLT balance directly (CEO Only)\n"
-            "`/deduct_balance @user amount [reason]` — Deduct BOLT balance directly (CEO Only)\n"
-            "`/set_balance @user amount [reason]` — Hard set user balance with confirmation (CEO Only)\n"
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="🛡️ Staff & Reward Distribution (Admin Only)",
-        value=(
-            "`/add_bolts @user` — Verified reward distributor with live eligibility audit (Admin Only)\n"
-            "`/staff-audit [@staff]` — Audit staff strike history and issued rewards (Admin Only)\n"
-            "`/userinfo @user` — View full user balance, spending & servers (Admin Only)\n"
-            "`/txinfo <ref_id>` — Universal transaction inspector (Admin Only)\n"
-            "`/revoke_promo [@user]` — Revoke active promo codes (Admin Only)"
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="⚙️ Infrastructure & Operations (Admin Only)",
-        value=(
-            "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)\n"
-            "`/restore-vm @user` — Restore user VM under active redeployment program (Staff Only)\n"
-            "`/relocate @user` — Relocate user VM to another node with owner authorization\n"
-            "`/vm-delete @user` — Staff VM deletion workflow with verification (Admin Only)\n"
-            "`/set_log_channel #channel` — Set admin action & redemption audit channel (Admin Only)\n"
-            "`/add_invites @user amount` — Manually add invites\n"
-            "`/add_messages @user amount` — Manually add messages\n"
-            "`/reset_user_stats @user` — Wipe a user's stats\n"
-            "`/reset_all_stats` — Wipe stats for EVERYONE"
-        ),
-        inline=False,
-    )
+    if is_admin(interaction) and check_is_ceo(interaction):
+        embed.add_field(
+            name="👑 Executive & Disciplinary Commands (CEO Only)",
+            value=(
+                "`/staff-strike @staff <strike> <reason>` — Zero-tolerance staff disciplinary enforcement (CEO Only)\n"
+                "`/staff-audit [@staff]` — Audit staff strike history and issued rewards (CEO Only)\n"
+                "`/add_balance @user amount [reason]` — Add BOLT balance directly (CEO Only)\n"
+                "`/deduct_balance @user amount [reason]` — Deduct BOLT balance directly (CEO Only)\n"
+                "`/set_balance @user amount [reason]` — Hard set user balance with confirmation (CEO Only)\n"
+            ),
+            inline=False,
+        )
+    if is_admin(interaction):
+        embed.add_field(
+            name="🛡️ Staff & Reward Distribution (Admin Only)",
+            value=(
+                "`/add_bolts @user` — Verified reward distributor with live eligibility audit (Admin Only)\n"
+                "`/userinfo @user` — View full user balance, spending & servers (Admin Only)\n"
+                "`/txinfo <ref_id>` — Universal transaction inspector (Admin Only)\n"
+                "`/revoke_promo [@user]` — Revoke active promo codes (Admin Only)"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="⚙️ Infrastructure & Operations (Admin Only)",
+            value=(
+                "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)\n"
+                "`/restore-vm @user` — Restore user VM under active redeployment program (Staff Only)\n"
+                "`/relocate @user` — Relocate user VM to another node with owner authorization\n"
+                "`/vm-delete @user` — Staff VM deletion workflow with verification (Admin Only)\n"
+                "`/set_log_channel #channel` — Set admin action & redemption audit channel (Admin Only)\n"
+                "`/add_invites @user amount` — Manually add invites\n"
+                "`/add_messages @user amount` — Manually add messages\n"
+                "`/reset_user_stats @user` — Wipe a user's stats\n"
+                "`/reset_all_stats` — Wipe stats for EVERYONE"
+            ),
+            inline=False,
+        )
     embed.add_field(
         name="📊 Public Commands",
         value=(
+            "`/earn` — View Free VPS Plans, invite milestones & rewards\n"
             "`/plans` — View all VPS plans & prices from dashboard\n"
             "`/redeem <code>` — Redeem a Bolt promo code\n"
             "`/help` — Show this menu"
@@ -425,6 +419,53 @@ async def view_plans(interaction: discord.Interaction):
 
     embed.set_footer(text="Deploy anytime at https://dash.vertexnodes.top")
     await interaction.followup.send(embed=embed, ephemeral=True)
+
+
+# ─── /earn (public) ───────────────────────────────────────────────────────────
+
+@bot.tree.command(name="earn", description="View Vertex Free VPS Plans, invite milestones and Discord community rewards")
+async def earn_cmd(interaction: discord.Interaction):
+    await interaction.response.defer(ephemeral=True)
+
+    embed = discord.Embed(
+        title="⚡ Vertex Free VPS Plans & Community Tasks",
+        description=(
+            "Complete Discord community challenges and invite friends to earn free BOLTs added directly to your account balance!\n\n"
+            "**Vertex Free VPS Plans & Milestones:**\n"
+            "• **VPS Nano**: 5 invites | 1k bolts • 100GB Storage • 13 GB RAM DDR4 • 3 Cores\n"
+            "• **VPS Micro**: 8 invites | 1.6k bolts • 160GB Storage • 21 GB RAM DDR4 • 4 Cores\n"
+            "• **VPS Mini**: 10 invites | 2k bolts • 200GB Storage • 25 GB RAM DDR4 • 6 Cores\n"
+            "• **VPS Small**: 12 invites | 2.4k bolts • 240GB Storage • 30 GB RAM DDR4 • 6 Cores\n"
+            "• **VPS Medium**: 15 invites | 3k bolts • 300GB Storage • 32 GB RAM DDR4 • 8 Cores\n"
+            "• **VPS Large**: 16 invites | 3.2k bolts • 320GB Storage • 40 GB RAM DDR4 • 8 Cores\n"
+            "• **VPS XL**: 20 invites | 4k bolts • 400GB Storage • 50 GB RAM DDR4 • 10 Cores\n"
+            "• **VPS XXL**: 25 invites | 5k bolts • 500GB Storage • 64 GB RAM DDR4 • 10 Cores\n"
+            "• **VPS Jumbo**: 30 invites | 6k bolts • 650GB Storage • 80 GB RAM DDR4 • 12 Cores\n"
+            "• **VPS Enterprise**: 40 invites | 8k bolts • 800GB Storage • 96 GB RAM DDR4 • 16 Cores"
+        ),
+        color=0xF59E0B,
+        timestamp=discord.utils.utcnow()
+    )
+    embed.add_field(
+        name="🚀 Additional Community Earn Tasks",
+        value=(
+            "• **1 Server Boost**: `⚡ 3,000 BOLTs`\n"
+            "• **2 Server Boosts**: `⚡ 5,000 BOLTs`\n"
+            "• **200 Messages Sent**: `⚡ 3,000 BOLTs`\n"
+            "• **300 Messages Sent**: `⚡ 3,000 BOLTs`"
+        ),
+        inline=False
+    )
+    embed.set_footer(text="Claim directly in your dashboard at https://dash.vertexnodes.top/earn")
+
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(
+        label="Open Dashboard /earn Tab",
+        url="https://dash.vertexnodes.top/earn",
+        style=discord.ButtonStyle.link,
+        emoji="⚡"
+    ))
+    await interaction.followup.send(embed=embed, view=view, ephemeral=True)
 
 
 # ─── /redeem (public) ─────────────────────────────────────────────────────────
@@ -3793,11 +3834,10 @@ class AddBoltsInteractiveFlow:
 
         warning_val = (
             "**All grants are synchronized with live dashboard records. Custom amounts are strictly disabled.**\n"
-            "• **Strike 1:** Formal warning logged in audit trail.\n"
-            "• **Strike 2:** 4-day force kill & suspension of all staff VMs.\n"
-            "• **Strike 3:** Staff demotion & instant VM wipe on hypervisor/database."
+            "• Every issuance is permanently recorded with administrator ID in the executive audit ledger.\n"
+            "• Unauthorized reward distribution results in immediate account suspension and termination."
         )
-        embed.add_field(name="⚠️ ZERO-TOLERANCE ANTI-ABUSE POLICY", value=warning_val, inline=False)
+        embed.add_field(name="⚠️ VERIFIED DISTRIBUTION POLICY", value=warning_val, inline=False)
 
         user_info_str = (
             f"• **Recipient:** {user_name} (`#{safe_str(u.get('id', 'N/A'))}`)\n"
@@ -4142,7 +4182,7 @@ async def add_balance(
             "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
             "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
             "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
-            "• Any unauthorized attempt to tamper with user balances will trigger disciplinary strikes.",
+            "• Any unauthorized attempt to tamper with user balances will trigger immediate administrative action and account suspension.",
             ephemeral=True
         )
 
@@ -4222,7 +4262,7 @@ async def deduct_balance(
             "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
             "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
             "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
-            "• Any unauthorized attempt to tamper with user balances will trigger disciplinary strikes.",
+            "• Any unauthorized attempt to tamper with user balances will trigger immediate administrative action and account suspension.",
             ephemeral=True
         )
 
@@ -4491,7 +4531,7 @@ async def set_balance(
             "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
             "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
             "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
-            "• Any unauthorized attempt to tamper with user balances will trigger disciplinary strikes.",
+            "• Any unauthorized attempt to tamper with user balances will trigger immediate administrative action and account suspension.",
             ephemeral=True
         )
 
@@ -5089,32 +5129,15 @@ async def staff_strike(
     confirm_embed.set_footer(text="Vertex Executive Disciplinary Board")
     await interaction.followup.send(embed=confirm_embed, ephemeral=True)
 
-    # Dispatch high-visibility audit alert to log channel
-    audit_embed = discord.Embed(
-        title=f"🚨 [STAFF PUNISHMENT ENFORCED] STRIKE {strike_level} APPLIED",
-        color=colors.get(strike_level, 0x7F1D1D),
-        timestamp=discord.utils.utcnow()
-    )
-    audit_embed.add_field(name="Target Staff", value=f"{staff.mention} (`{staff.id}`)", inline=True)
-    audit_embed.add_field(name="Enforced By (CEO)", value=f"{interaction.user.mention} (`{interaction.user.id}`)", inline=True)
-    audit_embed.add_field(name="Penalty Tier", value=f"**Strike {strike_level} of 3**", inline=True)
-    audit_embed.add_field(name="Enforced Sanction", value=f"**{action_taken}**", inline=False)
-    if vms_affected > 0:
-        audit_embed.add_field(name="VMs Stopped / Wiped", value=f"`{vms_affected} server(s)`", inline=True)
-    if suspended_until:
-        audit_embed.add_field(name="4-Day Suspension Expiry", value=f"`{suspended_until}`", inline=True)
-    if removed_roles:
-        audit_embed.add_field(name="Roles Revoked", value=", ".join(removed_roles), inline=False)
-    audit_embed.add_field(name="Logged Reason", value=f"```{reason}```", inline=False)
-    audit_embed.set_footer(text="Vertex Anti-Abuse Zero-Tolerance Engine")
-    await log_to_channel(audit_embed)
+    # Log strike privately to console (hidden from staff channels)
+    print(f"[staff-strike] Strike {strike_level} applied to staff {staff.id} by CEO {interaction.user.id}")
 
 
-# ─── Admin: /staff-audit ──────────────────────────────────────────────────────
+# ─── Executive: /staff-audit (CEO Only) ───────────────────────────────────────
 
 @bot.tree.command(
     name="staff-audit",
-    description="Inspect staff disciplinary strikes, issued promo codes, and activity logs (Admin Only)"
+    description="Inspect staff disciplinary strikes, issued promo codes, and activity logs (CEO Only)"
 )
 @discord.app_commands.describe(
     staff="Optional specific staff member to inspect (leave empty for global overview)"
@@ -5123,8 +5146,12 @@ async def staff_audit(
     interaction: discord.Interaction,
     staff: Optional[Union[discord.Member, discord.User]] = None
 ):
-    if not is_admin(interaction):
-        return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
+    if not is_admin(interaction) or not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Staff disciplinary records and audits (`/staff-audit`) are strictly hidden and restricted to the **CEO / Server Owner**.",
+            ephemeral=True
+        )
 
     await interaction.response.defer(ephemeral=True)
 

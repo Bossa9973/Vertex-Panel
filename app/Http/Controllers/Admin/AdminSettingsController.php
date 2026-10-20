@@ -300,12 +300,20 @@ class AdminSettingsController extends ApiController
         }
 
         $allTasks = [
-            ['key' => 'invites_15', 'title' => '15 Discord Invites', 'category' => 'invites', 'requirement_text' => 'Invite 15 members to our Discord server', 'target_count' => 15, 'reward_bolts' => 3000],
-            ['key' => 'invites_25', 'title' => '25 Discord Invites', 'category' => 'invites', 'requirement_text' => 'Invite 25 members to our Discord server', 'target_count' => 25, 'reward_bolts' => 5000],
-            ['key' => 'boost_1', 'title' => '1 Server Boost', 'category' => 'boosts', 'requirement_text' => 'Boost our Discord server 1 time', 'target_count' => 1, 'reward_bolts' => 3000],
-            ['key' => 'boost_2', 'title' => '2 Server Boosts', 'category' => 'boosts', 'requirement_text' => 'Boost our Discord server 2 times', 'target_count' => 2, 'reward_bolts' => 5000],
-            ['key' => 'messages_200', 'title' => '200 Messages Sent', 'category' => 'messages', 'requirement_text' => 'Send 200 messages in Discord chat channels', 'target_count' => 200, 'reward_bolts' => 3000],
-            ['key' => 'messages_300', 'title' => '300 Messages Sent', 'category' => 'messages', 'requirement_text' => 'Send 300 messages in Discord chat channels', 'target_count' => 300, 'reward_bolts' => 3000],
+            ['key' => 'invites_5',  'title' => 'VPS Nano (5 Invites)',       'category' => 'invites', 'requirement_text' => '5 invites | 1k BOLTs • 100GB Storage • 13 GB RAM DDR4 • 3 Cores', 'target_count' => 5,  'reward_bolts' => 1000],
+            ['key' => 'invites_8',  'title' => 'VPS Micro (8 Invites)',      'category' => 'invites', 'requirement_text' => '8 invites | 1.6k BOLTs • 160GB Storage • 21 GB RAM DDR4 • 4 Cores', 'target_count' => 8,  'reward_bolts' => 1600],
+            ['key' => 'invites_10', 'title' => 'VPS Mini (10 Invites)',       'category' => 'invites', 'requirement_text' => '10 invites | 2k BOLTs • 200GB Storage • 25 GB RAM DDR4 • 6 Cores', 'target_count' => 10, 'reward_bolts' => 2000],
+            ['key' => 'invites_12', 'title' => 'VPS Small (12 Invites)',      'category' => 'invites', 'requirement_text' => '12 invites | 2.4k BOLTs • 240GB Storage • 30 GB RAM DDR4 • 6 Cores', 'target_count' => 12, 'reward_bolts' => 2400],
+            ['key' => 'invites_15', 'title' => 'VPS Medium (15 Invites)',     'category' => 'invites', 'requirement_text' => '15 invites | 3k BOLTs • 300GB Storage • 32 GB RAM DDR4 • 8 Cores', 'target_count' => 15, 'reward_bolts' => 3000],
+            ['key' => 'invites_16', 'title' => 'VPS Large (16 Invites)',      'category' => 'invites', 'requirement_text' => '16 invites | 3.2k BOLTs • 320GB Storage • 40 GB RAM DDR4 • 8 Cores', 'target_count' => 16, 'reward_bolts' => 3200],
+            ['key' => 'invites_20', 'title' => 'VPS XL (20 Invites)',         'category' => 'invites', 'requirement_text' => '20 invites | 4k BOLTs • 400GB Storage • 50 GB RAM DDR4 • 10 Cores', 'target_count' => 20, 'reward_bolts' => 4000],
+            ['key' => 'invites_25', 'title' => 'VPS XXL (25 Invites)',        'category' => 'invites', 'requirement_text' => '25 invites | 5k BOLTs • 500GB Storage • 64 GB RAM DDR4 • 10 Cores', 'target_count' => 25, 'reward_bolts' => 5000],
+            ['key' => 'invites_30', 'title' => 'VPS Jumbo (30 Invites)',      'category' => 'invites', 'requirement_text' => '30 invites | 6k BOLTs • 650GB Storage • 80 GB RAM DDR4 • 12 Cores', 'target_count' => 30, 'reward_bolts' => 6000],
+            ['key' => 'invites_40', 'title' => 'VPS Enterprise (40 Invites)', 'category' => 'invites', 'requirement_text' => '40 invites | 8k BOLTs • 800GB Storage • 96 GB RAM DDR4 • 16 Cores', 'target_count' => 40, 'reward_bolts' => 8000],
+            ['key' => 'boost_1',    'title' => '1 Server Boost',              'category' => 'boosts',  'requirement_text' => 'Boost our Discord server 1 time', 'target_count' => 1, 'reward_bolts' => 3000],
+            ['key' => 'boost_2',    'title' => '2 Server Boosts',             'category' => 'boosts',  'requirement_text' => 'Boost our Discord server 2 times', 'target_count' => 2, 'reward_bolts' => 5000],
+            ['key' => 'messages_200','title' => '200 Messages Sent',          'category' => 'messages','requirement_text' => 'Send 200 messages in Discord chat channels', 'target_count' => 200, 'reward_bolts' => 3000],
+            ['key' => 'messages_300','title' => '300 Messages Sent',          'category' => 'messages','requirement_text' => 'Send 300 messages in Discord chat channels', 'target_count' => 300, 'reward_bolts' => 3000],
         ];
 
         return response()->json([

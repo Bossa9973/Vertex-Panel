@@ -33,6 +33,14 @@ interface EarnTask {
     discord_id: string | null
     current_count?: number
     is_eligible?: boolean
+    specs?: {
+        plan_name: string
+        invites: number
+        bolts: number
+        storage: string
+        ram: string
+        cpu: string
+    }
 }
 
 export const EarnBoltsContainer: React.FC = () => {
@@ -283,6 +291,63 @@ export const EarnBoltsContainer: React.FC = () => {
                         </button>
                     </div>
 
+                    {/* VERTEX FREE VPS PLANS REFERENCE CARD */}
+                    <div className='mb-6 rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5 backdrop-blur-sm'>
+                        <div className='flex flex-wrap items-center justify-between gap-3 mb-3'>
+                            <div className='flex items-center gap-2'>
+                                <div className='w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400'>
+                                    <BoltSvgIcon className='w-4 h-4' />
+                                </div>
+                                <div>
+                                    <h3 className='text-sm font-bold text-white tracking-tight'>
+                                        Vertex Free VPS Plans & Milestones
+                                    </h3>
+                                    <p className='text-[11px] text-gray-400'>
+                                        Earn BOLTs by inviting members to Discord. Deploy and renew any VPS tier completely free!
+                                    </p>
+                                </div>
+                            </div>
+                            <a
+                                href='https://discord.gg/freevps'
+                                target='_blank'
+                                rel='noreferrer'
+                                className='text-xs font-semibold text-blue-400 hover:text-blue-300 transition flex items-center gap-1'
+                            >
+                                <span>Invite Friends</span>
+                                <ArrowRightIcon className='w-3 h-3' />
+                            </a>
+                        </div>
+
+                        {/* 10 Plans Grid */}
+                        <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 pt-2'>
+                            {[
+                                { name: 'VPS Nano', invites: '5 invites', bolts: '1k bolts', storage: '100GB', ram: '13 GB DDR4', cpu: '3 Cores' },
+                                { name: 'VPS Micro', invites: '8 invites', bolts: '1.6k bolts', storage: '160GB', ram: '21 GB DDR4', cpu: '4 Cores' },
+                                { name: 'VPS Mini', invites: '10 invites', bolts: '2k bolts', storage: '200GB', ram: '25 GB DDR4', cpu: '6 Cores' },
+                                { name: 'VPS Small', invites: '12 invites', bolts: '2.4k bolts', storage: '240GB', ram: '30 GB DDR4', cpu: '6 Cores' },
+                                { name: 'VPS Medium', invites: '15 invites', bolts: '3k bolts', storage: '300GB', ram: '32 GB DDR4', cpu: '8 Cores' },
+                                { name: 'VPS Large', invites: '16 invites', bolts: '3.2k bolts', storage: '320GB', ram: '40 GB DDR4', cpu: '8 Cores' },
+                                { name: 'VPS XL', invites: '20 invites', bolts: '4k bolts', storage: '400GB', ram: '50 GB DDR4', cpu: '10 Cores' },
+                                { name: 'VPS XXL', invites: '25 invites', bolts: '5k bolts', storage: '500GB', ram: '64 GB DDR4', cpu: '10 Cores' },
+                                { name: 'VPS Jumbo', invites: '30 invites', bolts: '6k bolts', storage: '650GB', ram: '80 GB DDR4', cpu: '12 Cores' },
+                                { name: 'VPS Enterprise', invites: '40 invites', bolts: '8k bolts', storage: '800GB', ram: '96 GB DDR4', cpu: '16 Cores' },
+                            ].map(p => (
+                                <div key={p.name} className='rounded-xl bg-black/40 border border-white/[0.04] p-3 text-left hover:border-amber-500/30 transition'>
+                                    <div className='flex items-center justify-between text-xs font-bold text-white mb-1'>
+                                        <span>{p.name}</span>
+                                        <span className='text-[10px] font-mono text-amber-400'>{p.bolts}</span>
+                                    </div>
+                                    <div className='text-[10px] text-gray-400 font-mono space-y-0.5'>
+                                        <div>👥 {p.invites}</div>
+                                        <div>💾 {p.storage}</div>
+                                        <div>⚡ {p.ram}</div>
+                                        <div>⚙️ {p.cpu}</div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
                     {/* FILTER TABS & JOIN DISCORD CTA */}
                     {tabOptions.length > 1 && (
                         <div className='flex flex-wrap items-center justify-between gap-4 mt-4 mb-6 font-sans'>
@@ -402,9 +467,24 @@ export const EarnBoltsContainer: React.FC = () => {
                                                     <h3 className='text-base font-semibold text-white tracking-tight'>
                                                         {task.title}
                                                     </h3>
-                                                    <p className='text-xs text-gray-500 mt-0.5 mb-4 font-normal leading-relaxed'>
+                                                    <p className='text-xs text-gray-500 mt-0.5 mb-2 font-normal leading-relaxed'>
                                                         {task.requirement_text}
                                                     </p>
+
+                                                    {/* Specs Pills for VPS Plans */}
+                                                    {task.specs && (
+                                                        <div className='flex flex-wrap items-center gap-1.5 mb-4'>
+                                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-blue-500/10 text-blue-300 border border-blue-500/20'>
+                                                                💾 {task.specs.storage}
+                                                            </span>
+                                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20'>
+                                                                ⚡ {task.specs.ram}
+                                                            </span>
+                                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'>
+                                                                ⚙️ {task.specs.cpu}
+                                                            </span>
+                                                        </div>
+                                                    )}
 
                                                     {/* Progress Label & Bar */}
                                                     <div className='space-y-1 mb-5'>
