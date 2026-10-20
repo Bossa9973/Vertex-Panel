@@ -1788,14 +1788,20 @@ class BotApiController extends Controller
     {
         $this->ensureTablesExist();
 
-        $plans = VpsPlan::forPlatform()->orderBy('price', 'asc')->get()->map(function ($p) {
+        $plans = VpsPlan::orderBy('price', 'asc')->get()->map(function ($p) {
             return [
                 'id'          => $p->id,
+                'key'         => 'plan_' . $p->id,
                 'name'        => $p->name,
                 'price_bolts' => (float) $p->price,
-                'cpu'         => (float) $p->cpu,
+                'amount'      => (float) $p->price,
+                'cpu'         => (int) $p->cpu,
                 'ram_mb'      => (int) $p->ram,
                 'disk_gb'     => (int) $p->disk,
+                'description' => $p->description ?? '',
+                'plan_type'   => $p->plan_type ?? 'both',
+                'specs_text'  => "{$p->cpu} vCPU • {$p->ram} MB RAM • {$p->disk} GB Disk",
+                'type'        => 'plan',
             ];
         });
 
@@ -1805,32 +1811,60 @@ class BotApiController extends Controller
                 'category'       => 'invites',
                 'title'          => '15 Verified Invites',
                 'reward_bolts'   => 3000.0,
+                'amount'         => 3000.0,
                 'target_count'   => 15,
                 'description'    => 'Invite 15 verified members to our Discord community',
+                'type'           => 'task',
             ],
             [
                 'key'            => 'invites_25',
                 'category'       => 'invites',
                 'title'          => '25 Verified Invites',
                 'reward_bolts'   => 5000.0,
+                'amount'         => 5000.0,
                 'target_count'   => 25,
                 'description'    => 'Invite 25 verified members to our Discord community',
+                'type'           => 'task',
             ],
             [
                 'key'            => 'boost_1',
                 'category'       => 'boosts',
                 'title'          => '1× Server Boost',
                 'reward_bolts'   => 3000.0,
+                'amount'         => 3000.0,
                 'target_count'   => 1,
                 'description'    => 'Boost our Discord server 1 time',
+                'type'           => 'task',
             ],
             [
                 'key'            => 'boost_2',
                 'category'       => 'boosts',
                 'title'          => '2× Server Boosts',
                 'reward_bolts'   => 5000.0,
+                'amount'         => 5000.0,
                 'target_count'   => 2,
                 'description'    => 'Boost our Discord server 2 times',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'messages_200',
+                'category'       => 'messages',
+                'title'          => '200 Messages Sent',
+                'reward_bolts'   => 3000.0,
+                'amount'         => 3000.0,
+                'target_count'   => 200,
+                'description'    => 'Send 200 messages in Discord chat channels',
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'messages_300',
+                'category'       => 'messages',
+                'title'          => '300 Messages Sent',
+                'reward_bolts'   => 3000.0,
+                'amount'         => 3000.0,
+                'target_count'   => 300,
+                'description'    => 'Send 300 messages in Discord chat channels',
+                'type'           => 'task',
             ],
         ];
 
@@ -1838,12 +1872,13 @@ class BotApiController extends Controller
             'ok'          => true,
             'award_tasks' => $awardTasks,
             'vps_plans'   => $plans,
+            'plans'       => $plans,
         ]);
     }
 
     /**
      * Compute dynamic verified reward eligibility for a target Discord user.
-     * Checks real invite stats, boosts, and previous claims in the dashboard.
+     * Checks real invite stats, boosts, message counts, and pulls all VPS plans from the dashboard.
      * POST /api/bot/user-eligibility   { discord_id }
      */
     public function getUserEligibility(Request $request): JsonResponse
@@ -1888,11 +1923,31 @@ class BotApiController extends Controller
             if (str_contains($r, '25 invite')) $claimedKeys->push('invites_25');
             if (str_contains($r, '1x boost') || str_contains($r, '1 boost')) $claimedKeys->push('boost_1');
             if (str_contains($r, '2x boost') || str_contains($r, '2 boost')) $claimedKeys->push('boost_2');
+            if (str_contains($r, '200 message')) $claimedKeys->push('messages_200');
+            if (str_contains($r, '300 message')) $claimedKeys->push('messages_300');
         }
         $claimedKeys = $claimedKeys->unique()->values();
 
-        // 4. Build Milestones Eligibility List
-        $milestones = [
+        // 4. All VPS Plans from the dash
+        $vpsPlans = VpsPlan::orderBy('price', 'asc')->get()->map(function ($p) {
+            return [
+                'id'          => $p->id,
+                'key'         => 'plan_' . $p->id,
+                'name'        => $p->name,
+                'amount'      => (float) $p->price,
+                'price_bolts' => (float) $p->price,
+                'cpu'         => (int) $p->cpu,
+                'ram_mb'      => (int) $p->ram,
+                'disk_gb'     => (int) $p->disk,
+                'description' => $p->description ?? '',
+                'plan_type'   => $p->plan_type ?? 'both',
+                'specs_text'  => "{$p->cpu} vCPU • {$p->ram} MB RAM • {$p->disk} GB Disk",
+                'type'        => 'plan',
+            ];
+        });
+
+        // 5. Build Tasks List
+        $tasks = [
             [
                 'key'            => 'invites_15',
                 'category'       => 'invites',
@@ -1903,6 +1958,7 @@ class BotApiController extends Controller
                 'already_claimed'=> $claimedKeys->contains('invites_15'),
                 'eligible'       => ($validInvites >= 15 && !$claimedKeys->contains('invites_15')),
                 'requirement'    => "Requires 15 verified invites (User has {$validInvites})",
+                'type'           => 'task',
             ],
             [
                 'key'            => 'invites_25',
@@ -1914,6 +1970,7 @@ class BotApiController extends Controller
                 'already_claimed'=> $claimedKeys->contains('invites_25'),
                 'eligible'       => ($validInvites >= 25 && !$claimedKeys->contains('invites_25')),
                 'requirement'    => "Requires 25 verified invites (User has {$validInvites})",
+                'type'           => 'task',
             ],
             [
                 'key'            => 'boost_1',
@@ -1925,6 +1982,7 @@ class BotApiController extends Controller
                 'already_claimed'=> $claimedKeys->contains('boost_1'),
                 'eligible'       => ($boostCount >= 1 && !$claimedKeys->contains('boost_1')),
                 'requirement'    => "Requires 1 active server boost (User has {$boostCount})",
+                'type'           => 'task',
             ],
             [
                 'key'            => 'boost_2',
@@ -1936,6 +1994,31 @@ class BotApiController extends Controller
                 'already_claimed'=> $claimedKeys->contains('boost_2'),
                 'eligible'       => ($boostCount >= 2 && !$claimedKeys->contains('boost_2')),
                 'requirement'    => "Requires 2 active server boosts (User has {$boostCount})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'messages_200',
+                'category'       => 'messages',
+                'title'          => '200 Messages Sent',
+                'amount'         => 3000,
+                'target_count'   => 200,
+                'current_count'  => $messageCount,
+                'already_claimed'=> $claimedKeys->contains('messages_200'),
+                'eligible'       => ($messageCount >= 200 && !$claimedKeys->contains('messages_200')),
+                'requirement'    => "Requires 200 messages in chat (User has {$messageCount})",
+                'type'           => 'task',
+            ],
+            [
+                'key'            => 'messages_300',
+                'category'       => 'messages',
+                'title'          => '300 Messages Sent',
+                'amount'         => 3000,
+                'target_count'   => 300,
+                'current_count'  => $messageCount,
+                'already_claimed'=> $claimedKeys->contains('messages_300'),
+                'eligible'       => ($messageCount >= 300 && !$claimedKeys->contains('messages_300')),
+                'requirement'    => "Requires 300 messages in chat (User has {$messageCount})",
+                'type'           => 'task',
             ],
         ];
 
@@ -1953,8 +2036,10 @@ class BotApiController extends Controller
                 'messages'      => $messageCount,
             ],
             'claimed_keys'     => $claimedKeys,
-            'milestones'       => $milestones,
-            'has_any_eligible' => collect($milestones)->contains('eligible', true),
+            'milestones'       => $tasks,
+            'tasks'            => $tasks,
+            'plans'            => $vpsPlans,
+            'has_any_eligible' => collect($tasks)->contains('eligible', true),
         ]);
     }
 

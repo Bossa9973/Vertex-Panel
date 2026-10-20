@@ -375,11 +375,57 @@ async def help_cmd(interaction: discord.Interaction):
     )
     embed.add_field(
         name="📊 Public Commands",
-        value="`/redeem <code>` — Redeem a Bolt promo code\n`/help` — Show this menu",
+        value=(
+            "`/plans` — View all VPS plans & prices from dashboard\n"
+            "`/redeem <code>` — Redeem a Bolt promo code\n"
+            "`/help` — Show this menu"
+        ),
         inline=False,
     )
     embed.set_footer(text="Vertex Host | Powering the Community")
     await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+# ─── /plans (public) ──────────────────────────────────────────────────────────
+
+@bot.tree.command(name="plans", description="View all available VPS plans, hardware specs and BOLT pricing from the dashboard")
+async def view_plans(interaction: discord.Interaction):
+    await interaction.response.defer(ephemeral=True)
+    res = await panel_api.get_plans_and_rewards()
+    plans = res.get("plans") or res.get("vps_plans") or []
+    tasks = res.get("award_tasks") or []
+
+    embed = discord.Embed(
+        title="🖥️ Official Vertex VPS Plans & Community Tasks",
+        description="All plans and compute tiers available on the Vertex Panel:",
+        color=0x3B82F6,
+        timestamp=discord.utils.utcnow()
+    )
+
+    if plans:
+        plan_lines = []
+        for p in plans:
+            p_name = p.get("name", "VPS Plan")
+            p_price = safe_float(p.get("price_bolts", p.get("amount", 0)))
+            p_specs = p.get("specs_text") or f"{p.get('cpu', 1)} vCPU • {p.get('ram_mb', 1024)} MB RAM • {p.get('disk_gb', 20)} GB Disk"
+            desc = f" — *{p.get('description')}*" if p.get('description') else ""
+            plan_lines.append(f"• **{p_name}**: `⚡ {p_price:,.0f} BOLTs`\n  └ `{p_specs}`{desc}")
+        embed.add_field(name="🖥️ VPS Cloud Instances", value="\n".join(plan_lines) or "No plans configured.", inline=False)
+    else:
+        embed.add_field(name="🖥️ VPS Cloud Instances", value="*No VPS plans currently configured on dashboard.*", inline=False)
+
+    if tasks:
+        task_lines = []
+        for t in tasks:
+            t_title = t.get("title", "Task")
+            t_reward = safe_float(t.get("reward_bolts", t.get("amount", 0)))
+            t_desc = t.get("description") or t.get("requirement") or ""
+            task_lines.append(f"• **{t_title}**: `⚡ {t_reward:,.0f} BOLTs`\n  └ *{t_desc}*")
+        embed.add_field(name="🎁 Community Earn Rewards", value="\n".join(task_lines) or "No tasks configured.", inline=False)
+
+    embed.set_footer(text="Deploy anytime at https://dash.vertexnodes.top")
+    await interaction.followup.send(embed=embed, ephemeral=True)
+
 
 # ─── /redeem (public) ─────────────────────────────────────────────────────────
 
@@ -3695,9 +3741,8 @@ async def restore_vm_cmd(interaction: discord.Interaction, user: Union[discord.M
 class AddBoltsInteractiveFlow:
     """
     Manages the verified, anti-abuse workflow for generating promo codes.
+    Pulls ALL official VPS plans and community tasks from the dashboard.
     Custom amounts are strictly prohibited.
-    Fetches real-time dashboard eligibility, shows verified stats, and only allows
-    selecting verified, unearned milestones.
     """
 
     def __init__(
@@ -3711,121 +3756,202 @@ class AddBoltsInteractiveFlow:
         self.target_user = target_user
         self.history = user_history_data or {}
         self.eligibility = eligibility_data or {}
-        self.selected_amount: Optional[int] = None
+        self.plans = self.eligibility.get("plans") or []
+        self.tasks = self.eligibility.get("tasks") or self.eligibility.get("milestones") or []
+        self.selected_item: Optional[dict] = None
+        self.selected_amount: Optional[float] = None
         self.selected_reason: Optional[str] = None
-        self.selected_milestone: Optional[dict] = None
+        self.selected_type: Optional[str] = None  # "plan" or "task"
 
-    def build_eligibility_embed(self) -> discord.Embed:
+    def build_overview_embed(self) -> discord.Embed:
         d = self.history or {}
         u = d.get("user") or {}
         summary = d.get("summary") or {}
-        promos = d.get("promo_history") or []
 
         el = self.eligibility or {}
         stats = el.get("stats") or {}
         valid_invites = safe_int(stats.get("valid_invites"))
         boosts = safe_int(stats.get("server_boosts"))
         messages = safe_int(stats.get("messages"))
-        milestones = el.get("milestones") or []
 
         user_name = safe_str(u.get('name') or self.target_user.name)
         user_email = safe_str(u.get('email') or 'Not Linked')
         current_balance = safe_float(summary.get('current_balance', d.get('balance', 0.0)))
 
         embed = discord.Embed(
-            title=f"⚡ Verified Bolt Reward Distribution // {self.target_user.display_name}",
+            title=f"⚡ Verified Bolt Distribution // {self.target_user.display_name}",
             color=0xFACC15,
             timestamp=discord.utils.utcnow()
         )
 
         warning_val = (
-            "**All reward allocations are cross-checked against dashboard database records in real time.**\n"
-            "• **Zero Custom Amounts:** Only verified standard milestone tiers may be issued.\n"
-            "• **Strike 1:** Formal Warning recorded in ledger & DM notice.\n"
-            "• **Strike 2:** All owned VMs stopped and suspended for 4 days.\n"
-            "• **Strike 3:** Staff demotion & instant hypervisor VM wipe."
+            "**All grants are synchronized with live dashboard records. Custom amounts are strictly disabled.**\n"
+            "• **Strike 1:** Formal warning logged in audit trail.\n"
+            "• **Strike 2:** 4-day force kill & suspension of all staff VMs.\n"
+            "• **Strike 3:** Staff demotion & instant VM wipe on hypervisor/database."
         )
-        embed.add_field(name="⚠️ ZERO-TOLERANCE ANTI-ABUSE AUDIT", value=warning_val, inline=False)
+        embed.add_field(name="⚠️ ZERO-TOLERANCE ANTI-ABUSE POLICY", value=warning_val, inline=False)
 
         user_info_str = (
-            f"• **User:** {user_name} (`#{safe_str(u.get('id', 'N/A'))}`)\n"
-            f"• **Email:** `{user_email}`\n"
+            f"• **Recipient:** {user_name} (`#{safe_str(u.get('id', 'N/A'))}`)\n"
+            f"• **Linked Email:** `{user_email}`\n"
             f"• **Current Balance:** `⚡ {current_balance:,.2f} BOLTs`\n"
-            f"• **Verified Invites:** `{valid_invites}` | **Active Boosts:** `{boosts}` | **Messages:** `{messages:,}`"
+            f"• **Community Stats:** `{valid_invites}` Verified Invites | `{boosts}` Boosts | `{messages:,}` Messages"
         )
-        embed.add_field(name="👤 Recipient Verified Profile", value=user_info_str, inline=False)
+        embed.add_field(name="👤 Recipient Profile", value=user_info_str, inline=False)
 
-        # Build Milestone Breakdown
-        ms_lines = []
-        for m in milestones:
-            t = m.get("title")
-            amt = safe_float(m.get("amount"))
-            req = m.get("requirement")
-            if m.get("already_claimed"):
-                status_str = "🚫 **ALREADY CLAIMED**"
-            elif m.get("eligible"):
-                status_str = "✅ **ELIGIBLE FOR GRANT**"
-            else:
-                status_str = "❌ **INELIGIBLE**"
-            ms_lines.append(f"• **{t}** (`⚡ {amt:,.0f} BOLTs`) — {status_str}\n  └ *{req}*")
-
-        if ms_lines:
+        # 1. VPS Plans from Dashboard
+        if self.plans:
+            plan_lines = []
+            for p in self.plans:
+                p_name = p.get("name", "VPS Plan")
+                p_price = safe_float(p.get("price_bolts", p.get("amount", 0)))
+                p_specs = p.get("specs_text") or f"{p.get('cpu', 1)} vCPU • {p.get('ram_mb', 1024)} MB RAM • {p.get('disk_gb', 20)} GB Disk"
+                plan_lines.append(f"• **{p_name}**: `⚡ {p_price:,.0f} BOLTs` — *{p_specs}*")
             embed.add_field(
-                name="🎯 Milestone Qualification Checklist",
-                value="\n".join(ms_lines),
-                inline=False
-            )
-
-        if not el.get("has_any_eligible"):
-            embed.add_field(
-                name="⛔ Action Prohibited",
-                value="*This user does not currently qualify for any unclaimed reward tiers. Custom amounts are strictly disabled.*",
+                name="🖥️ Official VPS Plans from Dashboard",
+                value="\n".join(plan_lines[:8]) or "None configured",
                 inline=False
             )
         else:
             embed.add_field(
-                name="⚡ Select Eligible Grant",
-                value="Click one of the verified eligible reward buttons below to issue the single-use redemption promo code:",
+                name="🖥️ Official VPS Plans from Dashboard",
+                value="*No VPS plans currently returned from dashboard.*",
                 inline=False
             )
 
-        embed.set_footer(text="Vertex Admin Control Panel | Verified Reward Engine")
+        # 2. Community Earn Tasks from Dashboard
+        if self.tasks:
+            task_lines = []
+            for t in self.tasks:
+                t_name = t.get("title", "Task")
+                t_amt = safe_float(t.get("amount", 0))
+                t_req = t.get("requirement", "")
+                if t.get("already_claimed"):
+                    status = "🚫 Claimed"
+                elif t.get("eligible"):
+                    status = "✅ Eligible"
+                else:
+                    status = "⏳ In Progress"
+                task_lines.append(f"• **{t_name}**: `⚡ {t_amt:,.0f} BOLTs` — [{status}]\n  └ *{t_req}*")
+            embed.add_field(
+                name="🎯 Community Tasks & Milestones",
+                value="\n".join(task_lines[:6]) or "None configured",
+                inline=False
+            )
+
+        embed.add_field(
+            name="⚡ Select a Grant",
+            value="Choose an official **VPS Plan** or **Community Task** from the dropdown menu below:",
+            inline=False
+        )
+        embed.set_footer(text="Vertex Admin Control Panel | Verified Dashboard Engine")
         return embed
 
-    async def start(self, interaction: discord.Interaction):
-        flow = self
-        embed = self.build_eligibility_embed()
-        milestones = self.eligibility.get("milestones") or []
+    def build_confirmation_embed(self) -> discord.Embed:
+        item = self.selected_item or {}
+        is_plan = self.selected_type == "plan"
+        title_item = item.get("name") if is_plan else item.get("title")
+        amount = self.selected_amount or 0
 
-        class EligibilitySelectView(discord.ui.View):
+        embed = discord.Embed(
+            title=f"⚡ Confirm Bolt Grant // {title_item}",
+            description=f"You are about to issue a single-use promo code for **{self.target_user.mention}**.",
+            color=0x10B981,
+            timestamp=discord.utils.utcnow()
+        )
+        embed.add_field(name="Target Recipient", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
+        embed.add_field(name="Grant Category", value="🖥️ VPS Plan from Dashboard" if is_plan else "🎯 Community Task", inline=True)
+        embed.add_field(name="Bolt Amount", value=f"**⚡ {amount:,.0f} BOLTs**", inline=True)
+        if is_plan:
+            embed.add_field(name="Hardware Specs", value=f"`{item.get('specs_text', 'N/A')}`", inline=False)
+        else:
+            embed.add_field(name="Task Requirement", value=f"`{item.get('requirement', 'N/A')}`", inline=False)
+        embed.add_field(name="Logged Reason", value=f"`{self.selected_reason}`", inline=False)
+        embed.add_field(name="Administrator", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
+        embed.set_footer(text="Click 'Issue Promo Code' to generate single-use redemption code")
+        return embed
+
+    def create_overview_view(self) -> discord.ui.View:
+        flow = self
+
+        class GrantSelectMenu(discord.ui.Select):
+            def __init__(self):
+                options = []
+
+                # 1. Add VPS Plans from dash
+                for p in flow.plans[:12]:
+                    price = safe_float(p.get("price_bolts", p.get("amount", 0)))
+                    specs = p.get("specs_text") or "VPS Plan"
+                    options.append(discord.SelectOption(
+                        label=f"[Plan] {p.get('name', 'VPS Plan')} (⚡ {price:,.0f} BOLTs)"[:100],
+                        description=f"{specs}"[:100],
+                        value=f"plan_{p.get('id', p.get('name'))}",
+                        emoji="🖥️"
+                    ))
+
+                # 2. Add Tasks from dash
+                for t in flow.tasks[:12]:
+                    amt = safe_float(t.get("amount", 0))
+                    req = t.get("requirement") or "Community Task"
+                    status_prefix = "✅ " if t.get("eligible") else ("🚫 " if t.get("already_claimed") else "")
+                    options.append(discord.SelectOption(
+                        label=f"[Task] {status_prefix}{t.get('title', 'Task')} (⚡ {amt:,.0f} BOLTs)"[:100],
+                        description=f"{req}"[:100],
+                        value=f"task_{t.get('key', t.get('title'))}",
+                        emoji="🎁" if "Invite" in t.get('title', '') else ("🚀" if "Boost" in t.get('title', '') else "💬")
+                    ))
+
+                if not options:
+                    options.append(discord.SelectOption(
+                        label="No plans or tasks available",
+                        value="none",
+                        description="Check dashboard connection"
+                    ))
+
+                super().__init__(
+                    placeholder="⚡ Select an official VPS Plan or Community Task to grant...",
+                    min_values=1,
+                    max_values=1,
+                    options=options[:25],
+                    row=0
+                )
+
+            async def callback(self, i: discord.Interaction):
+                if i.user.id != flow.admin.id:
+                    return await i.response.send_message("Only the command admin can perform this action.", ephemeral=True)
+
+                val = self.values[0]
+                if val.startswith("plan_"):
+                    plan_id = val[5:]
+                    plan = next((p for p in flow.plans if str(p.get("id")) == plan_id or str(p.get("name")) == plan_id), None)
+                    if plan:
+                        flow.selected_item = plan
+                        flow.selected_type = "plan"
+                        flow.selected_amount = safe_float(plan.get("price_bolts", plan.get("amount", 0)))
+                        flow.selected_reason = f"VPS Plan Grant: {plan.get('name')} ({plan.get('specs_text', '')})"
+                        return await flow.show_confirmation(i)
+                elif val.startswith("task_"):
+                    task_key = val[5:]
+                    task = next((t for t in flow.tasks if str(t.get("key")) == task_key or str(t.get("title")) == task_key), None)
+                    if task:
+                        flow.selected_item = task
+                        flow.selected_type = "task"
+                        flow.selected_amount = safe_float(task.get("amount", 0))
+                        flow.selected_reason = f"{task.get('title')} Reward"
+                        return await flow.show_confirmation(i)
+
+                await i.response.send_message("❌ Selected item could not be resolved.", ephemeral=True)
+
+        class OverviewView(discord.ui.View):
             def __init__(self):
                 super().__init__(timeout=180)
-                # Dynamically add buttons only for eligible milestones
-                for ms in milestones:
-                    if ms.get("eligible"):
-                        btn = discord.ui.Button(
-                            label=f"{ms['title']} ({ms['amount']:,} BOLTs)",
-                            style=discord.ButtonStyle.success,
-                            emoji="🎁" if "Invite" in ms['title'] else "🚀",
-                            custom_id=f"el_{ms['key']}"
-                        )
-                        btn.callback = self.make_callback(ms)
-                        self.add_item(btn)
-
-            def make_callback(self, milestone_data: dict):
-                async def cb(i: discord.Interaction):
-                    if i.user.id != flow.admin.id:
-                        return await i.response.send_message("Only the command admin can perform this action.", ephemeral=True)
-                    flow.selected_milestone = milestone_data
-                    flow.selected_amount = milestone_data.get("amount")
-                    flow.selected_reason = f"{milestone_data.get('title')} Reward"
-                    await flow.execute_generation(i)
-                return cb
+                self.add_item(GrantSelectMenu())
 
             async def interaction_check(self, i: discord.Interaction) -> bool:
                 return i.user.id == flow.admin.id
 
-            @discord.ui.button(label="Cancel", style=discord.ButtonStyle.danger, row=2)
+            @discord.ui.button(label="Cancel", style=discord.ButtonStyle.danger, row=1, emoji="✖️")
             async def on_cancel(self, i: discord.Interaction, button: discord.ui.Button):
                 cancel_embed = discord.Embed(
                     title="❌ Operation Cancelled",
@@ -3834,27 +3960,57 @@ class AddBoltsInteractiveFlow:
                 )
                 await i.response.edit_message(embed=cancel_embed, view=None)
 
-        await interaction.followup.send(embed=embed, view=EligibilitySelectView(), ephemeral=True)
+        return OverviewView()
+
+    async def start(self, interaction: discord.Interaction):
+        embed = self.build_overview_embed()
+        view = self.create_overview_view()
+        await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+
+    async def start_from_interaction(self, interaction: discord.Interaction):
+        embed = self.build_overview_embed()
+        view = self.create_overview_view()
+        await interaction.response.edit_message(embed=embed, view=view)
+
+    async def show_confirmation(self, interaction: discord.Interaction):
+        flow = self
+        embed = self.build_confirmation_embed()
+
+        class ConfirmView(discord.ui.View):
+            def __init__(self):
+                super().__init__(timeout=180)
+
+            async def interaction_check(self, i: discord.Interaction) -> bool:
+                return i.user.id == flow.admin.id
+
+            @discord.ui.button(label="⚡ Issue Single-Use Promo Code", style=discord.ButtonStyle.success, emoji="⚡")
+            async def on_confirm(self, i: discord.Interaction, btn: discord.ui.Button):
+                await flow.execute_generation(i)
+
+            @discord.ui.button(label="↩️ Change Selection", style=discord.ButtonStyle.secondary, emoji="↩️")
+            async def on_back(self, i: discord.Interaction, btn: discord.ui.Button):
+                await flow.start_from_interaction(i)
+
+            @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.danger, emoji="✖️")
+            async def on_cancel(self, i: discord.Interaction, btn: discord.ui.Button):
+                cancel_embed = discord.Embed(
+                    title="❌ Operation Cancelled",
+                    description="No promo code was generated.",
+                    color=0x9CA3AF
+                )
+                await i.response.edit_message(embed=cancel_embed, view=None)
+
+        await interaction.response.edit_message(embed=embed, view=ConfirmView())
 
     async def execute_generation(self, interaction: discord.Interaction):
         if not interaction.response.is_done():
             await interaction.response.defer(ephemeral=True)
 
-        amount = self.selected_amount or 3000
-        reason = self.selected_reason or "Verified Community Reward"
-        milestone = self.selected_milestone or {}
-        req_text = milestone.get("requirement") or "Verified Dashboard Requirement"
-
-        # Double check with panel API to ensure user hasn't claimed concurrently
-        fresh_el = await panel_api.get_user_eligibility(str(self.target_user.id))
-        fresh_ms = next((m for m in fresh_el.get("milestones", []) if m.get("key") == milestone.get("key")), None)
-        if fresh_ms and not fresh_ms.get("eligible"):
-            err_embed = discord.Embed(
-                title="❌ Reward Eligibility Rejected",
-                description=f"Double-check audit failed: {fresh_ms.get('requirement')}. The target user is not eligible for this reward tier.",
-                color=0xEF4444
-            )
-            return await interaction.followup.send(embed=err_embed, ephemeral=True)
+        amount = safe_float(self.selected_amount or 3000)
+        reason = self.selected_reason or "Verified Dashboard Grant"
+        item = self.selected_item or {}
+        is_plan = self.selected_type == "plan"
+        req_text = item.get("specs_text") if is_plan else (item.get("requirement") or "Verified Task Milestone")
 
         try:
             code = await panel_api.generate_promo_code(
@@ -3867,7 +4023,7 @@ class AddBoltsInteractiveFlow:
             dm_sent = False
             dm_embed = discord.Embed(
                 title="⚡ You've Received Verified Bolts!",
-                description=f"An administrator has verified your activity and rewarded you with **{amount:,} BOLTs** for: **{reason}**!",
+                description=f"An administrator has issued you **{amount:,.0f} BOLTs** for: **{reason}**!",
                 color=0xFACC15,
             )
             dm_embed.add_field(name="Your Redemption Code", value=f"```\n{code}\n```", inline=False)
@@ -3892,14 +4048,14 @@ class AddBoltsInteractiveFlow:
 
             confirm_embed = discord.Embed(
                 title="✅ Verified Promo Code Generated & Logged!",
-                description=f"A new **{amount:,} BOLT** promo code has been successfully generated and recorded in the database.",
+                description=f"A new **{amount:,.0f} BOLT** promo code has been successfully generated and recorded in the database.",
                 color=0x22C55E
             )
             confirm_embed.add_field(name="Redemption Code", value=f"```\n{code}\n```", inline=False)
             confirm_embed.add_field(name="Recipient", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
-            confirm_embed.add_field(name="Amount", value=f"**⚡ {amount:,} BOLTs**", inline=True)
-            confirm_embed.add_field(name="Verified Reason", value=f"`{reason}`", inline=True)
-            confirm_embed.add_field(name="Audit Verification", value=f"```{req_text}```", inline=False)
+            confirm_embed.add_field(name="Amount", value=f"**⚡ {amount:,.0f} BOLTs**", inline=True)
+            confirm_embed.add_field(name="Grant Item", value=f"`{reason}`", inline=True)
+            confirm_embed.add_field(name="Details / Specs", value=f"```{req_text}```", inline=False)
             confirm_embed.add_field(name="Logged Admin", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
             confirm_embed.add_field(name="Timestamp", value=f"<t:{int(time.time())}:F>", inline=True)
             confirm_embed.add_field(name="DM Status", value="✅ Code sent via Direct Message." if dm_sent else "⚠️ Recipient DMs are closed. Please deliver code manually.", inline=True)
@@ -3918,9 +4074,10 @@ class AddBoltsInteractiveFlow:
             )
             log_embed.add_field(name="Administrator", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
             log_embed.add_field(name="Recipient", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
-            log_embed.add_field(name="Amount Granted", value=f"**⚡ {amount:,} BOLTs**", inline=True)
-            log_embed.add_field(name="Reward Tier", value=f"`{reason}`", inline=True)
-            log_embed.add_field(name="Verification Proof", value=f"```{req_text}```", inline=False)
+            log_embed.add_field(name="Amount Granted", value=f"**⚡ {amount:,.0f} BOLTs**", inline=True)
+            log_embed.add_field(name="Category", value="🖥️ VPS Plan" if is_plan else "🎯 Community Task", inline=True)
+            log_embed.add_field(name="Reason", value=f"`{reason}`", inline=True)
+            log_embed.add_field(name="Specs / Requirements", value=f"```{req_text}```", inline=False)
             log_embed.add_field(name="Code", value=f"`{code}`", inline=True)
             log_embed.add_field(name="DM Status", value="Delivered" if dm_sent else "DMs Closed", inline=True)
             log_embed.set_footer(text="Vertex Admin Audit Logger | Checksum Verified")
