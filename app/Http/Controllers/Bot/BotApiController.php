@@ -3095,7 +3095,25 @@ class BotApiController extends Controller
      * Inspect users who abused multiple tier claims or duplicate staff promo + dashboard claims.
      * GET /api/bot/admin/abuse-list
      */
+    /**
+     * Inspect users who abused multiple tier claims or duplicate staff promo + dashboard claims.
+     * GET /api/bot/admin/abuse-list
+     */
     public function getAbuseList(): JsonResponse
+    {
+        $abusers = $this->collectAbuseList();
+
+        return response()->json([
+            'ok'      => true,
+            'total'   => count($abusers),
+            'abusers' => $abusers,
+        ]);
+    }
+
+    /**
+     * Internal scanner to collect all abusive users.
+     */
+    protected function collectAbuseList(): array
     {
         $this->ensureTablesExist();
 
@@ -3143,11 +3161,7 @@ class BotApiController extends Controller
         $candidateUserIds = array_unique(array_merge($duplicateClaimUsers, $promoRewardCollisionUsers, $capViolationUsers));
 
         if (empty($candidateUserIds)) {
-            return response()->json([
-                'ok'      => true,
-                'count'   => 0,
-                'abusers' => [],
-            ]);
+            return [];
         }
 
         // Bulk pre-load all users, claims, and transactions for candidate IDs (3 fast queries total)
@@ -3209,7 +3223,6 @@ class BotApiController extends Controller
             }
 
             // B) Check staff promo + dashboard claim collision
-
             $promoTxs = $txs->filter(function ($t) {
                 return in_array($t->type, ['bonus', 'admin_deposit', 'topup'])
                     || str_starts_with($t->reference_id ?? '', 'LMN-')
@@ -3270,48 +3283,22 @@ class BotApiController extends Controller
             }
         }
 
-        return response()->json([
-            'ok'      => true,
-            'total'   => count($abusers),
-            'abusers' => $abusers,
-        ]);
+        return $abusers;
     }
 
     /**
-     * Remediate abusive user: wipe all VPS instances (Proxmox + DB) and reset balance to legitimate reward.
-     * POST /api/bot/admin/abuse-remediate
+     * Execute full remediation for a single user:
+     * 1. Kills & deletes all VPS instances from Proxmox VE and deletes from database.
+     * 2. Recalculates legitimate reward balance and prunes duplicate claims.
+     * 3. Sets new balance, applies optional suspension, logs credit transaction & abuser_records.
      */
-    public function remediateAbuse(Request $request): JsonResponse
-    {
-        $this->ensureTablesExist();
-
-        $validated = $request->validate([
-            'user_id'          => 'nullable',
-            'discord_id'       => 'nullable|string',
-            'admin_discord_id' => 'required|string',
-            'wipe_servers'     => 'nullable|boolean',
-            'suspend_days'     => 'nullable|integer|min:0|max:365',
-            'reasons'          => 'nullable|array',
-        ]);
-
-        $userId = $validated['user_id'] ?? null;
-        $discordId = $validated['discord_id'] ?? null;
-        $adminDiscordId = $validated['admin_discord_id'];
-        $wipeServers = (bool) ($validated['wipe_servers'] ?? true);
-
-        /** @var User|null $user */
-        $user = User::query()
-            ->when($userId, fn($q) => $q->where('id', $userId))
-            ->when($discordId, fn($q) => $q->orWhere('discord_id', $discordId))
-            ->first();
-
-        if (!$user) {
-            return response()->json([
-                'ok'    => false,
-                'error' => "User not found for ID: '{$userId}' / Discord: '{$discordId}'.",
-            ], 404);
-        }
-
+    protected function executeRemediationForUser(
+        User $user,
+        string $adminDiscordId,
+        bool $wipeServers = true,
+        int $suspendDays = 0,
+        array $reasons = []
+    ): array {
         $oldBalance = (float) $user->credits;
         $wipedServers = [];
 
@@ -3422,13 +3409,9 @@ class BotApiController extends Controller
                 ->delete();
         }
 
-        // Calculate legitimate balance to restore:
-        // Capped at 8,000 hard limit.
-        // Even if user already spent balance on servers, servers are wiped and user is granted
-        // the legitimate reward amount they would have had without over-claiming.
+        // Calculate legitimate balance to restore: capped at 8,000 hard limit
         $legitEarned = array_sum($maxPerCategory);
         if ($legitEarned <= 0) {
-            // Default to biggest milestone reward (5,000) or historical balance up to 8,000
             $legitEarned = min(5000.0, max(3000.0, $oldBalance));
         }
 
@@ -3437,7 +3420,6 @@ class BotApiController extends Controller
         // 3. Reset User Balance & apply suspension if specified
         $user->credits = $newBalance;
 
-        $suspendDays = (int) ($validated['suspend_days'] ?? 0);
         if ($suspendDays > 0) {
             $user->suspended_until = now()->addDays($suspendDays);
             $user->suspension_reason = "Suspended for {$suspendDays} days following abuse remediation";
@@ -3459,7 +3441,7 @@ class BotApiController extends Controller
         }
 
         // 5. Persist to abuser_records database table
-        $reasons = $validated['reasons'] ?? ['Reward Claim Abuse / Policy Violation'];
+        $reasons = !empty($reasons) ? $reasons : ['Reward Claim Abuse / Policy Violation'];
         try {
             DB::table('abuser_records')->updateOrInsert(
                 ['user_id' => $user->id],
@@ -3502,9 +3484,7 @@ class BotApiController extends Controller
                 ->log();
         } catch (\Throwable $t) {}
 
-        return response()->json([
-            'ok'              => true,
-            'message'         => "Abuse remediation complete for {$user->name}. Wiped " . count($wipedServers) . " server(s) and set balance to {$newBalance} BOLTs.",
+        return [
             'user'            => [
                 'id'              => $user->id,
                 'name'            => $user->name,
@@ -3515,8 +3495,135 @@ class BotApiController extends Controller
             ],
             'old_balance'     => $oldBalance,
             'new_balance'     => $newBalance,
+            'diff'            => $diff,
             'servers_wiped'   => count($wipedServers),
             'wiped_servers'   => $wipedServers,
+        ];
+    }
+
+    /**
+     * Remediate abusive user: wipe all VPS instances (Proxmox + DB) and reset balance to legitimate reward.
+     * POST /api/bot/admin/abuse-remediate
+     */
+    public function remediateAbuse(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'user_id'          => 'nullable',
+            'discord_id'       => 'nullable|string',
+            'admin_discord_id' => 'required|string',
+            'wipe_servers'     => 'nullable|boolean',
+            'suspend_days'     => 'nullable|integer|min:0|max:365',
+            'reasons'          => 'nullable|array',
+        ]);
+
+        $userId = $validated['user_id'] ?? null;
+        $discordId = $validated['discord_id'] ?? null;
+        $adminDiscordId = $validated['admin_discord_id'];
+        $wipeServers = (bool) ($validated['wipe_servers'] ?? true);
+        $suspendDays = (int) ($validated['suspend_days'] ?? 0);
+        $reasons = $validated['reasons'] ?? [];
+
+        /** @var User|null $user */
+        $user = User::query()
+            ->when($userId, fn($q) => $q->where('id', $userId))
+            ->when($discordId, fn($q) => $q->orWhere('discord_id', $discordId))
+            ->first();
+
+        if (!$user) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "User not found for ID: '{$userId}' / Discord: '{$discordId}'.",
+            ], 404);
+        }
+
+        $res = $this->executeRemediationForUser($user, $adminDiscordId, $wipeServers, $suspendDays, $reasons);
+
+        return response()->json([
+            'ok'              => true,
+            'message'         => "Abuse remediation complete for {$user->name}. Wiped {$res['servers_wiped']} server(s) and set balance to {$res['new_balance']} BOLTs.",
+            'user'            => $res['user'],
+            'old_balance'     => $res['old_balance'],
+            'new_balance'     => $res['new_balance'],
+            'servers_wiped'   => $res['servers_wiped'],
+            'wiped_servers'   => $res['wiped_servers'],
+        ]);
+    }
+
+    /**
+     * Remediate ALL abusive users at once: wipes all their VPS instances, resets balances,
+     * prunes duplicate claims, and logs to abuser_records.
+     * POST /api/bot/admin/abuse-remediate-all
+     */
+    public function remediateAllAbusers(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'admin_discord_id' => 'required|string',
+            'wipe_servers'     => 'nullable|boolean',
+            'suspend_days'     => 'nullable|integer|min:0|max:365',
+        ]);
+
+        $adminDiscordId = $validated['admin_discord_id'];
+        $wipeServers = (bool) ($validated['wipe_servers'] ?? true);
+        $suspendDays = (int) ($validated['suspend_days'] ?? 0);
+
+        $abusers = $this->collectAbuseList();
+
+        if (empty($abusers)) {
+            return response()->json([
+                'ok'                   => true,
+                'message'              => 'No abusive accounts found to remediate.',
+                'total_abusers'        => 0,
+                'servers_wiped'        => 0,
+                'total_excess_revoked' => 0.0,
+                'accounts_suspended'   => 0,
+                'remediated_users'     => [],
+            ]);
+        }
+
+        $userIds = array_column($abusers, 'user_id');
+        $users = User::with(['servers.node'])->whereIn('id', $userIds)->get()->keyBy('id');
+        $reasonsMap = [];
+        foreach ($abusers as $a) {
+            $reasonsMap[$a['user_id']] = $a['reasons'] ?? ['Reward Claim Abuse / Policy Violation'];
+        }
+
+        $results = [];
+        $totalServersWiped = 0;
+        $totalExcessRevoked = 0.0;
+        $totalSuspended = 0;
+
+        foreach ($userIds as $uid) {
+            /** @var User|null $user */
+            $user = $users->get($uid);
+            if (!$user) {
+                continue;
+            }
+
+            $reasons = $reasonsMap[$uid] ?? ['Reward Claim Abuse / Policy Violation'];
+            $res = $this->executeRemediationForUser($user, $adminDiscordId, $wipeServers, $suspendDays, $reasons);
+
+            $results[] = $res;
+            $totalServersWiped += $res['servers_wiped'];
+            if ($res['diff'] < 0) {
+                $totalExcessRevoked += abs($res['diff']);
+            }
+            if ($suspendDays > 0) {
+                $totalSuspended++;
+            }
+        }
+
+        return response()->json([
+            'ok'                   => true,
+            'message'              => "Batch abuse remediation complete: remediated " . count($results) . " accounts, wiped {$totalServersWiped} VPS instances, and revoked " . number_format($totalExcessRevoked, 2) . " BOLTs.",
+            'total_abusers'        => count($results),
+            'servers_wiped'        => $totalServersWiped,
+            'total_excess_revoked' => round($totalExcessRevoked, 2),
+            'accounts_suspended'   => $totalSuspended,
+            'remediated_users'     => $results,
         ]);
     }
 

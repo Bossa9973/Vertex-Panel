@@ -107,11 +107,12 @@ Route::post('/backup/set-tier',    [BotApiController::class, 'setServerTier']);
 Route::get('/purge/servers',       [BotApiController::class, 'getServersForPurge']);
 
 // ── Anti-Abuse Inspection, History & Remediation (for /listabuse, bot & AI support) ───
-Route::get('/admin/abuse-list',        [BotApiController::class, 'getAbuseList']);
-Route::post('/admin/abuse-remediate',  [BotApiController::class, 'remediateAbuse']);
-Route::get('/admin/abusers',           [BotApiController::class, 'getAbusers']);
-Route::post('/admin/user-suspend',     [BotApiController::class, 'suspendUser']);
-Route::post('/admin/user-unsuspend',   [BotApiController::class, 'unsuspendUser']);
+Route::get('/admin/abuse-list',            [BotApiController::class, 'getAbuseList']);
+Route::post('/admin/abuse-remediate',      [BotApiController::class, 'remediateAbuse']);
+Route::post('/admin/abuse-remediate-all',  [BotApiController::class, 'remediateAllAbusers']);
+Route::get('/admin/abusers',               [BotApiController::class, 'getAbusers']);
+Route::post('/admin/user-suspend',         [BotApiController::class, 'suspendUser']);
+Route::post('/admin/user-unsuspend',       [BotApiController::class, 'unsuspendUser']);
 
 // ── Booster Abuse Lifecycle & Punishment (for !list-ba and !punish-ba) ──────────────
 Route::post('/booster/status',          [BotApiController::class, 'updateBoosterStatus']);

@@ -10,6 +10,7 @@ The bot sends:  Authorization: Bot <BOT_API_SECRET>
 from __future__ import annotations
 
 import os
+import asyncio
 import httpx
 from dotenv import load_dotenv
 
@@ -547,6 +548,76 @@ async def remediate_abuse(
     except Exception as e:
         print(f"[panel_api] remediate_abuse failed for user {user_id or discord_id}: {e}")
         return {"ok": False, "error": str(e)}
+
+
+async def remediate_all_abusers(
+    admin_discord_id: str,
+    wipe_servers: bool = True,
+    suspend_days: int = 0,
+) -> dict:
+    """Remediate ALL abusive users at once: wipe all VPS servers (Proxmox + DB) and reset balance to legitimate reward."""
+    try:
+        payload = {
+            "admin_discord_id": str(admin_discord_id),
+            "wipe_servers": wipe_servers,
+            "suspend_days": suspend_days,
+        }
+        res = await _post("/admin/abuse-remediate-all", payload, timeout=120.0)
+        if res.get("ok"):
+            return res
+        print(f"[panel_api] remediate_all_abusers endpoint returned error: {res.get('error')}, falling back to per-user loop")
+    except Exception as e:
+        print(f"[panel_api] remediate_all_abusers failed ({e}), falling back to per-user loop")
+
+    # Fallback to fetching abuse list and calling remediate_abuse per user
+    abuse_data = await get_abuse_list()
+    abusers = abuse_data.get("abusers", [])
+    if not abusers:
+        return {
+            "ok": True,
+            "total_abusers": 0,
+            "servers_wiped": 0,
+            "total_excess_revoked": 0.0,
+            "accounts_suspended": 0,
+            "remediated_users": [],
+            "message": "No abusive accounts found.",
+        }
+
+    total_servers = 0
+    total_revoked = 0.0
+    total_suspended = 0
+    results = []
+
+    for a in abusers:
+        r = await remediate_abuse(
+            admin_discord_id=admin_discord_id,
+            user_id=a.get("user_id"),
+            discord_id=a.get("discord_id"),
+            wipe_servers=wipe_servers,
+            suspend_days=suspend_days,
+            reasons=a.get("reasons", []),
+        )
+        if r.get("ok"):
+            wiped = r.get("servers_wiped", 0)
+            old_b = r.get("old_balance", 0)
+            new_b = r.get("new_balance", 0)
+            diff = max(0.0, float(old_b) - float(new_b))
+            total_servers += wiped
+            total_revoked += diff
+            if suspend_days > 0:
+                total_suspended += 1
+            results.append(r)
+        await asyncio.sleep(0.1)
+
+    return {
+        "ok": True,
+        "total_abusers": len(results),
+        "servers_wiped": total_servers,
+        "total_excess_revoked": round(total_revoked, 2),
+        "accounts_suspended": total_suspended,
+        "remediated_users": results,
+        "message": f"Remediated {len(results)} accounts, wiped {total_servers} VPS instances, and revoked {total_revoked:,.2f} BOLTs.",
+    }
 
 
 async def get_abusers(discord_id: str | None = None, user_id: int | None = None) -> dict:
