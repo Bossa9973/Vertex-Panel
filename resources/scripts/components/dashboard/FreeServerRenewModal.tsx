@@ -175,10 +175,12 @@ export const FreeServerRenewModal: React.FC<Props> = ({ opened, server, onClose,
             // Begin polling for grant completion
             startPolling(server.internal_id)
         } catch (err: any) {
-            setErrorMsg(
-                err.response?.data?.message ||
-                    'Failed to generate verification session. Please try again.'
-            )
+            const rawMsg = err.response?.data?.message
+            const safeMsg =
+                rawMsg && !rawMsg.includes('No query results') && !rawMsg.includes('Convoy\\')
+                    ? rawMsg
+                    : 'Failed to generate verification session. Please try again.'
+            setErrorMsg(safeMsg)
         } finally {
             setLoadingSession(false)
         }

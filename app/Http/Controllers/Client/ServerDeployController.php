@@ -549,13 +549,17 @@ class ServerDeployController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $server = Server::where('user_id', $user->id)
-            ->where(function ($q) use ($uuid) {
-                $q->where('uuid', $uuid)
-                  ->orWhere('uuid_short', $uuid)
-                  ->orWhere('id', is_numeric($uuid) ? (int) $uuid : -1);
-            })
-            ->firstOrFail();
+        $query = Server::where(function ($q) use ($uuid) {
+            $q->where('uuid', $uuid)
+              ->orWhere('uuid_short', $uuid)
+              ->orWhere('id', is_numeric($uuid) ? (int) $uuid : -1);
+        });
+
+        if (!$user->root_admin) {
+            $query->where('user_id', $user->id);
+        }
+
+        $server = $query->firstOrFail();
 
         $serverName = $server->name;
         $vmid = $server->vmid;
@@ -581,14 +585,26 @@ class ServerDeployController extends Controller
         return response()->json(['success' => true, 'message' => "Server '{$serverName}' has been deleted."]);
     }
 
-    public function renew(Request $request, int $id): JsonResponse
+    public function renew(Request $request, $id): JsonResponse
     {
         try {
             /** @var User $user */
             $user = $request->user();
 
+            $query = Server::where(function ($q) use ($id) {
+                $q->where('uuid_short', (string) $id)
+                  ->orWhere('uuid', (string) $id);
+                if (is_numeric($id)) {
+                    $q->orWhere('id', (int) $id);
+                }
+            });
+
+            if (!$user->root_admin) {
+                $query->where('user_id', $user->id);
+            }
+
             /** @var Server $server */
-            $server = Server::where('user_id', $user->id)->findOrFail($id);
+            $server = $query->firstOrFail();
 
             // Calculate actual VPS plan cost for renewal
             $renewCost = 10.00;

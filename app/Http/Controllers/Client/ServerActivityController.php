@@ -12,17 +12,49 @@ use Throwable;
 class ServerActivityController extends ApiController
 {
     /**
+     * Resolve a server instance safely by numeric ID, short UUID, or full UUID.
+     * Non-admin users are strictly scoped to their own servers.
+     */
+    protected function resolveServer(Request $request, $id): Server
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(401, 'Unauthenticated.');
+        }
+
+        $query = Server::where(function ($q) use ($id) {
+            $q->where('uuid_short', (string) $id)
+              ->orWhere('uuid', (string) $id);
+            if (is_numeric($id)) {
+                $q->orWhere('id', (int) $id);
+            }
+        });
+
+        if (!$user->root_admin) {
+            $query->where('user_id', $user->id);
+        }
+
+        /** @var Server|null $server */
+        $server = $query->first();
+
+        if (!$server) {
+            abort(404, 'Server not found or access denied.');
+        }
+
+        return $server;
+    }
+
+    /**
      * Start a new link verification session for a server.
      */
-    public function startSession(Request $request, int $id, FreeServerActivityService $activityService): JsonResponse
+    public function startSession(Request $request, $id, FreeServerActivityService $activityService): JsonResponse
     {
         $request->validate([
             'client_nonce' => 'nullable|string|max:128',
         ]);
 
         try {
-            /** @var Server $server */
-            $server = Server::where('user_id', $request->user()->id)->findOrFail($id);
+            $server = $this->resolveServer($request, $id);
 
             $data = $activityService->startRenewalSession(
                 $server,
@@ -35,6 +67,16 @@ class ServerActivityController extends ApiController
                 'success' => true,
                 'data'    => $data,
             ]);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Server not found or access denied.',
+            ], $e->getStatusCode());
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Server not found or access denied.',
+            ], 404);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,
@@ -125,11 +167,10 @@ class ServerActivityController extends ApiController
     /**
      * Get real-time activity and recovery status for a server.
      */
-    public function getStatus(Request $request, int $id, FreeServerActivityService $activityService): JsonResponse
+    public function getStatus(Request $request, $id, FreeServerActivityService $activityService): JsonResponse
     {
         try {
-            /** @var Server $server */
-            $server = Server::where('user_id', $request->user()->id)->findOrFail($id);
+            $server = $this->resolveServer($request, $id);
 
             $data = $activityService->getStatus($server);
 
@@ -137,6 +178,16 @@ class ServerActivityController extends ApiController
                 'success' => true,
                 'data'    => $data,
             ]);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Server not found or access denied.',
+            ], $e->getStatusCode());
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Server not found or access denied.',
+            ], 404);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,
@@ -149,11 +200,10 @@ class ServerActivityController extends ApiController
      * Lightweight poll endpoint: returns whether the active renewal session for this server
      * has been claimed (granted). The dashboard uses this to detect when landing verification completes.
      */
-    public function sessionStatus(Request $request, int $id, FreeServerActivityService $activityService): JsonResponse
+    public function sessionStatus(Request $request, $id, FreeServerActivityService $activityService): JsonResponse
     {
         try {
-            /** @var Server $server */
-            $server = Server::where('user_id', $request->user()->id)->findOrFail($id);
+            $server = $this->resolveServer($request, $id);
 
             $data = $activityService->getActiveSessionStatus($server, $request->user());
 
@@ -161,6 +211,16 @@ class ServerActivityController extends ApiController
                 'success' => true,
                 'data'    => $data,
             ]);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Server not found or access denied.',
+            ], $e->getStatusCode());
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Server not found or access denied.',
+            ], 404);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,

@@ -39,7 +39,7 @@ class FreeServerActivityService
      */
     public function startRenewalSession(Server $server, User $user, Request $request, ?string $clientNonce = null): array
     {
-        if ($server->user_id !== $user->id) {
+        if ($server->user_id !== $user->id && !$user->root_admin) {
             throw new Exception('Unauthorized: You do not own this server.');
         }
 
@@ -653,15 +653,18 @@ class FreeServerActivityService
      */
     public function getActiveSessionStatus(Server $server, User $user): array
     {
-        $renewal = ServerActivityRenewal::where('server_id', $server->id)
-            ->where('user_id', $user->id)
+        $query = ServerActivityRenewal::where('server_id', $server->id)
             ->whereIn('status', [
                 ServerActivityRenewal::STATUS_PENDING,
                 ServerActivityRenewal::STATUS_VERIFIED,
                 ServerActivityRenewal::STATUS_CLAIMED,
-            ])
-            ->orderByDesc('started_at')
-            ->first();
+            ]);
+
+        if (!$user->root_admin) {
+            $query->where('user_id', $user->id);
+        }
+
+        $renewal = $query->orderByDesc('started_at')->first();
 
         if (!$renewal) {
             return ['has_session' => false];

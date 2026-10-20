@@ -297,14 +297,28 @@ class AdminUserHistoryController extends Controller
     public function transactionDetails(Request $request, string $identifier): JsonResponse
     {
         $identifier = trim($identifier);
-        $tx = CreditTransaction::where('reference_id', $identifier)
-            ->orWhere('id', is_numeric($identifier) ? (int) $identifier : -1)
-            ->first();
 
-        // If not found in credit_transactions directly, check promo codes or activity logs
+        // Clean prefixes for numeric queries: e.g. "TX#142", "#142", "tx-142", "TX: 142"
+        $cleanNumeric = preg_replace('/^(?:tx[#\-_:\s]*|#)/i', '', $identifier);
+        $cleanNumeric = trim($cleanNumeric);
+        $numericId = is_numeric($cleanNumeric) ? (int) $cleanNumeric : null;
+
+        // 1. Direct query in CreditTransaction (case-insensitive reference or numeric ID)
+        $tx = CreditTransaction::where(function ($q) use ($identifier, $numericId) {
+            $q->whereRaw('LOWER(reference_id) = ?', [strtolower($identifier)]);
+            if ($numericId !== null) {
+                $q->orWhere('id', $numericId);
+            }
+        })->first();
+
+        // 2. Check Promo Codes (both redeemed and unredeemed)
         $promo = null;
         if (!$tx) {
-            $promo = DB::table('promo_codes')->where('code', $identifier)->first();
+            $promo = DB::table('promo_codes')
+                ->whereRaw('LOWER(code) = ?', [strtolower($identifier)])
+                ->orWhereRaw('LOWER(code) = ?', [strtolower(str_replace('PROMO-', '', $identifier))])
+                ->first();
+
             if ($promo && $promo->user_id) {
                 $tx = CreditTransaction::where('user_id', $promo->user_id)
                     ->where(function ($q) use ($promo) {
@@ -315,56 +329,73 @@ class AdminUserHistoryController extends Controller
             }
         }
 
+        // 3. Fallback: Search by Server (VMID, ID, UUID short, UUID, Name, Hostname)
+        $serverMatch = null;
         if (!$tx && !$promo) {
-            // Also check activity_logs properties
-            $activityLog = ActivityLog::where('properties->reference_id', $identifier)
-                ->orWhere('properties->tx_id', $identifier)
+            $serverMatch = Server::with(['node.location', 'addresses', 'user'])
+                ->where(function ($q) use ($identifier, $numericId) {
+                    if ($numericId !== null) {
+                        $q->where('vmid', $numericId)->orWhere('id', $numericId);
+                    }
+                    $q->orWhere('uuid_short', $identifier)
+                      ->orWhere('uuid', $identifier)
+                      ->orWhereRaw('LOWER(name) = ?', [strtolower($identifier)])
+                      ->orWhereRaw('LOWER(hostname) = ?', [strtolower($identifier)]);
+                })
                 ->first();
 
-            if (!$activityLog) {
-                return response()->json([
-                    'ok'    => false,
-                    'error' => "Transaction or reference ID '{$identifier}' not found in the system.",
-                ], 404);
+            if ($serverMatch) {
+                $tx = CreditTransaction::where('user_id', $serverMatch->user_id)
+                    ->where(function ($q) use ($serverMatch) {
+                        $q->where('description', 'like', "%{$serverMatch->name}%")
+                          ->orWhere('description', 'like', "%{$serverMatch->uuid_short}%");
+                    })
+                    ->orderBy('id', 'desc')
+                    ->first();
             }
-
-            // Synthesize from activity log
-            $actor = $activityLog->actor_id ? User::find($activityLog->actor_id) : null;
-            $props = $activityLog->properties ? $activityLog->properties->toArray() : [];
-
-            return response()->json([
-                'ok'          => true,
-                'transaction' => [
-                    'id'           => $activityLog->id,
-                    'reference_id' => $identifier,
-                    'amount'       => (float) ($props['amount'] ?? $props['price'] ?? $props['cost'] ?? 0),
-                    'type'         => $activityLog->event,
-                    'description'  => $activityLog->description,
-                    'created_at'   => $activityLog->created_at ? $activityLog->created_at->toIso8601String() : null,
-                    'timestamp'    => $activityLog->created_at ? $activityLog->created_at->timestamp : time(),
-                ],
-                'user'        => $actor ? [
-                    'id'               => $actor->id,
-                    'name'             => $actor->name,
-                    'email'            => $actor->email,
-                    'discord_id'       => $actor->discord_id,
-                    'discord_username' => $actor->discord_username,
-                    'credits'          => (float) $actor->credits,
-                    'root_admin'       => (bool) $actor->root_admin,
-                ] : null,
-                'server'      => null,
-                'promo'       => null,
-                'lifecycle'   => [],
-            ]);
         }
 
-        /** @var User|null $user */
-        $user = $tx ? User::find($tx->user_id) : ($promo && $promo->user_id ? User::find($promo->user_id) : null);
+        // 4. Fallback: Activity Logs
+        $activityLog = null;
+        if (!$tx && !$promo && !$serverMatch) {
+            $activityLog = ActivityLog::where(function ($q) use ($identifier) {
+                $q->where('properties->reference_id', $identifier)
+                  ->orWhere('properties->tx_id', $identifier)
+                  ->orWhere('properties->server_name', $identifier)
+                  ->orWhere('description', 'like', "%{$identifier}%");
+            })
+            ->orderBy('id', 'desc')
+            ->first();
+        }
 
-        // Extract server name from description or related activity logs
-        $serverName = null;
-        $desc = $tx->description ?? '';
-        if (preg_match('/(?:Deployed VPS:\s*|Renewed VPS Instance:\s*|VPS server \')([^\'|(]+)/i', $desc, $matches)) {
+        if (!$tx && !$promo && !$serverMatch && !$activityLog) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Transaction, promo code, or server record matching '{$identifier}' was not found in the system.",
+            ], 404);
+        }
+
+        // Resolve associated user
+        /** @var User|null $user */
+        $user = null;
+        if ($tx && $tx->user_id) {
+            $user = User::find($tx->user_id);
+        } elseif ($serverMatch && $serverMatch->user) {
+            $user = $serverMatch->user;
+        } elseif ($promo) {
+            if ($promo->user_id) {
+                $user = User::find($promo->user_id);
+            } elseif (!empty($promo->discord_id)) {
+                $user = User::where('discord_id', $promo->discord_id)->first();
+            }
+        } elseif ($activityLog && $activityLog->actor_id) {
+            $user = User::find($activityLog->actor_id);
+        }
+
+        // Extract server name from description, matched server, or activity logs
+        $serverName = $serverMatch?->name;
+        $desc = $tx->description ?? ($activityLog->description ?? '');
+        if (!$serverName && preg_match('/(?:Deployed VPS:\s*|Renewed VPS Instance:\s*|VPS server \')([^\'|(]+)/i', $desc, $matches)) {
             $serverName = trim($matches[1]);
         }
 

@@ -770,4 +770,77 @@ async def secure_booster(
         return {"ok": False, "error": str(e)}
 
 
+# ─── Plans, Rewards & Dynamic User Eligibility ─────────────────────────────────
+
+async def get_plans_and_rewards() -> dict:
+    """Fetch all earn reward milestones and VPS plans from the panel."""
+    try:
+        return await _get("/plans-and-rewards")
+    except Exception as e:
+        print(f"[panel_api] get_plans_and_rewards failed: {e}")
+        return {"ok": False, "error": str(e), "award_tasks": [], "vps_plans": []}
+
+
+async def get_user_eligibility(discord_id: str) -> dict:
+    """
+    Fetch target user's real database invite, boost, and claim stats to determine
+    eligible reward tiers for /add_bolts.
+    """
+    try:
+        return await _post("/user-eligibility", {"discord_id": str(discord_id).strip()})
+    except Exception as e:
+        print(f"[panel_api] get_user_eligibility failed for {discord_id}: {e}")
+        return {"ok": False, "error": str(e), "milestones": []}
+
+
+# ─── Staff 3-Strike Punishment & Audit System ──────────────────────────────────
+
+async def issue_staff_strike(
+    staff_discord_id: str,
+    strike_level: int,
+    reason: str,
+    admin_discord_id: str
+) -> dict:
+    """
+    Issue disciplinary strike against a staff member:
+    - Strike 1: Warning
+    - Strike 2: 4-day stop and suspension of all owned VMs
+    - Strike 3: Staff demotion (root_admin = 0) and immediate VM wipe
+    """
+    try:
+        return await _post("/admin/staff-strike", {
+            "staff_discord_id": str(staff_discord_id).strip(),
+            "strike_level": int(strike_level),
+            "reason": str(reason).strip(),
+            "admin_discord_id": str(admin_discord_id).strip(),
+        })
+    except Exception as e:
+        print(f"[panel_api] issue_staff_strike failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def get_staff_audit(discord_id: Optional[str] = None) -> dict:
+    """
+    Inspect staff strike history, promo codes issued, and recent administrative actions.
+    """
+    try:
+        payload = {"discord_id": str(discord_id).strip()} if discord_id else {}
+        return await _post("/admin/staff-audit", payload)
+    except Exception as e:
+        print(f"[panel_api] get_staff_audit failed: {e}")
+        return {"ok": False, "error": str(e), "strikes": [], "promos_issued": [], "recent_actions": []}
+
+
+async def sweep_staff_suspensions() -> dict:
+    """
+    Sweep and automatically unsuspend Strike 2 VMs whose 4-day suspension period has elapsed.
+    """
+    try:
+        return await _post("/admin/staff-unsuspend-sweep", {})
+    except Exception as e:
+        print(f"[panel_api] sweep_staff_suspensions failed: {e}")
+        return {"ok": False, "error": str(e), "vms_unsuspended": 0}
+
+
+
 

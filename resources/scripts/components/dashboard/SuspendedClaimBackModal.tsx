@@ -211,10 +211,12 @@ export const SuspendedClaimBackModal: React.FC<Props> = ({ opened, server, onClo
 
             startPolling(server.internal_id)
         } catch (err: any) {
-            setErrorMsg(
-                err.response?.data?.message ||
-                    'Failed to generate step verification link. Please try again.'
-            )
+            const rawMsg = err.response?.data?.message
+            const safeMsg =
+                rawMsg && !rawMsg.includes('No query results') && !rawMsg.includes('Convoy\\')
+                    ? rawMsg
+                    : 'Failed to generate step verification link. Please try again.'
+            setErrorMsg(safeMsg)
         } finally {
             setLoadingLink(false)
         }

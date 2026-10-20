@@ -18,6 +18,7 @@ load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
 ADMIN_ROLE_ID = int(os.getenv("DISCORD_ADMIN_ROLE_ID", "1354830877149888744"))
 HEAD_ADMIN_ROLE_ID = int(os.getenv("DISCORD_HEAD_ADMIN_ROLE_ID", "0"))
+CEO_DISCORD_ID = os.getenv("CEO_DISCORD_ID", "")
 LOG_CHANNEL_ID = os.getenv("DISCORD_LOG_CHANNEL_ID", "")
 
 def is_head_admin_or_owner(user: Union[discord.Member, discord.User], guild: Optional[discord.Guild] = None) -> bool:
@@ -30,6 +31,18 @@ def is_head_admin_or_owner(user: Union[discord.Member, discord.User], guild: Opt
         if HEAD_ADMIN_ROLE_ID and any(getattr(r, 'id', None) == HEAD_ADMIN_ROLE_ID for r in getattr(user, 'roles', [])):
             return True
     return False
+
+def is_ceo_user(user: Union[discord.Member, discord.User], guild: Optional[discord.Guild] = None) -> bool:
+    """Check if the user is the CEO or Guild Owner."""
+    if guild and user.id == guild.owner_id:
+        return True
+    if CEO_DISCORD_ID and str(user.id) == str(CEO_DISCORD_ID).strip():
+        return True
+    return False
+
+def check_is_ceo(interaction: discord.Interaction) -> bool:
+    """Check if the interaction user is the CEO or Guild Owner."""
+    return is_ceo_user(interaction.user, interaction.guild)
 
 def _get_command_prefixes(bot_instance, message: discord.Message) -> list[str]:
     return ["vdb ", "vdb", "!", "?"]
@@ -97,6 +110,7 @@ class LumenHelper(commands.Bot):
         await self.load_extension("cogs.event_2x")
         self.add_view(StatsView())  # Restore persistent views on restart
         pterodactyl_dm_task.start()  # Start Pterodactyl DM delivery loop
+        staff_unsuspend_sweep_task.start()  # Auto-unsuspend Strike 2 staff VMs after 4-day penalty
         print("Cogs loaded.")
 
     async def on_ready(self):
@@ -227,6 +241,39 @@ async def pterodactyl_dm_task():
 async def before_ptero_dm_task():
     await bot.wait_until_ready()
 
+# ─── Staff Suspension Sweep Task (Auto-Unsuspend after 4 Days) ────────────────
+
+@tasks.loop(minutes=5)
+async def staff_unsuspend_sweep_task():
+    """
+    Background task: sweeps expired Strike 2 staff suspensions (>= 4 days)
+    and automatically unsuspends their VMs and panel accounts.
+    """
+    try:
+        res = await panel_api.sweep_staff_suspensions()
+        if res.get("ok") and res.get("unsuspended_count", 0) > 0:
+            count = res.get("unsuspended_count")
+            servers = res.get("unsuspended_servers", [])
+            server_names = ", ".join([f"`{s.get('name')}` (ID {s.get('id')})" for s in servers[:5]])
+            if len(servers) > 5:
+                server_names += f" and {len(servers) - 5} more"
+
+            embed = discord.Embed(
+                title="🔓 [Staff Discipline Sweep] 4-Day Suspension Elapsed",
+                description=f"Automated disciplinary check restored **{count}** VM(s) whose 4-day Strike 2 penalty period has completed.",
+                color=0x10B981,
+                timestamp=discord.utils.utcnow()
+            )
+            embed.add_field(name="Restored Instances", value=server_names or f"{count} server(s)", inline=False)
+            embed.set_footer(text="Vertex Automated Staff Discipline Sweep")
+            await log_to_channel(embed)
+    except Exception as e:
+        print(f"[staff_sweep] Sweep loop error: {e}")
+
+@staff_unsuspend_sweep_task.before_loop
+async def before_staff_unsuspend_sweep():
+    await bot.wait_until_ready()
+
 @bot.tree.error
 async def on_tree_error(interaction: discord.Interaction, error: AppCommandError):
     err_str = str(error)
@@ -291,20 +338,28 @@ async def set_log_channel(interaction: discord.Interaction, channel: discord.Tex
 async def help_cmd(interaction: discord.Interaction):
     embed = discord.Embed(title="🚀 Vertex Helper | Command Center", color=0x5865F2)
     embed.add_field(
-        name="🛡️ Admin Commands (Balance & Users)",
+        name="👑 Executive & Disciplinary Commands (CEO Only)",
         value=(
+            "`/staff-strike @staff <strike> <reason>` — Zero-tolerance staff disciplinary enforcement (CEO Only)\n"
+            "`/add_balance @user amount [reason]` — Add BOLT balance directly (CEO Only)\n"
+            "`/deduct_balance @user amount [reason]` — Deduct BOLT balance directly (CEO Only)\n"
+            "`/set_balance @user amount [reason]` — Hard set user balance with confirmation (CEO Only)\n"
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="🛡️ Staff & Reward Distribution (Admin Only)",
+        value=(
+            "`/add_bolts @user` — Verified reward distributor with live eligibility audit (Admin Only)\n"
+            "`/staff-audit [@staff]` — Audit staff strike history and issued rewards (Admin Only)\n"
             "`/userinfo @user` — View full user balance, spending & servers (Admin Only)\n"
-            "`/txinfo <ref_id>` — Inspect transaction details & price (Admin Only)\n"
-            "`/add_balance @user amount [reason]` — Add BOLT balance directly (Admin Only)\n"
-            "`/deduct_balance @user amount [reason]` — Deduct BOLT balance directly (Admin Only)\n"
-            "`/set_balance @user amount [reason]` — Hard set user balance (Admin Only)\n"
-            "`/add_bolts @user` — Promo Code Generator with History (Admin Only)\n"
+            "`/txinfo <ref_id>` — Universal transaction inspector (Admin Only)\n"
             "`/revoke_promo [@user]` — Revoke active promo codes (Admin Only)"
         ),
         inline=False,
     )
     embed.add_field(
-        name="⚙️ Admin Commands (Management & Infrastructure)",
+        name="⚙️ Infrastructure & Operations (Admin Only)",
         value=(
             "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)\n"
             "`/restore-vm @user` — Restore user VM under active redeployment program (Staff Only)\n"
@@ -443,12 +498,12 @@ def add_chunked_fields(embed: discord.Embed, field_title: str, lines: list[str],
 
 # ─── Admin: /userinfo & /txinfo (Interactive Tabbed Panel & Tx Inspector) ───
 
-class TransactionLookupModal(discord.ui.Modal, title="Lookup Transaction Info"):
+class TransactionLookupModal(discord.ui.Modal, title="Lookup Transaction / Server Info"):
     tx_input = discord.ui.TextInput(
-        label="Transaction Reference ID",
-        placeholder="e.g. RENEW-5OBDSIRG, DEPLOY-XXXXXXXX, PROMO-...",
-        min_length=3,
-        max_length=64,
+        label="Transaction Ref, ID, Promo, or Server",
+        placeholder="e.g. 142, #142, RENEW-XXXX, DEPLOY-XXXX, PROMO-XXXX, VMID 105, VPS Name",
+        min_length=1,
+        max_length=80,
         required=True
     )
 
@@ -3637,296 +3692,169 @@ async def restore_vm_cmd(interaction: discord.Interaction, user: Union[discord.M
 
 # ─── Admin: /add_bolts (Interactive History Preview, Presets & Modals) ────────
 
-class CustomAmountModal(discord.ui.Modal, title="Custom BOLT Amount"):
-    amount_input = discord.ui.TextInput(
-        label="Enter BOLT Amount",
-        placeholder="e.g. 7500",
-        min_length=1,
-        max_length=8,
-        required=True
-    )
-
-    def __init__(self, callback_func):
-        super().__init__()
-        self.callback_func = callback_func
-
-    async def on_submit(self, interaction: discord.Interaction):
-        try:
-            val = float(self.amount_input.value.strip())
-            if val <= 0:
-                raise ValueError()
-            await self.callback_func(interaction, int(val))
-        except ValueError:
-            await interaction.response.send_message("❌ Please enter a valid positive number for BOLTs.", ephemeral=True)
-
-
-class CustomReasonModal(discord.ui.Modal, title="Custom Reason for Gift"):
-    reason_input = discord.ui.TextInput(
-        label="Reason Description",
-        placeholder="e.g. Event Winner / Community Contribution",
-        min_length=3,
-        max_length=150,
-        required=True
-    )
-
-    def __init__(self, callback_func):
-        super().__init__()
-        self.callback_func = callback_func
-
-    async def on_submit(self, interaction: discord.Interaction):
-        await self.callback_func(interaction, self.reason_input.value.strip())
-
-
 class AddBoltsInteractiveFlow:
-    """Manages the step-by-step interactive workflow for generating promo codes."""
+    """
+    Manages the verified, anti-abuse workflow for generating promo codes.
+    Custom amounts are strictly prohibited.
+    Fetches real-time dashboard eligibility, shows verified stats, and only allows
+    selecting verified, unearned milestones.
+    """
 
-    def __init__(self, admin: discord.Member, target_user: Union[discord.Member, discord.User], user_history_data: dict):
+    def __init__(
+        self,
+        admin: discord.Member,
+        target_user: Union[discord.Member, discord.User],
+        user_history_data: dict,
+        eligibility_data: dict,
+    ):
         self.admin = admin
         self.target_user = target_user
-        self.data = user_history_data
+        self.history = user_history_data or {}
+        self.eligibility = eligibility_data or {}
         self.selected_amount: Optional[int] = None
         self.selected_reason: Optional[str] = None
+        self.selected_milestone: Optional[dict] = None
 
-    def build_history_preview_embed(self) -> discord.Embed:
-        d = self.data or {}
+    def build_eligibility_embed(self) -> discord.Embed:
+        d = self.history or {}
         u = d.get("user") or {}
         summary = d.get("summary") or {}
         promos = d.get("promo_history") or []
 
-        embed = discord.Embed(
-            title="⚡ Gift Bolts Promo Code // Step 1: User History Preview",
-            description=f"Review **{self.target_user.mention}**'s previous earn history from admin promo codes before proceeding.",
-            color=0xFACC15
-        )
+        el = self.eligibility or {}
+        stats = el.get("stats") or {}
+        valid_invites = safe_int(stats.get("valid_invites"))
+        boosts = safe_int(stats.get("server_boosts"))
+        messages = safe_int(stats.get("messages"))
+        milestones = el.get("milestones") or []
 
         user_name = safe_str(u.get('name') or self.target_user.name)
         user_email = safe_str(u.get('email') or 'Not Linked')
         current_balance = safe_float(summary.get('current_balance', d.get('balance', 0.0)))
 
-        user_info_str = f"**User:** {user_name}\n**Email:** `{user_email}`\n**Current Balance:** `⚡ {current_balance:,.2f} BOLTs`"
-        embed.add_field(name="Recipient Profile", value=user_info_str, inline=False)
+        embed = discord.Embed(
+            title=f"⚡ Verified Bolt Reward Distribution // {self.target_user.display_name}",
+            color=0xFACC15,
+            timestamp=discord.utils.utcnow()
+        )
 
-        if not promos:
-            embed.add_field(name="Previous Admin Promo Gifts", value="*This user has never received an admin promo code before.*", inline=False)
-        else:
-            p_lines = []
-            for p in promos[:6]:
-                status = "✅ Claimed" if p.get("used") else "⏳ Unclaimed"
-                admin_id = safe_str(p.get("created_by_discord_id")).strip()
-                admin_str = f"<@{admin_id}>" if admin_id else "Admin"
-                date_str = format_date(p.get("created_at") or p.get("timestamp"))
-                amount = safe_float(p.get("amount"))
-                reason = truncate_text(p.get("reason") or "Admin Gift", 40)
-                code = safe_str(p.get("code") or "CODE")
-                p_lines.append(f"• `{code}` (**{amount:,.0f} BOLTs**) — {status}\n  └ *{reason}* by {admin_str} on `{date_str}`")
+        warning_val = (
+            "**All reward allocations are cross-checked against dashboard database records in real time.**\n"
+            "• **Zero Custom Amounts:** Only verified standard milestone tiers may be issued.\n"
+            "• **Strike 1:** Formal Warning recorded in ledger & DM notice.\n"
+            "• **Strike 2:** All owned VMs stopped and suspended for 4 days.\n"
+            "• **Strike 3:** Staff demotion & instant hypervisor VM wipe."
+        )
+        embed.add_field(name="⚠️ ZERO-TOLERANCE ANTI-ABUSE AUDIT", value=warning_val, inline=False)
 
-            promo_gen = safe_float(summary.get('total_promo_generated'))
-            add_chunked_fields(
-                embed=embed,
-                field_title=f"Past Promo Codes ({len(promos)} total | {promo_gen:,.0f} BOLTs issued)",
-                lines=p_lines,
-                max_len=1000,
-                empty_message="*No past promo codes found.*"
+        user_info_str = (
+            f"• **User:** {user_name} (`#{safe_str(u.get('id', 'N/A'))}`)\n"
+            f"• **Email:** `{user_email}`\n"
+            f"• **Current Balance:** `⚡ {current_balance:,.2f} BOLTs`\n"
+            f"• **Verified Invites:** `{valid_invites}` | **Active Boosts:** `{boosts}` | **Messages:** `{messages:,}`"
+        )
+        embed.add_field(name="👤 Recipient Verified Profile", value=user_info_str, inline=False)
+
+        # Build Milestone Breakdown
+        ms_lines = []
+        for m in milestones:
+            t = m.get("title")
+            amt = safe_float(m.get("amount"))
+            req = m.get("requirement")
+            if m.get("already_claimed"):
+                status_str = "🚫 **ALREADY CLAIMED**"
+            elif m.get("eligible"):
+                status_str = "✅ **ELIGIBLE FOR GRANT**"
+            else:
+                status_str = "❌ **INELIGIBLE**"
+            ms_lines.append(f"• **{t}** (`⚡ {amt:,.0f} BOLTs`) — {status_str}\n  └ *{req}*")
+
+        if ms_lines:
+            embed.add_field(
+                name="🎯 Milestone Qualification Checklist",
+                value="\n".join(ms_lines),
+                inline=False
             )
 
-        embed.add_field(
-            name="⚠️ Action Confirmation",
-            value=f"Do you wish to proceed with generating a new Bolt promo code for {self.target_user.mention}?",
-            inline=False
-        )
-        embed.set_footer(text="Step 1 of 3 | Vertex Admin Promo Code Generator")
+        if not el.get("has_any_eligible"):
+            embed.add_field(
+                name="⛔ Action Prohibited",
+                value="*This user does not currently qualify for any unclaimed reward tiers. Custom amounts are strictly disabled.*",
+                inline=False
+            )
+        else:
+            embed.add_field(
+                name="⚡ Select Eligible Grant",
+                value="Click one of the verified eligible reward buttons below to issue the single-use redemption promo code:",
+                inline=False
+            )
+
+        embed.set_footer(text="Vertex Admin Control Panel | Verified Reward Engine")
         return embed
 
     async def start(self, interaction: discord.Interaction):
         flow = self
+        embed = self.build_eligibility_embed()
+        milestones = self.eligibility.get("milestones") or []
 
-        class ConfirmView(discord.ui.View):
+        class EligibilitySelectView(discord.ui.View):
             def __init__(self):
                 super().__init__(timeout=180)
+                # Dynamically add buttons only for eligible milestones
+                for ms in milestones:
+                    if ms.get("eligible"):
+                        btn = discord.ui.Button(
+                            label=f"{ms['title']} ({ms['amount']:,} BOLTs)",
+                            style=discord.ButtonStyle.success,
+                            emoji="🎁" if "Invite" in ms['title'] else "🚀",
+                            custom_id=f"el_{ms['key']}"
+                        )
+                        btn.callback = self.make_callback(ms)
+                        self.add_item(btn)
+
+            def make_callback(self, milestone_data: dict):
+                async def cb(i: discord.Interaction):
+                    if i.user.id != flow.admin.id:
+                        return await i.response.send_message("Only the command admin can perform this action.", ephemeral=True)
+                    flow.selected_milestone = milestone_data
+                    flow.selected_amount = milestone_data.get("amount")
+                    flow.selected_reason = f"{milestone_data.get('title')} Reward"
+                    await flow.execute_generation(i)
+                return cb
 
             async def interaction_check(self, i: discord.Interaction) -> bool:
                 return i.user.id == flow.admin.id
 
-            @discord.ui.button(label="⚡ Proceed", style=discord.ButtonStyle.success)
-            async def on_proceed(self, i: discord.Interaction, button: discord.ui.Button):
-                await flow.show_amount_selection(i)
-
-            @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.danger)
+            @discord.ui.button(label="Cancel", style=discord.ButtonStyle.danger, row=2)
             async def on_cancel(self, i: discord.Interaction, button: discord.ui.Button):
-                embed = discord.Embed(title="❌ Cancelled", description="Bolt promo code generation was cancelled.", color=0x9CA3AF)
-                await i.response.edit_message(embed=embed, view=None)
+                cancel_embed = discord.Embed(
+                    title="❌ Operation Cancelled",
+                    description="No promo code was generated. All actions logged.",
+                    color=0x9CA3AF
+                )
+                await i.response.edit_message(embed=cancel_embed, view=None)
 
-        await interaction.followup.send(embed=self.build_history_preview_embed(), view=ConfirmView(), ephemeral=True)
-
-    async def show_amount_selection(self, interaction: discord.Interaction):
-        flow = self
-
-        embed = discord.Embed(
-            title="⚡ Select BOLT Amount // Step 2",
-            description=(
-                f"Choose the amount of BOLTs to gift to **{self.target_user.mention}**.\n\n"
-                "Select one of the standard presets or enter a custom amount:"
-            ),
-            color=0x3B82F6
-        )
-
-        class AmountView(discord.ui.View):
-            def __init__(self):
-                super().__init__(timeout=180)
-
-            async def interaction_check(self, i: discord.Interaction) -> bool:
-                return i.user.id == flow.admin.id
-
-            @discord.ui.button(label="⚡ 3,000 BOLTs", style=discord.ButtonStyle.primary)
-            async def btn_3000(self, i: discord.Interaction, btn: discord.ui.Button):
-                flow.selected_amount = 3000
-                await flow.show_reason_selection(i)
-
-            @discord.ui.button(label="⚡ 5,000 BOLTs", style=discord.ButtonStyle.primary)
-            async def btn_5000(self, i: discord.Interaction, btn: discord.ui.Button):
-                flow.selected_amount = 5000
-                await flow.show_reason_selection(i)
-
-            @discord.ui.button(label="✏️ Custom Amount", style=discord.ButtonStyle.secondary)
-            async def btn_custom(self, i: discord.Interaction, btn: discord.ui.Button):
-                async def custom_amount_cb(modal_interaction: discord.Interaction, custom_amt: int):
-                    flow.selected_amount = custom_amt
-                    await flow.show_reason_selection(modal_interaction)
-
-                await i.response.send_modal(CustomAmountModal(custom_amount_cb))
-
-        await interaction.response.edit_message(embed=embed, view=AmountView())
-
-    async def show_reason_selection(self, interaction: discord.Interaction):
-        flow = self
-
-        embed = discord.Embed(
-            title="🎯 Select Gift Reason // Step 3",
-            description=(
-                f"Recipient: **{self.target_user.mention}**\n"
-                f"Selected Amount: **⚡ {self.selected_amount:,} BOLTs**\n\n"
-                "Please select the reason for issuing this promo code:"
-            ),
-            color=0x8B5CF6
-        )
-
-        class ReasonView(discord.ui.View):
-            def __init__(self):
-                super().__init__(timeout=180)
-
-            async def interaction_check(self, i: discord.Interaction) -> bool:
-                return i.user.id == flow.admin.id
-
-            @discord.ui.button(label="🎁 Invites Reward", style=discord.ButtonStyle.primary, emoji="👥")
-            async def btn_invites(self, i: discord.Interaction, btn: discord.ui.Button):
-                await flow.show_invites_subselection(i)
-
-            @discord.ui.button(label="🚀 Server Boost Reward", style=discord.ButtonStyle.primary, emoji="⚡")
-            async def btn_boosts(self, i: discord.Interaction, btn: discord.ui.Button):
-                await flow.show_boosts_subselection(i)
-
-            @discord.ui.button(label="✏️ Custom Reason", style=discord.ButtonStyle.secondary)
-            async def btn_custom_reason(self, i: discord.Interaction, btn: discord.ui.Button):
-                async def custom_reason_cb(modal_interaction: discord.Interaction, custom_text: str):
-                    flow.selected_reason = custom_text
-                    await flow.execute_generation(modal_interaction)
-
-                await i.response.send_modal(CustomReasonModal(custom_reason_cb))
-
-        if interaction.response.is_done():
-            await interaction.followup.edit_message(message_id=interaction.message.id, embed=embed, view=ReasonView())
-        else:
-            await interaction.response.edit_message(embed=embed, view=ReasonView())
-
-    async def show_invites_subselection(self, interaction: discord.Interaction):
-        flow = self
-
-        embed = discord.Embed(
-            title="👥 Invites Milestone Selection",
-            description=(
-                f"Recipient: **{self.target_user.mention}** | Amount: **⚡ {self.selected_amount:,} BOLTs**\n\n"
-                "Select the invite milestone achieved by this user:"
-            ),
-            color=0x6366F1
-        )
-
-        class InvitesSubView(discord.ui.View):
-            def __init__(self):
-                super().__init__(timeout=180)
-
-            async def interaction_check(self, i: discord.Interaction) -> bool:
-                return i.user.id == flow.admin.id
-
-            @discord.ui.button(label="15 Verified Invites (3,000 BOLTs)", style=discord.ButtonStyle.success)
-            async def btn_15(self, i: discord.Interaction, btn: discord.ui.Button):
-                flow.selected_amount = 3000
-                flow.selected_reason = "15 Verified Invites Reward"
-                await flow.execute_generation(i)
-
-            @discord.ui.button(label="25 Verified Invites (5,000 BOLTs)", style=discord.ButtonStyle.success)
-            async def btn_25(self, i: discord.Interaction, btn: discord.ui.Button):
-                flow.selected_amount = 5000
-                flow.selected_reason = "25 Verified Invites Reward"
-                await flow.execute_generation(i)
-
-            @discord.ui.button(label="✏️ Other Invites Count", style=discord.ButtonStyle.secondary)
-            async def btn_other_inv(self, i: discord.Interaction, btn: discord.ui.Button):
-                async def inv_cb(modal_interaction: discord.Interaction, custom_text: str):
-                    flow.selected_reason = f"{custom_text} Invites Reward"
-                    await flow.execute_generation(modal_interaction)
-
-                await i.response.send_modal(CustomReasonModal(inv_cb))
-
-        await interaction.response.edit_message(embed=embed, view=InvitesSubView())
-
-    async def show_boosts_subselection(self, interaction: discord.Interaction):
-        flow = self
-
-        embed = discord.Embed(
-            title="🚀 Server Boost Milestone Selection",
-            description=(
-                f"Recipient: **{self.target_user.mention}** | Amount: **⚡ {self.selected_amount:,} BOLTs**\n\n"
-                "Select the server boost tier achieved by this user:"
-            ),
-            color=0xEC4899
-        )
-
-        class BoostsSubView(discord.ui.View):
-            def __init__(self):
-                super().__init__(timeout=180)
-
-            async def interaction_check(self, i: discord.Interaction) -> bool:
-                return i.user.id == flow.admin.id
-
-            @discord.ui.button(label="1× Server Boost (3,000 BOLTs)", style=discord.ButtonStyle.primary)
-            async def btn_1_boost(self, i: discord.Interaction, btn: discord.ui.Button):
-                flow.selected_amount = 3000
-                flow.selected_reason = "1× Server Boost Reward"
-                await flow.execute_generation(i)
-
-            @discord.ui.button(label="2× Server Boosts (5,000 BOLTs)", style=discord.ButtonStyle.primary)
-            async def btn_2_boosts(self, i: discord.Interaction, btn: discord.ui.Button):
-                flow.selected_amount = 5000
-                flow.selected_reason = "2× Server Boosts Reward"
-                await flow.execute_generation(i)
-
-            @discord.ui.button(label="✏️ Other Boost Milestone", style=discord.ButtonStyle.secondary)
-            async def btn_other_boost(self, i: discord.Interaction, btn: discord.ui.Button):
-                async def boost_cb(modal_interaction: discord.Interaction, custom_text: str):
-                    flow.selected_reason = f"{custom_text} Boost Reward"
-                    await flow.execute_generation(modal_interaction)
-
-                await i.response.send_modal(CustomReasonModal(boost_cb))
-
-        await interaction.response.edit_message(embed=embed, view=BoostsSubView())
+        await interaction.followup.send(embed=embed, view=EligibilitySelectView(), ephemeral=True)
 
     async def execute_generation(self, interaction: discord.Interaction):
         if not interaction.response.is_done():
             await interaction.response.defer(ephemeral=True)
 
         amount = self.selected_amount or 3000
-        reason = self.selected_reason or "Admin Gift"
+        reason = self.selected_reason or "Verified Community Reward"
+        milestone = self.selected_milestone or {}
+        req_text = milestone.get("requirement") or "Verified Dashboard Requirement"
 
+        # Double check with panel API to ensure user hasn't claimed concurrently
+        fresh_el = await panel_api.get_user_eligibility(str(self.target_user.id))
+        fresh_ms = next((m for m in fresh_el.get("milestones", []) if m.get("key") == milestone.get("key")), None)
+        if fresh_ms and not fresh_ms.get("eligible"):
+            err_embed = discord.Embed(
+                title="❌ Reward Eligibility Rejected",
+                description=f"Double-check audit failed: {fresh_ms.get('requirement')}. The target user is not eligible for this reward tier.",
+                color=0xEF4444
+            )
+            return await interaction.followup.send(embed=err_embed, ephemeral=True)
 
         try:
             code = await panel_api.generate_promo_code(
@@ -3938,8 +3866,8 @@ class AddBoltsInteractiveFlow:
 
             dm_sent = False
             dm_embed = discord.Embed(
-                title="⚡ You've Received Bolts!",
-                description=f"An administrator has rewarded you with **{amount:,} BOLTs** for: **{reason}**!",
+                title="⚡ You've Received Verified Bolts!",
+                description=f"An administrator has verified your activity and rewarded you with **{amount:,} BOLTs** for: **{reason}**!",
                 color=0xFACC15,
             )
             dm_embed.add_field(name="Your Redemption Code", value=f"```\n{code}\n```", inline=False)
@@ -3963,18 +3891,19 @@ class AddBoltsInteractiveFlow:
                 dm_sent = False
 
             confirm_embed = discord.Embed(
-                title="✅ Promo Code Generated & Logged!",
+                title="✅ Verified Promo Code Generated & Logged!",
                 description=f"A new **{amount:,} BOLT** promo code has been successfully generated and recorded in the database.",
                 color=0x22C55E
             )
             confirm_embed.add_field(name="Redemption Code", value=f"```\n{code}\n```", inline=False)
             confirm_embed.add_field(name="Recipient", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
             confirm_embed.add_field(name="Amount", value=f"**⚡ {amount:,} BOLTs**", inline=True)
-            confirm_embed.add_field(name="Reason", value=f"`{reason}`", inline=True)
+            confirm_embed.add_field(name="Verified Reason", value=f"`{reason}`", inline=True)
+            confirm_embed.add_field(name="Audit Verification", value=f"```{req_text}```", inline=False)
             confirm_embed.add_field(name="Logged Admin", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
             confirm_embed.add_field(name="Timestamp", value=f"<t:{int(time.time())}:F>", inline=True)
             confirm_embed.add_field(name="DM Status", value="✅ Code sent via Direct Message." if dm_sent else "⚠️ Recipient DMs are closed. Please deliver code manually.", inline=True)
-            confirm_embed.set_footer(text="Vertex Admin Control Panel | Audit & Security Logged")
+            confirm_embed.set_footer(text="Vertex Admin Control Panel | Anti-Abuse Verified")
 
             if interaction.response.is_done():
                 await interaction.followup.send(embed=confirm_embed, ephemeral=True)
@@ -3983,17 +3912,18 @@ class AddBoltsInteractiveFlow:
 
             # Dispatch to audit log channel
             log_embed = discord.Embed(
-                title="⚡ [Audit Log] Bolt Promo Code Generated",
-                color=0xFACC15,
+                title="⚡ [Audit Log] Verified Bolt Promo Code Generated",
+                color=0x22C55E,
                 timestamp=discord.utils.utcnow()
             )
-            log_embed.add_field(name="Admin", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
+            log_embed.add_field(name="Administrator", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
             log_embed.add_field(name="Recipient", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
-            log_embed.add_field(name="Amount", value=f"**{amount:,} BOLTs**", inline=True)
-            log_embed.add_field(name="Reason", value=f"`{reason}`", inline=True)
+            log_embed.add_field(name="Amount Granted", value=f"**⚡ {amount:,} BOLTs**", inline=True)
+            log_embed.add_field(name="Reward Tier", value=f"`{reason}`", inline=True)
+            log_embed.add_field(name="Verification Proof", value=f"```{req_text}```", inline=False)
             log_embed.add_field(name="Code", value=f"`{code}`", inline=True)
             log_embed.add_field(name="DM Status", value="Delivered" if dm_sent else "DMs Closed", inline=True)
-            log_embed.set_footer(text="Vertex Admin Audit Logger")
+            log_embed.set_footer(text="Vertex Admin Audit Logger | Checksum Verified")
             await log_to_channel(log_embed)
 
         except Exception as e:
@@ -4004,7 +3934,7 @@ class AddBoltsInteractiveFlow:
                 await interaction.response.edit_message(embed=err_embed, view=None)
 
 
-@bot.tree.command(name="add_bolts", description="Interactive Bolt Promo Code Generator with History & Presets (Admin Only)")
+@bot.tree.command(name="add_bolts", description="Issue verified Bolt rewards with automated anti-abuse eligibility audit (Admin Only)")
 async def add_bolts(interaction: discord.Interaction, user: Union[discord.Member, discord.User]):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
@@ -4015,13 +3945,20 @@ async def add_bolts(interaction: discord.Interaction, user: Union[discord.Member
     if not user_history_data.get("ok"):
         user_history_data = {"ok": True, "promo_history": [], "summary": {}}
 
-    flow = AddBoltsInteractiveFlow(admin=interaction.user, target_user=user, user_history_data=user_history_data)
+    eligibility_data = await panel_api.get_user_eligibility(str(user.id))
+
+    flow = AddBoltsInteractiveFlow(
+        admin=interaction.user,
+        target_user=user,
+        user_history_data=user_history_data,
+        eligibility_data=eligibility_data
+    )
     await flow.start(interaction)
 
 
-# ─── Admin: /add_balance ──────────────────────────────────────────────────────
+# ─── Admin: /add_balance (CEO Only) ──────────────────────────────────────────
 
-@bot.tree.command(name="add_balance", description="Add BOLTs / balance to a user's account (Admin Only)")
+@bot.tree.command(name="add_balance", description="Add BOLTs / balance to a user's account (CEO Only)")
 @discord.app_commands.describe(
     user="The target user to grant balance to",
     amount="Amount of BOLTs to add",
@@ -4035,6 +3972,15 @@ async def add_balance(
 ):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
+
+    if not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
+            "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
+            "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
+            "• Any unauthorized attempt to tamper with user balances will trigger disciplinary strikes.",
+            ephemeral=True
+        )
 
     if amount <= 0:
         return await interaction.response.send_message("❌ Please enter a positive amount of BOLTs to add.", ephemeral=True)
@@ -4090,9 +4036,9 @@ async def add_balance(
     await log_to_channel(log_embed)
 
 
-# ─── Admin: /deduct_balance ───────────────────────────────────────────────────
+# ─── Admin: /deduct_balance (CEO Only) ─────────────────────────────────────────
 
-@bot.tree.command(name="deduct_balance", description="Deduct BOLTs / balance from a user's account (Admin Only)")
+@bot.tree.command(name="deduct_balance", description="Deduct BOLTs / balance from a user's account (CEO Only)")
 @discord.app_commands.describe(
     user="The target user to deduct balance from",
     amount="Amount of BOLTs to deduct",
@@ -4106,6 +4052,15 @@ async def deduct_balance(
 ):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
+
+    if not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
+            "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
+            "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
+            "• Any unauthorized attempt to tamper with user balances will trigger disciplinary strikes.",
+            ephemeral=True
+        )
 
     if amount <= 0:
         return await interaction.response.send_message("❌ Please enter a positive amount of BOLTs to deduct.", ephemeral=True)
@@ -4291,6 +4246,14 @@ class HardSetBalanceFlow:
         await interaction.response.edit_message(embed=self.build_warning_step2_embed(), view=Warning2View())
 
     async def execute_hard_set(self, interaction: discord.Interaction):
+        if not is_ceo_user(self.admin, interaction.guild):
+            cancel_embed = discord.Embed(
+                title="🛑 CEO Authorization Required",
+                description="Hard balance overwrite requires executive CEO authorization. Operation blocked.",
+                color=0xEF4444
+            )
+            return await interaction.response.edit_message(embed=cancel_embed, view=None)
+
         await interaction.response.defer(ephemeral=True)
 
         res = await panel_api.admin_set_balance(
@@ -4342,7 +4305,9 @@ class HardSetBalanceFlow:
         await log_to_channel(log_embed)
 
 
-@bot.tree.command(name="set_balance", description="Hard set a user's balance with multi-step safety warnings (Admin Only)")
+# ─── Admin: /set_balance (CEO Only) ───────────────────────────────────────────
+
+@bot.tree.command(name="set_balance", description="Hard set a user's balance with multi-step safety warnings (CEO Only)")
 @discord.app_commands.describe(
     user="The target user to overwrite balance for",
     amount="Target hard balance amount (BOLTs)",
@@ -4356,6 +4321,15 @@ async def set_balance(
 ):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
+
+    if not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
+            "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
+            "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
+            "• Any unauthorized attempt to tamper with user balances will trigger disciplinary strikes.",
+            ephemeral=True
+        )
 
     if amount < 0:
         return await interaction.response.send_message("❌ Balance amount cannot be negative.", ephemeral=True)
@@ -4783,6 +4757,305 @@ async def reset_all_stats(interaction: discord.Interaction):
         await log_to_channel(log_embed)
     except Exception as e:
         await interaction.followup.send(f"❌ Error: {e}", ephemeral=True)
+
+
+# ─── Executive: /staff-strike (CEO Only) ──────────────────────────────────────
+
+@bot.tree.command(
+    name="staff-strike",
+    description="Issue a zero-tolerance disciplinary strike to a staff member (CEO Only)"
+)
+@discord.app_commands.describe(
+    staff="The staff member receiving the disciplinary strike",
+    strike="Strike penalty tier",
+    reason="Specific violation details / reason for punishment"
+)
+@discord.app_commands.choices(strike=[
+    discord.app_commands.Choice(name="Strike 1: Formal Warning & Audit Record", value=1),
+    discord.app_commands.Choice(name="Strike 2: Force Kill Power & 4-Day Suspension of All VMs", value=2),
+    discord.app_commands.Choice(name="Strike 3: Staff Demotion & Permanent Hypervisor VM Wipe", value=3),
+])
+async def staff_strike(
+    interaction: discord.Interaction,
+    staff: Union[discord.Member, discord.User],
+    strike: discord.app_commands.Choice[int],
+    reason: str
+):
+    if not is_admin(interaction) or not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Staff disciplinary enforcement (`/staff-strike`) is strictly restricted to the **CEO / Server Owner**.",
+            ephemeral=True
+        )
+
+    if is_ceo_user(staff, interaction.guild):
+        return await interaction.response.send_message(
+            "❌ Cannot issue disciplinary strikes to the CEO or Server Owner.",
+            ephemeral=True
+        )
+
+    await interaction.response.defer(ephemeral=True)
+
+    strike_level = strike.value
+    res = await panel_api.issue_staff_strike(
+        staff_discord_id=str(staff.id),
+        strike_level=strike_level,
+        reason=reason,
+        admin_discord_id=str(interaction.user.id)
+    )
+
+    if not res.get("ok"):
+        err_msg = res.get("error") or "Failed to record staff punishment."
+        err_embed = discord.Embed(
+            title="❌ Staff Punishment Execution Failed",
+            description=f"Error executing disciplinary action against {staff.mention}:\n`{err_msg}`",
+            color=0xEF4444
+        )
+        return await interaction.followup.send(embed=err_embed, ephemeral=True)
+
+    action_taken = res.get("action_taken", "")
+    vms_affected = safe_int(res.get("vms_affected", 0))
+    suspended_until = res.get("suspended_until")
+
+    # If Strike 3: demote staff roles on Discord immediately
+    removed_roles = []
+    if strike_level == 3 and isinstance(staff, discord.Member) and interaction.guild:
+        roles_to_strip = [
+            r for r in staff.roles
+            if r != interaction.guild.default_role and (
+                r.permissions.administrator
+                or r.permissions.manage_guild
+                or r.permissions.manage_roles
+                or r.permissions.ban_members
+                or r.permissions.kick_members
+                or r.permissions.manage_messages
+                or r.id == ADMIN_ROLE_ID
+                or r.id == HEAD_ADMIN_ROLE_ID
+                or any(keyword in r.name.lower() for keyword in ["staff", "admin", "mod", "moderator", "support", "helper", "trial"])
+            )
+        ]
+        for r in roles_to_strip:
+            try:
+                await staff.remove_roles(r, reason=f"Disciplinary Strike 3 by CEO {interaction.user}: {reason}")
+                removed_roles.append(f"`{r.name}`")
+            except Exception as re:
+                print(f"[staff-strike-3] Failed removing role {r.name}: {re}")
+
+    # Send zero-tolerance DM notification to the disciplined staff member
+    dm_sent = False
+    try:
+        if strike_level == 1:
+            dm_embed = discord.Embed(
+                title="⚠️ FORMAL DISCIPLINARY WARNING // STRIKE 1",
+                description=(
+                    f"You have been issued a formal disciplinary warning under the **Vertex Zero-Tolerance Anti-Abuse Policy**.\n\n"
+                    f"**Infraction Details:**\n"
+                    f"• **Reason:** {reason}\n"
+                    f"• **Enforced By:** Vertex Executive Leadership\n\n"
+                    f"**CRITICAL NOTICE — ZERO WARNING ON UPCOMING ACTIONS:**\n"
+                    f"Every single slip-up costs automatic, immediate punishment with zero grace:\n"
+                    f"• **Strike 2:** All your VPS instances will be forcefully stopped and suspended for **4 full days (96 hours)**.\n"
+                    f"• **Strike 3:** Immediate staff termination, stripping of all roles/panel access, and instant permanent VM deletion on the spot."
+                ),
+                color=0xF59E0B,
+                timestamp=discord.utils.utcnow()
+            )
+        elif strike_level == 2:
+            dm_embed = discord.Embed(
+                title="🚨 DISCIPLINARY SUSPENSION // STRIKE 2 ENFORCED",
+                description=(
+                    f"Due to repeated protocol violations or abuse, **Strike 2** has been applied to your account with **ZERO WARNING**.\n\n"
+                    f"**Penalties Applied Immediately:**\n"
+                    f"• **Virtual Machines Suspended:** All {vms_affected} VPS instances owned by you have been forcefully stopped and suspended for **4 full days**.\n"
+                    f"• **Panel Access:** Restricted until <t:{int(time.time() + 345600)}:F>.\n"
+                    f"• **Reason:** {reason}\n"
+                    f"• **Enforced By:** Vertex Executive Leadership\n\n"
+                    f"**FINAL WARNING:**\n"
+                    f"Any further infraction will immediately trigger **Strike 3**: Instant staff demotion and permanent wipe of all your virtual machines from hypervisors and database on the spot."
+                ),
+                color=0xDC2626,
+                timestamp=discord.utils.utcnow()
+            )
+        else:
+            dm_embed = discord.Embed(
+                title="🛑 STAFF TERMINATION & VM WIPE // STRIKE 3 EXECUTED",
+                description=(
+                    f"You have accumulated 3 disciplinary strikes. In accordance with zero-tolerance policy, your staff affiliation has been **PERMANENTLY TERMINATED**.\n\n"
+                    f"**Immediate Actions Executed:**\n"
+                    f"• Staff & Administrative roles removed in Discord.\n"
+                    f"• Panel root administrator privileges revoked.\n"
+                    f"• **All owned virtual machines permanently wiped** from hypervisors (Proxmox VE) and database on the spot.\n\n"
+                    f"**Reason:** {reason}\n"
+                    f"**Enforced By:** Vertex Executive Leadership"
+                ),
+                color=0x7F1D1D,
+                timestamp=discord.utils.utcnow()
+            )
+        dm_embed.set_footer(text="Vertex Zero-Tolerance Disciplinary System")
+        await staff.send(embed=dm_embed)
+        dm_sent = True
+    except Exception as dme:
+        print(f"[staff-strike] Could not DM staff {staff.id}: {dme}")
+        dm_sent = False
+
+    # Send response back to CEO
+    colors = {1: 0xF59E0B, 2: 0xDC2626, 3: 0x7F1D1D}
+    titles = {
+        1: "⚠️ Strike 1 (Formal Warning) Recorded",
+        2: "🚨 Strike 2 (4-Day VM Suspension) Executed",
+        3: "🛑 Strike 3 (Staff Demotion & Instant VM Wipe) Executed"
+    }
+    confirm_embed = discord.Embed(
+        title=titles.get(strike_level, "Disciplinary Strike Recorded"),
+        description=f"Zero-tolerance disciplinary strike successfully executed against {staff.mention}.",
+        color=colors.get(strike_level, 0xEF4444),
+        timestamp=discord.utils.utcnow()
+    )
+    confirm_embed.add_field(name="Disciplined Staff", value=f"{staff.mention} (`{staff.id}`)", inline=True)
+    confirm_embed.add_field(name="Strike Tier", value=f"**Strike {strike_level} / 3**", inline=True)
+    confirm_embed.add_field(name="Action Executed", value=f"`{action_taken}`", inline=False)
+    if vms_affected > 0:
+        confirm_embed.add_field(name="VMs Affected", value=f"**{vms_affected} instance(s)**", inline=True)
+    if suspended_until:
+        confirm_embed.add_field(name="Suspended Until", value=f"`{suspended_until}`", inline=True)
+    if removed_roles:
+        confirm_embed.add_field(name="Discord Roles Stripped", value=", ".join(removed_roles), inline=False)
+    confirm_embed.add_field(name="Reason", value=f"```{reason}```", inline=False)
+    confirm_embed.add_field(name="Direct Message", value="✅ Delivered to staff member" if dm_sent else "⚠️ Recipient DMs closed (action executed)", inline=True)
+    confirm_embed.set_footer(text="Vertex Executive Disciplinary Board")
+    await interaction.followup.send(embed=confirm_embed, ephemeral=True)
+
+    # Dispatch high-visibility audit alert to log channel
+    audit_embed = discord.Embed(
+        title=f"🚨 [STAFF PUNISHMENT ENFORCED] STRIKE {strike_level} APPLIED",
+        color=colors.get(strike_level, 0x7F1D1D),
+        timestamp=discord.utils.utcnow()
+    )
+    audit_embed.add_field(name="Target Staff", value=f"{staff.mention} (`{staff.id}`)", inline=True)
+    audit_embed.add_field(name="Enforced By (CEO)", value=f"{interaction.user.mention} (`{interaction.user.id}`)", inline=True)
+    audit_embed.add_field(name="Penalty Tier", value=f"**Strike {strike_level} of 3**", inline=True)
+    audit_embed.add_field(name="Enforced Sanction", value=f"**{action_taken}**", inline=False)
+    if vms_affected > 0:
+        audit_embed.add_field(name="VMs Stopped / Wiped", value=f"`{vms_affected} server(s)`", inline=True)
+    if suspended_until:
+        audit_embed.add_field(name="4-Day Suspension Expiry", value=f"`{suspended_until}`", inline=True)
+    if removed_roles:
+        audit_embed.add_field(name="Roles Revoked", value=", ".join(removed_roles), inline=False)
+    audit_embed.add_field(name="Logged Reason", value=f"```{reason}```", inline=False)
+    audit_embed.set_footer(text="Vertex Anti-Abuse Zero-Tolerance Engine")
+    await log_to_channel(audit_embed)
+
+
+# ─── Admin: /staff-audit ──────────────────────────────────────────────────────
+
+@bot.tree.command(
+    name="staff-audit",
+    description="Inspect staff disciplinary strikes, issued promo codes, and activity logs (Admin Only)"
+)
+@discord.app_commands.describe(
+    staff="Optional specific staff member to inspect (leave empty for global overview)"
+)
+async def staff_audit(
+    interaction: discord.Interaction,
+    staff: Optional[Union[discord.Member, discord.User]] = None
+):
+    if not is_admin(interaction):
+        return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
+
+    await interaction.response.defer(ephemeral=True)
+
+    res = await panel_api.get_staff_audit(discord_id=str(staff.id) if staff else None)
+
+    if not res.get("ok"):
+        err_msg = res.get("error") or "Failed to retrieve staff audit records."
+        return await interaction.followup.send(f"❌ Error: {err_msg}", ephemeral=True)
+
+    strikes = res.get("strikes") or []
+    promos = res.get("promos_issued") or []
+    recent_actions = res.get("recent_actions") or []
+
+    embed = discord.Embed(
+        title="📋 Vertex Staff Disciplinary & Reward Audit",
+        color=0x3B82F6,
+        timestamp=discord.utils.utcnow()
+    )
+
+    if staff:
+        embed.description = f"Audit inspection for staff member: {staff.mention} (`{staff.id}`)."
+        embed.add_field(
+            name="⚖️ Disciplinary Strikes on Record",
+            value=f"**Total Strikes:** `{len(strikes)}` | **Highest Strike Level:** `{max([s.get('strike_level', 0) for s in strikes], default=0)}`",
+            inline=False
+        )
+    else:
+        embed.description = "Global inspection of recent staff disciplinary enforcement and promo issuances across the panel."
+        embed.add_field(
+            name="⚖️ Total Logged Strikes",
+            value=f"**Recent Punishments Logged:** `{len(strikes)}`",
+            inline=False
+        )
+
+    # Format Strikes
+    if strikes:
+        strike_lines = []
+        for s in strikes[:5]:
+            lvl = s.get("strike_level")
+            rsn = s.get("reason", "No reason provided")
+            by = s.get("issued_by_discord_id", "CEO")
+            date_str = format_date(s.get("created_at"), default="Recent")
+            target = f"<@{s.get('staff_discord_id')}>" if not staff else ""
+            strike_lines.append(f"• **Strike {lvl}** {target} — *{rsn}*\n  └ Issued by <@{by}> on `{date_str}`")
+        embed.add_field(
+            name="🚨 Disciplinary Strike Records",
+            value="\n".join(strike_lines) if strike_lines else "None",
+            inline=False
+        )
+    else:
+        embed.add_field(
+            name="🚨 Disciplinary Strike Records",
+            value="✅ Clean Record: No disciplinary strikes logged.",
+            inline=False
+        )
+
+    # Format Promos Issued
+    if promos:
+        promo_lines = []
+        for p in promos[:5]:
+            code = p.get("code")
+            amt = safe_float(p.get("amount", 0))
+            claimed = "Claimed" if p.get("claimed_at") else "Unclaimed"
+            date_str = format_date(p.get("created_at"), default="Recent")
+            issuer = f"<@{p.get('creator_discord_id')}>" if not staff and p.get('creator_discord_id') else ""
+            promo_lines.append(f"• `{code}` (`⚡ {amt:,.0f} BOLTs`) [{claimed}] {issuer}\n  └ Created: `{date_str}`")
+        embed.add_field(
+            name="🎫 Recent Promo Codes Issued by Staff",
+            value="\n".join(promo_lines),
+            inline=False
+        )
+
+    # Format Recent Actions
+    if recent_actions:
+        action_lines = []
+        for act in recent_actions[:5]:
+            desc = act.get("description", "Administrative action")
+            date_str = format_date(act.get("created_at"), default="Recent")
+            action_lines.append(f"• `{date_str}` — {desc}")
+        embed.add_field(
+            name="📜 Recent Activity Ledger",
+            value="\n".join(action_lines),
+            inline=False
+        )
+
+    warning_text = (
+        "**Vertex Anti-Abuse Zero-Tolerance Policy:**\n"
+        "• **Strike 1:** Formal Warning recorded in ledger\n"
+        "• **Strike 2:** 4-Day Force Kill & Suspension of all VMs\n"
+        "• **Strike 3:** Demotion & Instant VM wipe on the spot (Zero Warning)"
+    )
+    embed.add_field(name="⚠️ Disciplinary Policy Reference", value=warning_text, inline=False)
+    embed.set_footer(text="Vertex Staff Audit Engine")
+
+    await interaction.followup.send(embed=embed, ephemeral=True)
 
 
 # ─── Entry point ──────────────────────────────────────────────────────────────

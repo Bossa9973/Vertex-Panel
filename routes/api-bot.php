@@ -56,6 +56,17 @@ Route::get('/user-history/{identifier}', [BotApiController::class, 'getUserHisto
 Route::post('/transaction',           [BotApiController::class, 'getTransactionDetails']);
 Route::get('/transaction/{identifier}', [BotApiController::class, 'getTransactionDetails']);
 
+// Plans, Rewards, & User Eligibility (for /add_bolts dynamic validation)
+Route::get('/plans-and-rewards',      [BotApiController::class, 'getPlansAndRewards']);
+Route::post('/plans-and-rewards',     [BotApiController::class, 'getPlansAndRewards']);
+Route::post('/user-eligibility',      [BotApiController::class, 'getUserEligibility']);
+
+// Staff 3-Strike Punishment & Audit System
+Route::post('/admin/staff-strike',            [BotApiController::class, 'issueStaffStrike']);
+Route::get('/admin/staff-audit/{discordId?}', [BotApiController::class, 'getStaffAudit']);
+Route::post('/admin/staff-audit',             [BotApiController::class, 'getStaffAudit']);
+Route::post('/admin/staff-unsuspend-sweep',   [BotApiController::class, 'sweepStaffSuspensions']);
+
 // VM Deletion (for /vm-delete interactive workflow)
 Route::post('/admin/delete-vm',       [BotApiController::class, 'deleteVm']);
 

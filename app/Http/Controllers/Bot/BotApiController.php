@@ -4,14 +4,22 @@ namespace Convoy\Http\Controllers\Bot;
 
 use Convoy\Enums\Server\BackupCompressionType;
 use Convoy\Enums\Server\BackupMode;
+use Convoy\Enums\Server\PowerAction;
+use Convoy\Enums\Server\Status;
+use Convoy\Enums\Server\SuspensionAction;
 use Convoy\Exceptions\Service\Backup\TooManyBackupsException;
 use Convoy\Http\Controllers\Controller;
 use Convoy\Models\ActivityLog;
 use Convoy\Models\CreditTransaction;
 use Convoy\Models\Node;
 use Convoy\Models\Server;
+use Convoy\Models\StaffPunishment;
 use Convoy\Models\User;
+use Convoy\Models\VpsPlan;
+use Convoy\Repositories\Proxmox\Server\ProxmoxPowerRepository;
 use Convoy\Services\Backups\BackupCreationService;
+use Convoy\Services\Servers\ServerDeletionService;
+use Convoy\Services\Servers\ServerSuspensionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -1434,6 +1442,12 @@ class BotApiController extends Controller
      * Look up detailed info on a transaction / reference ID.
      * GET /api/bot/transaction/{identifier} or POST /api/bot/transaction
      */
+    /**
+     * Look up detailed info on a transaction / reference ID / promo code / server.
+     * Universal Smart Lookup: supports TX#123, #123, 123, RENEW-XXXX, DEPLOY-XXXX,
+     * PROMO-XXXX, VMID, UUID, server names, and activity logs.
+     * GET /api/bot/transaction/{identifier} or POST /api/bot/transaction
+     */
     public function getTransactionDetails(Request $request, ?string $identifier = null): JsonResponse
     {
         $this->ensureTablesExist();
@@ -1442,18 +1456,31 @@ class BotApiController extends Controller
         if (empty($rawQuery)) {
             return response()->json([
                 'ok'    => false,
-                'error' => 'Please provide a transaction ID or reference (e.g. RENEW-5OBDSIRG).',
+                'error' => 'Please provide a transaction ID, reference ID, promo code, or server identifier.',
             ], 422);
         }
 
-        $tx = CreditTransaction::where('reference_id', $rawQuery)
-            ->orWhere('id', is_numeric($rawQuery) ? (int) $rawQuery : -1)
-            ->first();
+        // Clean prefixes for numeric queries: e.g. "TX#142", "#142", "tx-142", "TX: 142"
+        $cleanNumeric = preg_replace('/^(?:tx[#\-_:\s]*|#)/i', '', $rawQuery);
+        $cleanNumeric = trim($cleanNumeric);
+        $numericId = is_numeric($cleanNumeric) ? (int) $cleanNumeric : null;
 
-        // If not found directly, check promo codes
+        // 1. Direct query in CreditTransaction (case-insensitive reference or numeric ID)
+        $tx = CreditTransaction::where(function ($q) use ($rawQuery, $numericId) {
+            $q->whereRaw('LOWER(reference_id) = ?', [strtolower($rawQuery)]);
+            if ($numericId !== null) {
+                $q->orWhere('id', $numericId);
+            }
+        })->first();
+
+        // 2. Check Promo Codes (both redeemed and unredeemed)
         $promo = null;
         if (!$tx) {
-            $promo = DB::table('promo_codes')->where('code', $rawQuery)->first();
+            $promo = DB::table('promo_codes')
+                ->whereRaw('LOWER(code) = ?', [strtolower($rawQuery)])
+                ->orWhereRaw('LOWER(code) = ?', [strtolower(str_replace('PROMO-', '', $rawQuery))])
+                ->first();
+
             if ($promo && $promo->user_id) {
                 $tx = CreditTransaction::where('user_id', $promo->user_id)
                     ->where(function ($q) use ($promo) {
@@ -1464,55 +1491,74 @@ class BotApiController extends Controller
             }
         }
 
+        // 3. Fallback: Search by Server (VMID, ID, UUID short, UUID, Name, Hostname)
+        $serverMatch = null;
         if (!$tx && !$promo) {
-            // Also check activity_logs properties
-            $activityLog = ActivityLog::where('properties->reference_id', $rawQuery)
-                ->orWhere('properties->tx_id', $rawQuery)
+            $serverMatch = Server::with(['node.location', 'addresses', 'user'])
+                ->where(function ($q) use ($rawQuery, $numericId) {
+                    if ($numericId !== null) {
+                        $q->where('vmid', $numericId)->orWhere('id', $numericId);
+                    }
+                    $q->orWhere('uuid_short', $rawQuery)
+                      ->orWhere('uuid', $rawQuery)
+                      ->orWhereRaw('LOWER(name) = ?', [strtolower($rawQuery)])
+                      ->orWhereRaw('LOWER(hostname) = ?', [strtolower($rawQuery)]);
+                })
                 ->first();
 
-            if (!$activityLog) {
-                return response()->json([
-                    'ok'    => false,
-                    'error' => "Transaction or reference ID '{$rawQuery}' was not found.",
-                ], 404);
+            if ($serverMatch) {
+                // Find latest deployment or renewal transaction for this server
+                $tx = CreditTransaction::where('user_id', $serverMatch->user_id)
+                    ->where(function ($q) use ($serverMatch) {
+                        $q->where('description', 'like', "%{$serverMatch->name}%")
+                          ->orWhere('description', 'like', "%{$serverMatch->uuid_short}%");
+                    })
+                    ->orderBy('id', 'desc')
+                    ->first();
             }
-
-            $actor = $activityLog->actor_id ? User::find($activityLog->actor_id) : null;
-            $props = $activityLog->properties ? $activityLog->properties->toArray() : [];
-
-            return response()->json([
-                'ok'          => true,
-                'transaction' => [
-                    'id'           => $activityLog->id,
-                    'reference_id' => $rawQuery,
-                    'amount'       => (float) ($props['amount'] ?? $props['price'] ?? $props['cost'] ?? 0),
-                    'type'         => $activityLog->event,
-                    'description'  => $activityLog->description,
-                    'created_at'   => $activityLog->created_at ? $activityLog->created_at->toIso8601String() : null,
-                    'timestamp'    => $activityLog->created_at ? $activityLog->created_at->timestamp : time(),
-                ],
-                'user'        => $actor ? [
-                    'id'               => $actor->id,
-                    'name'             => $actor->name,
-                    'email'            => $actor->email,
-                    'discord_id'       => $actor->discord_id,
-                    'discord_username' => $actor->discord_username,
-                    'credits'          => (float) $actor->credits,
-                    'root_admin'       => (bool) $actor->root_admin,
-                ] : null,
-                'server'      => null,
-                'promo'       => null,
-                'lifecycle'   => [],
-            ]);
         }
 
-        /** @var User|null $user */
-        $user = $tx ? User::find($tx->user_id) : ($promo && $promo->user_id ? User::find($promo->user_id) : null);
+        // 4. Fallback: Activity Logs
+        $activityLog = null;
+        if (!$tx && !$promo && !$serverMatch) {
+            $activityLog = ActivityLog::where(function ($q) use ($rawQuery) {
+                $q->where('properties->reference_id', $rawQuery)
+                  ->orWhere('properties->tx_id', $rawQuery)
+                  ->orWhere('properties->server_name', $rawQuery)
+                  ->orWhere('description', 'like', "%{$rawQuery}%");
+            })
+            ->orderBy('id', 'desc')
+            ->first();
+        }
 
-        // Extract server name from description or related activity logs
-        $serverName = null;
-        $desc = $tx->description ?? '';
-        if (preg_match('/(?:Deployed VPS:\s*|Renewed VPS Instance:\s*|VPS server \')([^\'|(]+)/i', $desc, $matches)) {
+        if (!$tx && !$promo && !$serverMatch && !$activityLog) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Transaction, promo code, or server record matching '{$rawQuery}' was not found in the system.",
+            ], 404);
+        }
+
+        // Resolve associated user
+        /** @var User|null $user */
+        $user = null;
+        if ($tx && $tx->user_id) {
+            $user = User::find($tx->user_id);
+        } elseif ($serverMatch && $serverMatch->user) {
+            $user = $serverMatch->user;
+        } elseif ($promo) {
+            if ($promo->user_id) {
+                $user = User::find($promo->user_id);
+            } elseif (!empty($promo->discord_id)) {
+                $user = User::where('discord_id', $promo->discord_id)->first();
+            }
+        } elseif ($activityLog && $activityLog->actor_id) {
+            $user = User::find($activityLog->actor_id);
+        }
+
+        // Extract server name from description, matched server, or activity logs
+        $serverName = $serverMatch?->name;
+        $desc = $tx->description ?? ($activityLog->description ?? '');
+        if (!$serverName && preg_match('/(?:Deployed VPS:\s*|Renewed VPS Instance:\s*|VPS server \')([^\'|(]+)/i', $desc, $matches)) {
             $serverName = trim($matches[1]);
         }
 
@@ -1523,20 +1569,23 @@ class BotApiController extends Controller
                 ->where('actor_type', User::class);
 
             if ($tx && $tx->created_at) {
-                $windowStart = Carbon::parse($tx->created_at)->subMinutes(15);
-                $windowEnd   = Carbon::parse($tx->created_at)->addMinutes(15);
+                $windowStart = Carbon::parse($tx->created_at)->subMinutes(30);
+                $windowEnd   = Carbon::parse($tx->created_at)->addMinutes(30);
                 $logQuery->whereBetween('created_at', [$windowStart, $windowEnd]);
             }
 
-            $relatedLogs = $logQuery->get();
+            $relatedLogs = $logQuery->orderBy('id', 'desc')->take(10)->get();
         }
 
-        // Try resolving server from serverName or subject
-        $server = null;
-        if ($serverName && $user) {
-            $server = Server::with(['node', 'addresses'])
+        // Try resolving server from serverName or related logs if not already matched
+        $server = $serverMatch;
+        if (!$server && $serverName && $user) {
+            $server = Server::with(['node.location', 'addresses'])
                 ->where('user_id', $user->id)
-                ->where('name', $serverName)
+                ->where(function ($q) use ($serverName) {
+                    $q->where('name', $serverName)
+                      ->orWhereRaw('LOWER(name) = ?', [strtolower($serverName)]);
+                })
                 ->first();
         }
 
@@ -1544,12 +1593,15 @@ class BotApiController extends Controller
             foreach ($relatedLogs as $l) {
                 $props = $l->properties ? $l->properties->toArray() : [];
                 if (!empty($props['server_name'])) {
-                    $serverName = $props['server_name'];
-                    $server = Server::with(['node', 'addresses'])
+                    $sName = $props['server_name'];
+                    $server = Server::with(['node.location', 'addresses'])
                         ->where('user_id', $user->id)
-                        ->where('name', $serverName)
+                        ->where('name', $sName)
                         ->first();
-                    if ($server) break;
+                    if ($server) {
+                        $serverName = $sName;
+                        break;
+                    }
                 }
             }
         }
@@ -1570,6 +1622,10 @@ class BotApiController extends Controller
                 $planName = trim($pMatches[1]);
             }
 
+            $realIp = $server->addresses->first()?->address ?? $server->addresses->first()?->ip ?? $server->node?->fqdn ?? 'N/A';
+            $loc = $server->node?->location;
+            $locName = $loc ? ($loc->description ?: $loc->short_code) : ($server->node?->name ?? 'Default Location');
+
             $serverInfo = [
                 'server_exists'       => true,
                 'id'                  => $server->id,
@@ -1578,10 +1634,12 @@ class BotApiController extends Controller
                 'vmid'                => $server->vmid,
                 'name'                => $server->name,
                 'hostname'            => $server->hostname,
-                'status'              => $status, // 'in_use', 'suspended', 'expired', 'installing'
+                'status'              => $status,
                 'node_name'           => $server->node?->name ?? 'Primary Node',
                 'node_ip'             => $server->node?->fqdn ?? 'N/A',
-                'ip_address'          => $server->addresses->first()?->ip ?? $server->node?->fqdn ?? 'N/A',
+                'location'            => $locName,
+                'ip_address'          => $realIp,
+                'ip'                  => $realIp,
                 'cpu_cores'           => (float) $server->cpu,
                 'memory_mb'           => $ramMb,
                 'disk_mb'             => $diskMb,
@@ -1659,25 +1717,53 @@ class BotApiController extends Controller
             ];
         });
 
-        return response()->json([
-            'ok'          => true,
-            'transaction' => $tx ? [
+        $txResponse = null;
+        if ($tx) {
+            $txResponse = [
                 'id'           => $tx->id,
-                'reference_id' => $tx->reference_id,
+                'reference_id' => $tx->reference_id ?: "TX#{$tx->id}",
                 'amount'       => (float) $tx->amount,
                 'type'         => $tx->type,
                 'description'  => $tx->description,
                 'created_at'   => $tx->created_at ? $tx->created_at->toIso8601String() : null,
                 'timestamp'    => $tx->created_at ? $tx->created_at->timestamp : time(),
-            ] : [
+            ];
+        } elseif ($promo) {
+            $txResponse = [
+                'id'           => 0,
+                'reference_id' => $promo->code,
+                'amount'       => (float) $promo->amount,
+                'type'         => 'promo',
+                'description'  => "Promo Code: " . ($promo->reason ?: 'Admin Gift'),
+                'created_at'   => $promo->created_at,
+                'timestamp'    => strtotime($promo->created_at ?: 'now'),
+            ];
+        } elseif ($activityLog) {
+            $aProps = $activityLog->properties ? $activityLog->properties->toArray() : [];
+            $txResponse = [
+                'id'           => $activityLog->id,
+                'reference_id' => $rawQuery,
+                'amount'       => (float) ($aProps['amount'] ?? $aProps['price'] ?? $aProps['cost'] ?? 0),
+                'type'         => $activityLog->event,
+                'description'  => $activityLog->description,
+                'created_at'   => $activityLog->created_at ? $activityLog->created_at->toIso8601String() : null,
+                'timestamp'    => $activityLog->created_at ? $activityLog->created_at->timestamp : time(),
+            ];
+        } elseif ($serverInfo) {
+            $txResponse = [
                 'id'           => 0,
                 'reference_id' => $rawQuery,
-                'amount'       => $promo ? (float) $promo->amount : 0,
-                'type'         => 'promo',
-                'description'  => 'Promo Code Gift',
-                'created_at'   => $promo ? $promo->created_at : null,
-                'timestamp'    => $promo ? strtotime($promo->created_at) : time(),
-            ],
+                'amount'       => -(float) ($serverInfo['price_when_bought'] ?? 0),
+                'type'         => 'server_record',
+                'description'  => "Server: {$serverInfo['name']} ({$serverInfo['plan_name']})",
+                'created_at'   => $serverInfo['server_created_at'],
+                'timestamp'    => strtotime($serverInfo['server_created_at'] ?: 'now'),
+            ];
+        }
+
+        return response()->json([
+            'ok'          => true,
+            'transaction' => $txResponse,
             'user'        => $user ? [
                 'id'               => $user->id,
                 'name'             => $user->name,
@@ -1691,6 +1777,456 @@ class BotApiController extends Controller
             'server'      => $serverInfo,
             'promo'       => $promoInfo,
             'lifecycle'   => $lifecycleLogs->values(),
+        ]);
+    }
+
+    /**
+     * Get available earn award tasks and VPS plans with prices in BOLTs.
+     * GET/POST /api/bot/plans-and-rewards
+     */
+    public function getPlansAndRewards(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $plans = VpsPlan::forPlatform()->orderBy('price', 'asc')->get()->map(function ($p) {
+            return [
+                'id'          => $p->id,
+                'name'        => $p->name,
+                'price_bolts' => (float) $p->price,
+                'cpu'         => (float) $p->cpu,
+                'ram_mb'      => (int) $p->ram,
+                'disk_gb'     => (int) $p->disk,
+            ];
+        });
+
+        $awardTasks = [
+            [
+                'key'            => 'invites_15',
+                'category'       => 'invites',
+                'title'          => '15 Verified Invites',
+                'reward_bolts'   => 3000.0,
+                'target_count'   => 15,
+                'description'    => 'Invite 15 verified members to our Discord community',
+            ],
+            [
+                'key'            => 'invites_25',
+                'category'       => 'invites',
+                'title'          => '25 Verified Invites',
+                'reward_bolts'   => 5000.0,
+                'target_count'   => 25,
+                'description'    => 'Invite 25 verified members to our Discord community',
+            ],
+            [
+                'key'            => 'boost_1',
+                'category'       => 'boosts',
+                'title'          => '1× Server Boost',
+                'reward_bolts'   => 3000.0,
+                'target_count'   => 1,
+                'description'    => 'Boost our Discord server 1 time',
+            ],
+            [
+                'key'            => 'boost_2',
+                'category'       => 'boosts',
+                'title'          => '2× Server Boosts',
+                'reward_bolts'   => 5000.0,
+                'target_count'   => 2,
+                'description'    => 'Boost our Discord server 2 times',
+            ],
+        ];
+
+        return response()->json([
+            'ok'          => true,
+            'award_tasks' => $awardTasks,
+            'vps_plans'   => $plans,
+        ]);
+    }
+
+    /**
+     * Compute dynamic verified reward eligibility for a target Discord user.
+     * Checks real invite stats, boosts, and previous claims in the dashboard.
+     * POST /api/bot/user-eligibility   { discord_id }
+     */
+    public function getUserEligibility(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $request->validate([
+            'discord_id' => 'required|string|max:32',
+        ]);
+
+        $discordId = (string) $request->input('discord_id');
+        $user = User::where('discord_id', $discordId)->first();
+
+        // 1. Live stats
+        $stats = DB::table('discord_stats')->where('discord_id', $discordId)->first();
+        $messageCount = $stats ? (int) $stats->messages : 0;
+        $boostCount   = $stats ? (int) $stats->boosts : 0;
+
+        // 2. Verified invites
+        $validInvites = (int) DB::table('discord_invited_users')
+            ->where('inviter_discord_id', $discordId)
+            ->where('is_fake', false)
+            ->count();
+
+        // 3. Previous claims (from discord_claims and promo_codes)
+        $claimedKeys = collect();
+        if ($user) {
+            $claims = DB::table('discord_claims')->where('user_id', $user->id)->pluck('task_key');
+            $claimedKeys = $claimedKeys->merge($claims);
+        }
+        $claimedDiscord = DB::table('discord_claims')->where('discord_id', $discordId)->pluck('task_key');
+        $claimedKeys = $claimedKeys->merge($claimedDiscord)->unique();
+
+        $claimedPromos = DB::table('promo_codes')
+            ->where('discord_id', $discordId)
+            ->where('revoked', false)
+            ->get();
+
+        foreach ($claimedPromos as $p) {
+            $r = strtolower($p->reason ?? '');
+            if (str_contains($r, '15 invite')) $claimedKeys->push('invites_15');
+            if (str_contains($r, '25 invite')) $claimedKeys->push('invites_25');
+            if (str_contains($r, '1x boost') || str_contains($r, '1 boost')) $claimedKeys->push('boost_1');
+            if (str_contains($r, '2x boost') || str_contains($r, '2 boost')) $claimedKeys->push('boost_2');
+        }
+        $claimedKeys = $claimedKeys->unique()->values();
+
+        // 4. Build Milestones Eligibility List
+        $milestones = [
+            [
+                'key'            => 'invites_15',
+                'category'       => 'invites',
+                'title'          => '15 Verified Invites',
+                'amount'         => 3000,
+                'target_count'   => 15,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_15'),
+                'eligible'       => ($validInvites >= 15 && !$claimedKeys->contains('invites_15')),
+                'requirement'    => "Requires 15 verified invites (User has {$validInvites})",
+            ],
+            [
+                'key'            => 'invites_25',
+                'category'       => 'invites',
+                'title'          => '25 Verified Invites',
+                'amount'         => 5000,
+                'target_count'   => 25,
+                'current_count'  => $validInvites,
+                'already_claimed'=> $claimedKeys->contains('invites_25'),
+                'eligible'       => ($validInvites >= 25 && !$claimedKeys->contains('invites_25')),
+                'requirement'    => "Requires 25 verified invites (User has {$validInvites})",
+            ],
+            [
+                'key'            => 'boost_1',
+                'category'       => 'boosts',
+                'title'          => '1× Server Boost',
+                'amount'         => 3000,
+                'target_count'   => 1,
+                'current_count'  => $boostCount,
+                'already_claimed'=> $claimedKeys->contains('boost_1'),
+                'eligible'       => ($boostCount >= 1 && !$claimedKeys->contains('boost_1')),
+                'requirement'    => "Requires 1 active server boost (User has {$boostCount})",
+            ],
+            [
+                'key'            => 'boost_2',
+                'category'       => 'boosts',
+                'title'          => '2× Server Boosts',
+                'amount'         => 5000,
+                'target_count'   => 2,
+                'current_count'  => $boostCount,
+                'already_claimed'=> $claimedKeys->contains('boost_2'),
+                'eligible'       => ($boostCount >= 2 && !$claimedKeys->contains('boost_2')),
+                'requirement'    => "Requires 2 active server boosts (User has {$boostCount})",
+            ],
+        ];
+
+        return response()->json([
+            'ok'               => true,
+            'user'             => $user ? [
+                'id'      => $user->id,
+                'name'    => $user->name,
+                'email'   => $user->email,
+                'credits' => (float) $user->credits,
+            ] : null,
+            'stats'            => [
+                'valid_invites' => $validInvites,
+                'server_boosts' => $boostCount,
+                'messages'      => $messageCount,
+            ],
+            'claimed_keys'     => $claimedKeys,
+            'milestones'       => $milestones,
+            'has_any_eligible' => collect($milestones)->contains('eligible', true),
+        ]);
+    }
+
+    /**
+     * CEO Command: Issue staff disciplinary strike.
+     * Strike 1: Formal Warning logged.
+     * Strike 2: All staff VMs stopped and suspended for 4 days.
+     * Strike 3: Staff demotion (root_admin = 0) and immediate VM wipe on Proxmox + DB.
+     * POST /api/bot/admin/staff-strike
+     */
+    public function issueStaffStrike(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'staff_discord_id'    => 'required|string|max:32',
+            'strike_level'        => 'required|integer|in:1,2,3',
+            'reason'              => 'required|string|max:1000',
+            'admin_discord_id'    => 'required|string|max:32',
+        ]);
+
+        $staffDiscordId = (string) $validated['staff_discord_id'];
+        $strikeLevel    = (int) $validated['strike_level'];
+        $reason         = (string) $validated['reason'];
+        $adminDiscordId = (string) $validated['admin_discord_id'];
+
+        $staffUser = User::where('discord_id', $staffDiscordId)->first();
+        $actionTaken = '';
+        $vmIdsAffected = [];
+        $suspendedUntil = null;
+
+        if ($strikeLevel === 1) {
+            $actionTaken = 'Formal Warning issued and recorded in audit ledger';
+            try {
+                \Convoy\Facades\Activity::event('admin:staff-strike-1')
+                    ->description("CEO <@{$adminDiscordId}> issued Strike 1 (Formal Warning) to staff <@{$staffDiscordId}>. Reason: {$reason}")
+                    ->property([
+                        'strike_level'     => 1,
+                        'staff_discord_id' => $staffDiscordId,
+                        'staff_user_id'    => $staffUser?->id,
+                        'reason'           => $reason,
+                        'issued_by'        => $adminDiscordId,
+                    ])
+                    ->log();
+            } catch (\Throwable) {}
+        } elseif ($strikeLevel === 2) {
+            $suspendedUntil = Carbon::now()->addDays(4);
+            $actionTaken = 'Strike 2: All owned VMs stopped & suspended for 4 days';
+
+            if ($staffUser) {
+                $staffUser->suspended_until = $suspendedUntil;
+                $staffUser->save();
+
+                $servers = Server::where('user_id', $staffUser->id)->get();
+                $suspensionService = app(ServerSuspensionService::class);
+                $powerRepo = app(ProxmoxPowerRepository::class);
+
+                foreach ($servers as $srv) {
+                    $vmIdsAffected[] = $srv->id;
+                    try {
+                        $powerRepo->setServer($srv)->send(PowerAction::KILL);
+                    } catch (\Throwable $pe) {
+                        Log::warning("[staff-strike-2] VM kill power failed for server {$srv->id}: " . $pe->getMessage());
+                    }
+
+                    try {
+                        $suspensionService->toggle($srv, SuspensionAction::SUSPEND);
+                    } catch (\Throwable $se) {
+                        $srv->update(['status' => Status::SUSPENDED->value, 'suspended_at' => Carbon::now()]);
+                    }
+                }
+            }
+
+            try {
+                \Convoy\Facades\Activity::event('admin:staff-strike-2')
+                    ->description("CEO <@{$adminDiscordId}> issued Strike 2 to staff <@{$staffDiscordId}>: Stopped and suspended " . count($vmIdsAffected) . " VM(s) for 4 days. Reason: {$reason}")
+                    ->property([
+                        'strike_level'     => 2,
+                        'staff_discord_id' => $staffDiscordId,
+                        'staff_user_id'    => $staffUser?->id,
+                        'vm_ids_affected'  => $vmIdsAffected,
+                        'suspended_until'  => $suspendedUntil->toIso8601String(),
+                        'reason'           => $reason,
+                        'issued_by'        => $adminDiscordId,
+                    ])
+                    ->log();
+            } catch (\Throwable) {}
+        } elseif ($strikeLevel === 3) {
+            $actionTaken = 'Strike 3: Staff privileges revoked and all owned VMs wiped permanently';
+
+            if ($staffUser) {
+                // Demote from admin
+                $staffUser->root_admin = false;
+                $staffUser->save();
+
+                $servers = Server::where('user_id', $staffUser->id)->get();
+                $deletionService = class_exists(ServerDeletionService::class) ? app(ServerDeletionService::class) : null;
+
+                foreach ($servers as $srv) {
+                    $vmIdsAffected[] = $srv->id;
+                    try {
+                        if ($deletionService) {
+                            $deletionService->handle($srv);
+                        } else {
+                            $srv->addresses()->update(['server_id' => null]);
+                            $srv->delete();
+                        }
+                    } catch (\Throwable $de) {
+                        // Hypervisor uninstall failed -> force wipe database row
+                        try {
+                            $srv->addresses()->update(['server_id' => null]);
+                            $srv->delete();
+                        } catch (\Throwable) {}
+                    }
+                }
+            }
+
+            try {
+                \Convoy\Facades\Activity::event('admin:staff-strike-3')
+                    ->description("CEO <@{$adminDiscordId}> issued Strike 3 to staff <@{$staffDiscordId}>: Demoted staff role & wiped " . count($vmIdsAffected) . " VM(s) permanently. Reason: {$reason}")
+                    ->property([
+                        'strike_level'     => 3,
+                        'staff_discord_id' => $staffDiscordId,
+                        'staff_user_id'    => $staffUser?->id,
+                        'vm_ids_wiped'     => $vmIdsAffected,
+                        'reason'           => $reason,
+                        'issued_by'        => $adminDiscordId,
+                    ])
+                    ->log();
+            } catch (\Throwable) {}
+        }
+
+        $punishment = StaffPunishment::create([
+            'staff_discord_id'    => $staffDiscordId,
+            'staff_user_id'       => $staffUser?->id,
+            'strike_level'        => $strikeLevel,
+            'reason'              => $reason,
+            'action_taken'        => $actionTaken,
+            'vm_ids_affected'     => $vmIdsAffected,
+            'suspended_until'     => $suspendedUntil,
+            'issued_by_discord_id'=> $adminDiscordId,
+        ]);
+
+        return response()->json([
+            'ok'               => true,
+            'punishment_id'    => $punishment->id,
+            'strike_level'     => $strikeLevel,
+            'staff_discord_id' => $staffDiscordId,
+            'staff_name'       => $staffUser?->name ?? 'Staff Member',
+            'action_taken'     => $actionTaken,
+            'vms_affected'     => count($vmIdsAffected),
+            'suspended_until'  => $suspendedUntil ? $suspendedUntil->toIso8601String() : null,
+            'reason'           => $reason,
+        ]);
+    }
+
+    /**
+     * Inspect staff strike records and recent actions.
+     * GET /api/bot/admin/staff-audit/{discordId?} or POST /api/bot/admin/staff-audit
+     */
+    public function getStaffAudit(Request $request, ?string $discordId = null): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $targetDiscordId = trim((string) ($discordId ?: $request->input('discord_id', '')));
+
+        $strikesQuery = StaffPunishment::orderBy('id', 'desc');
+        if (!empty($targetDiscordId)) {
+            $strikesQuery->where('staff_discord_id', $targetDiscordId);
+        }
+        $strikes = $strikesQuery->take(20)->get();
+
+        $promosQuery = DB::table('promo_codes')->orderBy('id', 'desc');
+        if (!empty($targetDiscordId)) {
+            $promosQuery->where('created_by_discord_id', $targetDiscordId);
+        }
+        $promos = $promosQuery->take(20)->get();
+
+        $actionsQuery = ActivityLog::where(function ($q) use ($targetDiscordId) {
+            if (!empty($targetDiscordId)) {
+                $q->where('properties->admin_discord_id', $targetDiscordId)
+                  ->orWhere('properties->issued_by', $targetDiscordId)
+                  ->orWhere('description', 'like', "%{$targetDiscordId}%");
+            } else {
+                $q->where('event', 'like', 'admin:%');
+            }
+        })->orderBy('id', 'desc')->take(25)->get();
+
+        return response()->json([
+            'ok'             => true,
+            'target_discord' => $targetDiscordId ?: null,
+            'total_strikes'  => $strikes->count(),
+            'current_strike' => $strikes->max('strike_level') ?? 0,
+            'strikes'        => $strikes->map(function ($s) {
+                return [
+                    'id'               => $s->id,
+                    'strike_level'     => $s->strike_level,
+                    'staff_discord_id' => $s->staff_discord_id,
+                    'reason'           => $s->reason,
+                    'action_taken'     => $s->action_taken,
+                    'vms_affected'     => $s->vm_ids_affected ? count($s->vm_ids_affected) : 0,
+                    'suspended_until'  => $s->suspended_until ? $s->suspended_until->toIso8601String() : null,
+                    'unsuspended_at'   => $s->unsuspended_at ? $s->unsuspended_at->toIso8601String() : null,
+                    'issued_by'        => $s->issued_by_discord_id,
+                    'created_at'       => $s->created_at ? $s->created_at->toIso8601String() : null,
+                ];
+            }),
+            'promos_issued'  => $promos->map(function ($p) {
+                return [
+                    'code'       => $p->code,
+                    'amount'     => (float) $p->amount,
+                    'used'       => (bool) $p->used,
+                    'revoked'    => (bool) ($p->revoked ?? false),
+                    'recipient'  => $p->discord_id,
+                    'reason'     => $p->reason ?? 'Admin Gift',
+                    'created_at' => $p->created_at,
+                ];
+            }),
+            'recent_actions' => $actionsQuery->map(function ($a) {
+                return [
+                    'event'       => $a->event,
+                    'description' => $a->description,
+                    'timestamp'   => $a->created_at ? $a->created_at->toIso8601String() : null,
+                ];
+            }),
+        ]);
+    }
+
+    /**
+     * Sweep expired 4-day staff suspensions and automatically unsuspend their VMs.
+     * POST /api/bot/admin/staff-unsuspend-sweep
+     */
+    public function sweepStaffSuspensions(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $expired = StaffPunishment::where('strike_level', 2)
+            ->whereNull('unsuspended_at')
+            ->where('suspended_until', '<=', Carbon::now())
+            ->get();
+
+        $unsuspendedCount = 0;
+        $suspensionService = app(ServerSuspensionService::class);
+
+        foreach ($expired as $punishment) {
+            $user = User::where('discord_id', $punishment->staff_discord_id)->first();
+            if ($user && $user->suspended_until && Carbon::parse($user->suspended_until)->isPast()) {
+                $user->suspended_until = null;
+                $user->save();
+            }
+
+            $vmIds = $punishment->vm_ids_affected ?? [];
+            if (is_array($vmIds)) {
+                $servers = Server::whereIn('id', $vmIds)->get();
+                foreach ($servers as $srv) {
+                    try {
+                        $suspensionService->toggle($srv, SuspensionAction::UNSUSPEND);
+                        $unsuspendedCount++;
+                    } catch (\Throwable $e) {
+                        $srv->update(['status' => null]);
+                    }
+                }
+            }
+
+            $punishment->unsuspended_at = Carbon::now();
+            $punishment->save();
+        }
+
+        return response()->json([
+            'ok'                  => true,
+            'punishments_cleared' => $expired->count(),
+            'vms_unsuspended'     => $unsuspendedCount,
         ]);
     }
 
@@ -2028,6 +2564,24 @@ class BotApiController extends Controller
 
                     $table->index(['is_actively_boosting', 'status']);
                     $table->index(['freeze_due_at', 'status']);
+                });
+            } catch (\Throwable $e) {}
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('staff_punishments')) {
+            try {
+                \Illuminate\Support\Facades\Schema::create('staff_punishments', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->id();
+                    $table->string('staff_discord_id', 32)->index();
+                    $table->unsignedBigInteger('staff_user_id')->nullable()->index();
+                    $table->tinyInteger('strike_level')->comment('1=Warning, 2=Suspension, 3=Demotion & Wipe');
+                    $table->text('reason');
+                    $table->string('action_taken', 255);
+                    $table->json('vm_ids_affected')->nullable();
+                    $table->timestamp('suspended_until')->nullable()->index();
+                    $table->timestamp('unsuspended_at')->nullable()->index();
+                    $table->string('issued_by_discord_id', 32)->index();
+                    $table->timestamps();
                 });
             } catch (\Throwable $e) {}
         }
