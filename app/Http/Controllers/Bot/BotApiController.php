@@ -449,28 +449,48 @@ class BotApiController extends Controller
     public function adminAddMessages(Request $request): JsonResponse
     {
         $request->validate([
-            'discord_id' => 'required|string|max:32',
-            'amount'     => 'required|integer|min:1',
+            'discord_id'       => 'required|string|max:32',
+            'amount'           => 'required|integer|min:1',
+            'admin_discord_id' => 'nullable|string|max:32',
         ]);
 
-        $this->incrementStat($request->input('discord_id'), 'messages', (int) $request->input('amount'));
+        $discordId = (string) $request->input('discord_id');
+        $adminDiscordId = (string) $request->input('admin_discord_id', '');
+
+        if ($adminDiscordId !== '' && $discordId === $adminDiscordId && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Staff members cannot add messages to their own account.',
+            ], 403);
+        }
+
+        $this->incrementStat($discordId, 'messages', (int) $request->input('amount'));
 
         return response()->json(['ok' => true]);
     }
 
     /**
      * Admin: add N valid invites to a user.
-     * POST /api/bot/admin/add-invites   { discord_id, amount }
+     * POST /api/bot/admin/add-invites   { discord_id, amount, admin_discord_id? }
      */
     public function adminAddInvites(Request $request): JsonResponse
     {
         $request->validate([
-            'discord_id' => 'required|string|max:32',
-            'amount'     => 'required|integer|min:1',
+            'discord_id'       => 'required|string|max:32',
+            'amount'           => 'required|integer|min:1',
+            'admin_discord_id' => 'nullable|string|max:32',
         ]);
 
-        $inviterId = $request->input('discord_id');
+        $inviterId = (string) $request->input('discord_id');
+        $adminDiscordId = (string) $request->input('admin_discord_id', '');
         $amount    = (int) $request->input('amount');
+
+        if ($adminDiscordId !== '' && $inviterId === $adminDiscordId && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Staff members cannot add invites to their own account.',
+            ], 403);
+        }
 
         for ($i = 0; $i < $amount; $i++) {
             DB::table('discord_invited_users')->insert([
@@ -510,6 +530,13 @@ class BotApiController extends Controller
         $discordId = (string) $request->input('discord_id');
         $adminDiscordId = (string) $request->input('admin_discord_id');
         $amount = (float) $request->input('amount');
+
+        if ($discordId === $adminDiscordId && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Staff members are strictly prohibited from generating promo codes for themselves. Staff must earn BOLTs legitimately by handling and resolving client support tickets.',
+            ], 403);
+        }
 
         if ($amount > 8000) {
             return response()->json([
@@ -621,6 +648,13 @@ class BotApiController extends Controller
         $adminDiscordId = (string) $request->input('admin_discord_id');
         $amount = round((float) $request->input('amount'), 2);
         $reason = $request->input('reason') ?: 'Admin Credit Grant';
+
+        if ($discordId === $adminDiscordId && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Staff members are strictly prohibited from granting BOLTs to themselves. Staff must earn BOLTs legitimately by handling and resolving client support tickets.',
+            ], 403);
+        }
 
         /** @var User|null $user */
         $user = User::where('discord_id', $discordId)->first();
@@ -1081,6 +1115,10 @@ class BotApiController extends Controller
 
                 if ((string) $promo->discord_id !== (string) $discordId) {
                     throw new \Exception('This code was not issued for your Discord account.');
+                }
+
+                if (!empty($promo->created_by_discord_id) && (string) $promo->created_by_discord_id === (string) $discordId && !$this->isCeo((string) $discordId)) {
+                    throw new \Exception('Staff members are strictly prohibited from redeeming promo codes created by themselves. Staff must earn BOLTs legitimately by handling and resolving client support tickets.');
                 }
 
                 // Lock user row for update to prevent race conditions on balance updates
@@ -5606,6 +5644,254 @@ class BotApiController extends Controller
         }
 
         return $event;
+    }
+
+    /**
+     * Determine if a Discord ID belongs to the CEO / Server Owner.
+     */
+    private function isCeo(string $discordId): bool
+    {
+        $discordId = trim($discordId);
+        if ($discordId === '') {
+            return false;
+        }
+
+        $ceoId = trim((string) env('CEO_DISCORD_ID', ''));
+        if ($ceoId !== '' && $discordId === $ceoId) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * POST /api/bot/staff/ticket-reward
+     * Issues the anti-abuse verified 25 BOLTs reward for staff resolving a ticket.
+     * Quality Gates & Limits:
+     * - Flat 25 BOLTs per verified resolved ticket.
+     * - Daily cap: Max 300 BOLTs / 12 tickets per day per staff member.
+     * - Cannot reward staff on their own ticket (staff_discord_id !== ticket_creator_id).
+     * - Cannot reward tickets created by fellow root admins / staff members (anti-collusion).
+     * - Cannot double-reward the same ticket channel ID.
+     * - Cannot reward tickets from the same client user more than once every 24 hours.
+     */
+    public function claimStaffTicketReward(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $request->validate([
+            'staff_discord_id'   => 'required|string|max:32',
+            'ticket_channel_id'  => 'required|string|max:64',
+            'ticket_creator_id'  => 'required|string|max:32',
+            'resolution_type'    => 'nullable|string|in:client_confirmed,grace_inactivity',
+        ]);
+
+        $staffDiscordId  = trim((string) $request->input('staff_discord_id'));
+        $ticketChannelId = trim((string) $request->input('ticket_channel_id'));
+        $ticketCreatorId = trim((string) $request->input('ticket_creator_id'));
+        $resolutionType  = (string) ($request->input('resolution_type') ?: 'client_confirmed');
+        $rewardAmount    = 25.00;
+        $maxDailyBolts   = 300.00;
+        $maxDailyTickets = 12;
+
+        // 1. Staff cannot reward themselves on their own ticket
+        if ($staffDiscordId === $ticketCreatorId) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Staff members cannot earn ticket resolution rewards on their own tickets.',
+            ], 403);
+        }
+
+        // 2. Lookup staff user account
+        /** @var User|null $staffUser */
+        $staffUser = User::where('discord_id', $staffDiscordId)->first();
+        if (!$staffUser) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "No linked Vertex Panel account found for staff member <@{$staffDiscordId}>. Please link your Discord account in Account Settings first.",
+            ], 404);
+        }
+
+        // 3. Anti-collusion: Ticket creator cannot be a fellow staff member (root_admin = 1)
+        $creatorUser = User::where('discord_id', $ticketCreatorId)->first();
+        if ($creatorUser && (int) $creatorUser->root_admin === 1) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Anti-collusion policy: Staff members cannot earn ticket resolution rewards from tickets opened by fellow staff members.',
+            ], 403);
+        }
+
+        // 4. Double-claim prevention: Check if this ticket was already rewarded
+        $referenceId = 'TICKET-' . $ticketChannelId;
+        $alreadyRewarded = DB::table('credit_transactions')
+            ->where('reference_id', $referenceId)
+            ->exists();
+
+        if ($alreadyRewarded) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Ticket #{$ticketChannelId} has already been awarded.",
+            ], 409);
+        }
+
+        // 5. Daily cap check (start of day UTC / local server time)
+        $todayStart = Carbon::now()->startOfDay();
+        $dailyTransactions = DB::table('credit_transactions')
+            ->where('user_id', $staffUser->id)
+            ->where('type', 'staff_ticket_reward')
+            ->where('created_at', '>=', $todayStart)
+            ->get();
+
+        $dailyCount = $dailyTransactions->count();
+        $dailyEarned = (float) $dailyTransactions->sum('amount');
+
+        if ($dailyCount >= $maxDailyTickets || ($dailyEarned + $rewardAmount) > $maxDailyBolts) {
+            return response()->json([
+                'ok'           => false,
+                'error'        => "Daily staff ticket reward cap reached ({$dailyEarned}/{$maxDailyBolts} BOLTs, {$dailyCount}/{$maxDailyTickets} tickets today). Great work! Rewards will reset tomorrow.",
+                'daily_earned' => $dailyEarned,
+                'daily_count'  => $dailyCount,
+                'daily_cap'    => $maxDailyBolts,
+            ], 429);
+        }
+
+        // 6. Anti-collusion cooldown: Only 1 reward from the same ticket creator per 24 hours
+        $twentyFourHoursAgo = Carbon::now()->subHours(24);
+        $recentWithSameUser = DB::table('activity_log')
+            ->where('description', 'like', "%Staff <@{$staffDiscordId}> earned 25 BOLTs for resolving ticket%")
+            ->where('created_at', '>=', $twentyFourHoursAgo)
+            ->get()
+            ->filter(function ($act) use ($ticketCreatorId) {
+                $props = is_string($act->properties) ? json_decode($act->properties, true) : (array) $act->properties;
+                return isset($props['ticket_creator_id']) && (string) $props['ticket_creator_id'] === (string) $ticketCreatorId;
+            });
+
+        if ($recentWithSameUser->isNotEmpty()) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Anti-collusion cooldown: You have already earned a ticket resolution reward from this client within the last 24 hours.",
+            ], 429);
+        }
+
+        // 7. Calculate new balance & hard cap check (8000 BOLTs max)
+        $oldBalance = round((float) ($staffUser->credits ?? 0), 2);
+        $newBalance = round($oldBalance + $rewardAmount, 2);
+
+        if ($newBalance > 8000) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Cannot award ticket reward: Resulting balance ({$newBalance} BOLTs) would exceed the 8,000 BOLTs hard cap.",
+            ], 422);
+        }
+
+        // 8. Execute transactional credit
+        try {
+            DB::transaction(function () use (
+                $staffUser,
+                $rewardAmount,
+                $newBalance,
+                $referenceId,
+                $staffDiscordId,
+                $ticketChannelId,
+                $ticketCreatorId,
+                $resolutionType,
+                $dailyEarned,
+                $dailyCount
+            ) {
+                DB::table('users')->where('id', $staffUser->id)->update(['credits' => $newBalance]);
+
+                DB::table('credit_transactions')->insert([
+                    'user_id'      => $staffUser->id,
+                    'amount'       => $rewardAmount,
+                    'type'         => 'staff_ticket_reward',
+                    'description'  => "Staff Ticket Resolution Reward (#{$ticketChannelId} - {$resolutionType})",
+                    'reference_id' => $referenceId,
+                    'created_at'   => now(),
+                    'updated_at'   => now(),
+                ]);
+
+                try {
+                    \Convoy\Facades\Activity::event('staff:ticket-reward')
+                        ->actor($staffUser)
+                        ->description("Staff <@{$staffDiscordId}> earned 25 BOLTs for resolving ticket {$ticketChannelId} ({$resolutionType})")
+                        ->property([
+                            'staff_discord_id'  => $staffDiscordId,
+                            'ticket_channel_id' => $ticketChannelId,
+                            'ticket_creator_id' => $ticketCreatorId,
+                            'resolution_type'   => $resolutionType,
+                            'reward_amount'     => $rewardAmount,
+                            'new_balance'       => $newBalance,
+                            'daily_earned'      => $dailyEarned + $rewardAmount,
+                            'daily_count'       => $dailyCount + 1,
+                        ])
+                        ->withRequestMetadata()
+                        ->log();
+                } catch (\Throwable $t) {}
+            });
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Failed to credit staff ticket reward: " . $e->getMessage(), ['exception' => $e]);
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Database error occurred while crediting ticket reward: ' . $e->getMessage(),
+            ], 500);
+        }
+
+        return response()->json([
+            'ok'           => true,
+            'awarded'      => $rewardAmount,
+            'new_balance'  => $newBalance,
+            'daily_earned' => round($dailyEarned + $rewardAmount, 2),
+            'daily_count'  => $dailyCount + 1,
+            'daily_cap'    => $maxDailyBolts,
+            'max_tickets'  => $maxDailyTickets,
+            'reference_id' => $referenceId,
+        ]);
+    }
+
+    /**
+     * GET /api/bot/staff/ticket-reward/stats/{discordId}
+     * Returns a staff member's ticket resolution reward statistics.
+     */
+    public function getStaffTicketStats(string $discordId): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $staffUser = User::where('discord_id', $discordId)->first();
+        if (!$staffUser) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "No linked Vertex Panel account found for Discord user <@{$discordId}>.",
+            ], 404);
+        }
+
+        $todayStart = Carbon::now()->startOfDay();
+        $dailyTransactions = DB::table('credit_transactions')
+            ->where('user_id', $staffUser->id)
+            ->where('type', 'staff_ticket_reward')
+            ->where('created_at', '>=', $todayStart)
+            ->get();
+
+        $allTransactions = DB::table('credit_transactions')
+            ->where('user_id', $staffUser->id)
+            ->where('type', 'staff_ticket_reward')
+            ->get();
+
+        $dailyEarned = (float) $dailyTransactions->sum('amount');
+        $dailyCount  = $dailyTransactions->count();
+        $totalEarned = (float) $allTransactions->sum('amount');
+        $totalCount  = $allTransactions->count();
+
+        return response()->json([
+            'ok'              => true,
+            'discord_id'      => $discordId,
+            'daily_earned'    => round($dailyEarned, 2),
+            'daily_count'     => $dailyCount,
+            'daily_cap'       => 300.00,
+            'max_tickets'     => 12,
+            'lifetime_earned' => round($totalEarned, 2),
+            'lifetime_count'  => $totalCount,
+            'current_balance' => round((float) ($staffUser->credits ?? 0), 2),
+        ]);
     }
 }
 

@@ -4143,6 +4143,14 @@ async def add_bolts(interaction: discord.Interaction, user: Union[discord.Member
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
 
+    if user.id == interaction.user.id and not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
+            "Staff members are strictly prohibited from issuing BOLTs to themselves.\n"
+            "Staff must earn BOLTs legitimately by handling and resolving client support tickets.",
+            ephemeral=True
+        )
+
     await interaction.response.defer(ephemeral=True)
 
     user_history_data = await panel_api.get_user_history(str(user.id))
@@ -4877,8 +4885,14 @@ bot.tree.add_command(balance_group)
 async def add_messages(interaction: discord.Interaction, user: Union[discord.Member, discord.User], amount: int):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied", ephemeral=True)
+    if user.id == interaction.user.id and not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
+            "Staff members cannot add messages to their own account.",
+            ephemeral=True
+        )
     try:
-        await panel_api.admin_add_messages(str(user.id), amount)
+        await panel_api.admin_add_messages(str(user.id), amount, admin_discord_id=str(interaction.user.id))
         await interaction.response.send_message(f"✅ Added **{amount}** messages to {user.mention}.", ephemeral=True)
 
         log_embed = discord.Embed(
@@ -4900,8 +4914,14 @@ async def add_messages(interaction: discord.Interaction, user: Union[discord.Mem
 async def add_invites(interaction: discord.Interaction, user: Union[discord.Member, discord.User], amount: int):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied", ephemeral=True)
+    if user.id == interaction.user.id and not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
+            "Staff members cannot add invites to their own account.",
+            ephemeral=True
+        )
     try:
-        await panel_api.admin_add_invites(str(user.id), amount)
+        await panel_api.admin_add_invites(str(user.id), amount, admin_discord_id=str(interaction.user.id))
         await interaction.response.send_message(f"✅ Added **{amount}** invites to {user.mention}.", ephemeral=True)
 
         log_embed = discord.Embed(

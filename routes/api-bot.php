@@ -67,6 +67,10 @@ Route::get('/admin/staff-audit/{discordId?}', [BotApiController::class, 'getStaf
 Route::post('/admin/staff-audit',             [BotApiController::class, 'getStaffAudit']);
 Route::post('/admin/staff-unsuspend-sweep',   [BotApiController::class, 'sweepStaffSuspensions']);
 
+// Staff Ticket Resolution Rewards & Anti-Abuse System
+Route::post('/staff/ticket-reward',                  [BotApiController::class, 'claimStaffTicketReward']);
+Route::get('/staff/ticket-reward/stats/{discordId}', [BotApiController::class, 'getStaffTicketStats']);
+
 // VM Deletion (for /vm-delete interactive workflow)
 Route::post('/admin/delete-vm',       [BotApiController::class, 'deleteVm']);
 

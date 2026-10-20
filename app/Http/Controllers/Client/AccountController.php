@@ -179,6 +179,11 @@ class AccountController extends ApiController
                     throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'This code was not issued for your Discord account.');
                 }
 
+                $ceoDiscordId = trim((string) env('CEO_DISCORD_ID', ''));
+                if (!empty($promo->created_by_discord_id) && $promo->created_by_discord_id === $user->discord_id && ($ceoDiscordId === '' || $user->discord_id !== $ceoDiscordId)) {
+                    throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'Staff members are strictly prohibited from redeeming promo codes created by themselves. Staff must earn BOLTs legitimately by handling and resolving client support tickets.');
+                }
+
                 // Lock user row for update to prevent balance overflow race condition
                 $lockedUser = \Convoy\Models\User::lockForUpdate()->findOrFail($user->id);
 

@@ -185,11 +185,17 @@ async def update_invited_user_status(discord_id: str, status: str) -> None:
 
 # ─── Admin operations ─────────────────────────────────────────────────────────
 
-async def admin_add_messages(discord_id: str, amount: int) -> None:
-    await _post("/admin/add-messages", {"discord_id": discord_id, "amount": amount})
+async def admin_add_messages(discord_id: str, amount: int, admin_discord_id: Optional[str] = None) -> None:
+    payload = {"discord_id": discord_id, "amount": amount}
+    if admin_discord_id:
+        payload["admin_discord_id"] = admin_discord_id
+    await _post("/admin/add-messages", payload)
 
-async def admin_add_invites(discord_id: str, amount: int) -> None:
-    await _post("/admin/add-invites", {"discord_id": discord_id, "amount": amount})
+async def admin_add_invites(discord_id: str, amount: int, admin_discord_id: Optional[str] = None) -> None:
+    payload = {"discord_id": discord_id, "amount": amount}
+    if admin_discord_id:
+        payload["admin_discord_id"] = admin_discord_id
+    await _post("/admin/add-invites", payload)
 
 async def admin_reset_user(discord_id: str) -> None:
     await _post("/admin/reset-user", {"discord_id": discord_id})
