@@ -510,9 +510,11 @@ perform_update() {
 
     run_quietly supervisorctl restart all 2>/dev/null || true
 
+    run_quietly systemctl restart vertex-bot 2>/dev/null || true
+
     spinner_stop
 
-    success "Services and queue/horizon workers restarted"
+    success "Services, queue workers & vertex-bot restarted"
 
     # Disable maintenance mode
 
