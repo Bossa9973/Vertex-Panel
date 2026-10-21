@@ -7,7 +7,7 @@ import macrosPlugin from 'vite-plugin-babel-macros'
 export default defineConfig({
     plugins: [
         react(),
-        process.env.LARAVEL === 'true' ? laravel(['resources/scripts/main.tsx']) : null,
+        laravel(['resources/scripts/main.tsx']),
         macrosPlugin(),
         ...(process.env.ANALYZE === 'true'
             ? [
