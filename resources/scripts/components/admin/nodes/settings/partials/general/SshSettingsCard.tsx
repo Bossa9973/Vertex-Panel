@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useFlashKey } from '@/util/useFlash'
+import { showNotification } from '@mantine/notifications'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { FormProvider, useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -88,12 +89,20 @@ const SshSettingsCard = () => {
                 backupPath: data.backupPath || null,
             })
 
-            mutate(() => updatedNode, false)
+            mutate(updatedNode, false)
 
-            addFlash({
-                key: `admin.nodes.${node.id}.settings.ssh`,
-                type: 'success',
+            if (typeof addFlash === 'function') {
+                addFlash({
+                    key: `admin.nodes.${node.id}.settings.ssh`,
+                    type: 'success',
+                    message: 'SSH and backup upload settings have been saved successfully.',
+                })
+            }
+
+            showNotification({
+                title: 'Saved',
                 message: 'SSH and backup upload settings have been saved successfully.',
+                color: 'green',
             })
 
             // Clear the private key field after save (write-only UX)
@@ -105,6 +114,7 @@ const SshSettingsCard = () => {
                 backupPath: data.backupPath ?? '',
             })
         } catch (error) {
+            console.error('Failed to save SSH settings:', error)
             clearAndAddHttpError(error as Error)
         }
     }

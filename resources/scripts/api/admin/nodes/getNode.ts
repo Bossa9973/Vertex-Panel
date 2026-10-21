@@ -1,4 +1,4 @@
-import { Node, rawDataToNode } from '@/api/admin/nodes/getNodes'
+import { Node, rawDataToNode } from '@/api/admin/nodes/nodeTransformers'
 import http from '@/api/http'
 
 const getNode = async (id: number): Promise<Node> => {

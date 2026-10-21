@@ -109,7 +109,7 @@ const NodeInformationCard = () => {
                 backupPath: node.backupPath,
             })
 
-            mutate(() => updatedNode, false)
+            mutate(updatedNode, false)
 
             form.reset({
                 name: data.name,
