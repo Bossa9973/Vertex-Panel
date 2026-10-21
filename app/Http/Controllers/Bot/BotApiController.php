@@ -5837,16 +5837,20 @@ class BotApiController extends Controller
             'staff_discord_id'   => 'required|string|max:32',
             'ticket_channel_id'  => 'required|string|max:64',
             'ticket_creator_id'  => 'required|string|max:32',
-            'resolution_type'    => 'nullable|string|in:client_confirmed,grace_inactivity',
+            'resolution_type'        => 'nullable|string|in:client_confirmed,grace_inactivity',
+            'claimed_by_discord_id'  => 'nullable|string|max:32',
+            'audit_summary'          => 'nullable|string|max:255',
         ]);
 
-        $staffDiscordId  = trim((string) $request->input('staff_discord_id'));
-        $ticketChannelId = trim((string) $request->input('ticket_channel_id'));
-        $ticketCreatorId = trim((string) $request->input('ticket_creator_id'));
-        $resolutionType  = (string) ($request->input('resolution_type') ?: 'client_confirmed');
-        $rewardAmount    = 25.00;
-        $maxDailyBolts   = 300.00;
-        $maxDailyTickets = 12;
+        $staffDiscordId      = trim((string) $request->input('staff_discord_id'));
+        $ticketChannelId     = trim((string) $request->input('ticket_channel_id'));
+        $ticketCreatorId     = trim((string) $request->input('ticket_creator_id'));
+        $resolutionType      = (string) ($request->input('resolution_type') ?: 'client_confirmed');
+        $claimedByDiscordId  = trim((string) $request->input('claimed_by_discord_id'));
+        $auditSummary        = trim((string) $request->input('audit_summary'));
+        $rewardAmount        = 25.00;
+        $maxDailyBolts       = 300.00;
+        $maxDailyTickets     = 12;
 
         // 1. Staff cannot reward themselves on their own ticket
         if ($staffDiscordId === $ticketCreatorId) {
@@ -5949,16 +5953,23 @@ class BotApiController extends Controller
                 $ticketChannelId,
                 $ticketCreatorId,
                 $resolutionType,
+                $claimedByDiscordId,
+                $auditSummary,
                 $dailyEarned,
                 $dailyCount
             ) {
                 DB::table('users')->where('id', $staffUser->id)->update(['credits' => $newBalance]);
 
+                $txDesc = "Staff Ticket Resolution Reward (#{$ticketChannelId} - {$resolutionType})";
+                if ($auditSummary) {
+                    $txDesc .= " [{$auditSummary}]";
+                }
+
                 DB::table('credit_transactions')->insert([
                     'user_id'      => $staffUser->id,
                     'amount'       => $rewardAmount,
                     'type'         => 'staff_ticket_reward',
-                    'description'  => "Staff Ticket Resolution Reward (#{$ticketChannelId} - {$resolutionType})",
+                    'description'  => $txDesc,
                     'reference_id' => $referenceId,
                     'created_at'   => now(),
                     'updated_at'   => now(),
@@ -5969,14 +5980,16 @@ class BotApiController extends Controller
                         ->actor($staffUser)
                         ->description("Staff <@{$staffDiscordId}> earned 25 BOLTs for resolving ticket {$ticketChannelId} ({$resolutionType})")
                         ->property([
-                            'staff_discord_id'  => $staffDiscordId,
-                            'ticket_channel_id' => $ticketChannelId,
-                            'ticket_creator_id' => $ticketCreatorId,
-                            'resolution_type'   => $resolutionType,
-                            'reward_amount'     => $rewardAmount,
-                            'new_balance'       => $newBalance,
-                            'daily_earned'      => $dailyEarned + $rewardAmount,
-                            'daily_count'       => $dailyCount + 1,
+                            'staff_discord_id'      => $staffDiscordId,
+                            'ticket_channel_id'     => $ticketChannelId,
+                            'ticket_creator_id'     => $ticketCreatorId,
+                            'resolution_type'       => $resolutionType,
+                            'claimed_by_discord_id' => $claimedByDiscordId ?: null,
+                            'audit_summary'         => $auditSummary ?: null,
+                            'reward_amount'         => $rewardAmount,
+                            'new_balance'           => $newBalance,
+                            'daily_earned'          => $dailyEarned + $rewardAmount,
+                            'daily_count'           => $dailyCount + 1,
                         ])
                         ->withRequestMetadata()
                         ->log();

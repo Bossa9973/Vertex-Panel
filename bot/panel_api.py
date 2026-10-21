@@ -942,6 +942,50 @@ async def mark_owner_security_alert_sent(alert_id: int) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+# ─── Staff Ticket Resolution Rewards ──────────────────────────────────────────
+
+async def claim_staff_ticket_reward(
+    staff_discord_id: str,
+    ticket_channel_id: str,
+    ticket_creator_id: str,
+    resolution_type: str = "client_confirmed",
+    claimed_by_discord_id: Optional[str] = None,
+    audit_summary: Optional[str] = None,
+) -> dict:
+    """
+    Issue the anti-abuse verified 25 BOLTs reward for staff resolving a ticket.
+    Strictly verifies helper identity, daily caps (max 300 BOLTs / 12 tickets),
+    anti-collusion cooldowns, and non-self tickets.
+    """
+    try:
+        payload = {
+            "staff_discord_id": str(staff_discord_id),
+            "ticket_channel_id": str(ticket_channel_id),
+            "ticket_creator_id": str(ticket_creator_id),
+            "resolution_type": resolution_type,
+        }
+        if claimed_by_discord_id:
+            payload["claimed_by_discord_id"] = str(claimed_by_discord_id)
+        if audit_summary:
+            payload["audit_summary"] = str(audit_summary)
+        return await _post("/staff/ticket-reward", payload)
+    except Exception as e:
+        print(f"[panel_api] claim_staff_ticket_reward failed for {staff_discord_id}: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def get_staff_ticket_stats(discord_id: str) -> dict:
+    """
+    Fetch staff ticket resolution reward stats (daily count, daily bolts, cap remaining).
+    """
+    try:
+        return await _get(f"/staff/ticket-reward/stats/{discord_id}")
+    except Exception as e:
+        print(f"[panel_api] get_staff_ticket_stats failed for {discord_id}: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+
 
 
 
