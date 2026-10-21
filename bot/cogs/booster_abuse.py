@@ -148,6 +148,27 @@ class PunishConfirmModal(discord.ui.Modal, title="Confirm VM Wipe & Punishment")
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
 
+        # Pre-execution check: verify target is not currently an active Discord booster
+        disc_id_check = str(self.abuser.get("discord_id") or "").strip()
+        if disc_id_check and disc_id_check.isdigit():
+            for guild in self.bot.guilds:
+                try:
+                    m = guild.get_member(int(disc_id_check))
+                    if not m:
+                        m = await guild.fetch_member(int(disc_id_check))
+                    if m:
+                        booster_role = guild.premium_subscriber_role
+                        if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
+                            getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
+                            for r in m.roles
+                        ):
+                            return await interaction.followup.send(
+                                f"❌ **Action Blocked**: <@{disc_id_check}> is currently an **active Discord Server Booster**! Active boosters have permanent immunity from deletion.",
+                                ephemeral=True,
+                            )
+                except Exception:
+                    pass
+
         res = await panel_api.punish_booster_abuse(
             admin_discord_id=str(self.admin.id),
             discord_id=self.abuser.get("discord_id"),
@@ -596,6 +617,25 @@ class BoosterAbuseCog(commands.Cog):
 
             is_boosting = (disc_id in active_booster_ids)
 
+            # If not found in cache, run a direct REST API query to prevent false-positives from cache misses
+            if not is_boosting and disc_id.isdigit():
+                for guild in self.bot.guilds:
+                    try:
+                        m = guild.get_member(int(disc_id))
+                        if not m:
+                            m = await guild.fetch_member(int(disc_id))
+                        if m:
+                            booster_role = guild.premium_subscriber_role
+                            if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
+                                getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
+                                for r in m.roles
+                            ):
+                                is_boosting = True
+                                active_booster_ids.add(disc_id)
+                                break
+                    except Exception:
+                        pass
+
             # Send live verification to panel
             await panel_api.update_booster_status(disc_id, is_boosting=is_boosting)
             if is_boosting:
@@ -929,6 +969,23 @@ class BoosterAbuseCog(commands.Cog):
             return await ctx.send(f"❌ Could not resolve Discord ID or User ID from `{target}`. Use `!punish-ba @user` or `!punish-ba all`.")
 
         async with ctx.typing():
+            # Real-time active booster verification check before punishing
+            if target_id.isdigit():
+                for guild in self.bot.guilds:
+                    try:
+                        m = guild.get_member(int(target_id))
+                        if not m:
+                            m = await guild.fetch_member(int(target_id))
+                        if m:
+                            booster_role = guild.premium_subscriber_role
+                            if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
+                                getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
+                                for r in m.roles
+                            ):
+                                return await ctx.send(f"❌ **Action Blocked**: {m.mention} (`{m.name}`) is currently an **active Discord Server Booster**! Active boosters cannot be punished or wiped.")
+                    except Exception:
+                        pass
+
             res = await panel_api.punish_booster_abuse(
                 admin_discord_id=str(ctx.author.id),
                 discord_id=target_id,
@@ -1061,6 +1118,25 @@ class BoosterAbuseCog(commands.Cog):
             await interaction.followup.send(embed=embed, ephemeral=True)
             await send_audit_log(self.bot, embed)
             return
+
+        if target:
+            for guild in self.bot.guilds:
+                try:
+                    m = guild.get_member(target.id)
+                    if not m:
+                        m = await guild.fetch_member(target.id)
+                    if m:
+                        booster_role = guild.premium_subscriber_role
+                        if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
+                            getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
+                            for r in m.roles
+                        ):
+                            return await interaction.followup.send(
+                                f"❌ **Action Blocked**: {target.mention} is currently an **active Discord Server Booster**! Active boosters have permanent immunity from deletion.",
+                                ephemeral=True,
+                            )
+                except Exception:
+                    pass
 
         res = await panel_api.punish_booster_abuse(
             admin_discord_id=str(interaction.user.id),

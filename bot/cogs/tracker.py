@@ -237,8 +237,14 @@ class Tracker(commands.Cog):
     async def on_member_remove(self, member: discord.Member):
         import asyncio
         asyncio.create_task(panel_api.update_invited_user_status(str(member.id), "left"))
-        # Notify panel of boost removal if they were boosting
-        asyncio.create_task(panel_api.update_booster_status(str(member.id), is_boosting=False))
+        # Notify panel of boost removal only if they were actually boosting
+        if member.premium_since is not None:
+            still_boosting = any(
+                g.get_member(member.id) and g.get_member(member.id).premium_since is not None
+                for g in self.bot.guilds if g.id != member.guild.id
+            )
+            if not still_boosting:
+                asyncio.create_task(panel_api.update_booster_status(str(member.id), is_boosting=False))
 
     # ── Message counting (In-memory buffered) ──────────────────────────────────
     @commands.Cog.listener()

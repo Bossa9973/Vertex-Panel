@@ -4671,11 +4671,12 @@ class BotApiController extends Controller
             // Member is actively boosting
             if ($tracker) {
                 $wasFrozen = ($tracker->status === 'frozen');
+                $newStatus = in_array($tracker->status, ['notice_sent', 'frozen']) ? 'resolved_reboosted' : ($tracker->status === 'resolved_reboosted' ? 'resolved_reboosted' : 'active_booster');
                 DB::table('booster_abuse_trackers')
                     ->where('id', $tracker->id)
                     ->update([
                         'is_actively_boosting' => true,
-                        'status'               => 'resolved_reboosted',
+                        'status'               => $newStatus,
                         'updated_at'           => $now,
                     ]);
 
@@ -5051,13 +5052,13 @@ class BotApiController extends Controller
         $punishAll = (bool) ($validated['all'] ?? false) || $userId === 'all' || $discordId === 'all';
 
         if ($punishAll) {
-            $claimUserIds = DB::table('discord_claims')
-                ->whereIn('task_key', ['boost_1', 'boost_2'])
-                ->distinct()
-                ->pluck('user_id')
-                ->toArray();
+            // Only punish users who are CONFIRMED unboosted, have a tracker, and whose 24h grace window expired (status = 'frozen')
+            $trackers = DB::table('booster_abuse_trackers')
+                ->where('is_actively_boosting', false)
+                ->where('status', 'frozen')
+                ->get();
 
-            if (empty($claimUserIds)) {
+            if ($trackers->isEmpty()) {
                 return response()->json([
                     'ok'                   => true,
                     'all'                  => true,
@@ -5065,30 +5066,34 @@ class BotApiController extends Controller
                     'total_servers_wiped'  => 0,
                     'total_bolts_revoked'  => 0,
                     'users'                => [],
-                    'message'              => 'No booster abuse cases found to punish.',
+                    'message'              => 'No frozen booster abuse cases found to punish. Active boosters and grace period users are strictly protected.',
                 ]);
             }
 
-            $users = User::with(['servers.node'])->whereIn('id', $claimUserIds)->get();
-            $trackers = DB::table('booster_abuse_trackers')
-                ->whereIn('user_id', $claimUserIds)
-                ->get()
-                ->keyBy('user_id');
+            $userIds = $trackers->pluck('user_id')->toArray();
+            $users = User::with(['servers.node'])->whereIn('id', $userIds)->get()->keyBy('id');
 
             $punishedUsers = [];
             $totalServersWiped = 0;
             $totalBoltsRevoked = 0.0;
 
-            foreach ($users as $user) {
-                if ($user->servers->isEmpty()) {
+            foreach ($trackers as $tracker) {
+                $user = $users->get($tracker->user_id);
+                if (!$user || $user->servers->isEmpty()) {
                     continue;
                 }
 
-                $tracker = $trackers->get($user->id);
-                if ($tracker && $tracker->is_actively_boosting && $tracker->status === 'active_booster') {
+                // Strict sanity checks:
+                // 1. Never wipe active boosters under any circumstances
+                if ($tracker->is_actively_boosting || in_array($tracker->status, ['active_booster', 'resolved_reboosted'])) {
                     continue;
                 }
-                if ($tracker && $tracker->status === 'punished_wiped') {
+                // 2. Never wipe users still in their 24h grace period
+                if ($tracker->status === 'notice_sent') {
+                    continue;
+                }
+                // 3. Skip already wiped users
+                if ($tracker->status === 'punished_wiped') {
                     continue;
                 }
 
@@ -5121,6 +5126,38 @@ class BotApiController extends Controller
             ], 404);
         }
 
+        $tracker = DB::table('booster_abuse_trackers')
+            ->where('user_id', $user->id)
+            ->first();
+
+        // Safety check 1: Active boosters are immune
+        if ($tracker && ($tracker->is_actively_boosting || in_array($tracker->status, ['active_booster', 'resolved_reboosted']))) {
+            return response()->json([
+                'ok'    => false,
+                'error' => "Safety Lock: User #{$user->id} ({$user->name}) is currently an ACTIVE Discord Server Booster! Active boosters cannot be punished or wiped.",
+            ], 422);
+        }
+
+        // Safety check 2: Already punished and wiped
+        if ($tracker && $tracker->status === 'punished_wiped') {
+            return response()->json([
+                'ok'    => false,
+                'error' => "User #{$user->id} ({$user->name}) has already been wiped and punished.",
+            ], 422);
+        }
+
+        // Safety check 3: User still within 24h grace period
+        if ($tracker && $tracker->status === 'notice_sent') {
+            $freezeDueAt = $tracker->freeze_due_at ? Carbon::parse($tracker->freeze_due_at) : null;
+            if ($freezeDueAt && $freezeDueAt->isFuture()) {
+                $hoursLeft = round($freezeDueAt->diffInSeconds(Carbon::now()) / 3600, 1);
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "Grace Period Active: User #{$user->id} still has {$hoursLeft}h remaining in their 24-hour grace window. You can only wipe them after grace expires and their servers are frozen.",
+                ], 422);
+            }
+        }
+
         $res = $this->executeBoosterUserWipe($user, $adminDiscordId);
         return response()->json(array_merge(['ok' => true], $res));
     }
@@ -5130,6 +5167,12 @@ class BotApiController extends Controller
      */
     protected function executeBoosterUserWipe(User $user, string $adminDiscordId): array
     {
+        // Ultimate Fail-Safe: Absolute immunity for active boosters
+        $tracker = DB::table('booster_abuse_trackers')->where('user_id', $user->id)->first();
+        if ($tracker && ($tracker->is_actively_boosting || in_array($tracker->status, ['active_booster', 'resolved_reboosted']))) {
+            throw new \Exception("Safety Lock Abort: Refusing to wipe user #{$user->id} ({$user->name}) because they are an active Discord Server Booster!");
+        }
+
         $wipedServers = [];
         $servers = Server::with('node')->where('user_id', $user->id)->get();
 
