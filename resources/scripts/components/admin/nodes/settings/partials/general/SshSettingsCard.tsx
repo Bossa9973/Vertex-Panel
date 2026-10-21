@@ -97,7 +97,13 @@ const SshSettingsCard = () => {
             })
 
             // Clear the private key field after save (write-only UX)
-            form.reset({ ...data, sshPrivateKey: '' })
+            form.reset({
+                sshHost: data.sshHost ?? '',
+                sshPort: data.sshPort,
+                sshUsername: data.sshUsername,
+                sshPrivateKey: '',
+                backupPath: data.backupPath ?? '',
+            })
         } catch (error) {
             clearAndAddHttpError(error as Error)
         }

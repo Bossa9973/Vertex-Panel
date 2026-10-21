@@ -1,8 +1,9 @@
 import { ApplicationStore } from '@/state'
-import { FlashStore } from '@/state/flashes'
+import { FlashMessage, FlashStore } from '@/state/flashes'
 import { Actions, useStoreActions } from 'easy-peasy'
 
 interface KeyedFlashStore {
+    addFlash: (message: FlashMessage) => void
     addError: (message: string, title?: string) => void
     clearFlashes: () => void
     clearAndAddHttpError: (error?: Error | string | null) => void
@@ -18,6 +19,7 @@ const useFlashKey = (key: string): KeyedFlashStore => {
     const { addFlash, clearFlashes, clearAndAddHttpError } = useFlash()
 
     return {
+        addFlash: message => addFlash({ key, ...message }),
         addError: (message, title) =>
             addFlash({ key, message, title, type: 'error' }),
         clearFlashes: () => clearFlashes(key),
