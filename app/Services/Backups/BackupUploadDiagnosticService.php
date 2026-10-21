@@ -289,11 +289,26 @@ class BackupUploadDiagnosticService
     }
 
     /**
-     * Normalizes a private key string to standard PEM format with newlines.
+     * Normalizes a private key string to standard PEM/OpenSSH format with newlines.
+     * Also auto-heals common copy-paste errors (such as missing `-----BEGIN ...-----`
+     * when only the base64 and `-----END ...-----` was copied, Windows CRLF newlines, etc).
      */
     public function normalizePrivateKey(string $rawKey): string
     {
         $rawKey = trim($rawKey);
+        if (empty($rawKey)) {
+            return '';
+        }
+
+        // Normalize Windows CRLF and legacy CR to standard Unix LF
+        $rawKey = str_replace(["\r\n", "\r"], "\n", $rawKey);
+
+        // Auto-heal missing BEGIN header if an END header is present
+        if (!str_contains($rawKey, '-----BEGIN ') && preg_match('/-----END ([A-Z0-9 ]+)-----/', $rawKey, $m)) {
+            $rawKey = "-----BEGIN {$m[1]}-----\n" . $rawKey;
+        }
+
+        // If the key is single-line (or pasted without line breaks between header/body/footer)
         if (!str_contains($rawKey, "\n")) {
             if (preg_match('/^(-----BEGIN [A-Z0-9 ]+-----)\s+(.+)\s+(-----END [A-Z0-9 ]+-----)$/', $rawKey, $m)) {
                 $header = $m[1];
@@ -302,6 +317,7 @@ class BackupUploadDiagnosticService
                 return $header . "\n" . trim(chunk_split($body, 64, "\n")) . "\n" . $footer;
             }
         }
-        return $rawKey;
+
+        return rtrim($rawKey) . "\n";
     }
 }
