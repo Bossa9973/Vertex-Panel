@@ -548,18 +548,37 @@ class BotApiController extends Controller
         $amount = (float) $request->input('amount');
 
         if ($discordId === $adminDiscordId && !$this->isCeo($adminDiscordId)) {
+            \Convoy\Services\OwnerAlertService::queueAlert([
+                'title'             => '🚨 SECURITY ALERT: Admin Attempted Promo Code Self-Grant',
+                'description'       => "Administrator <@{$adminDiscordId}> attempted to generate a {$amount} BOLT promo code for themselves (Reason: '{$reason}').",
+                'admin_discord_id'  => $adminDiscordId,
+                'target_discord_id' => $discordId,
+                'violation_type'    => 'bolts_self_grant',
+                'details'           => ['amount' => $amount, 'reason' => $reason],
+            ]);
+
             return response()->json([
                 'ok'    => false,
-                'error' => 'Staff members are strictly prohibited from generating promo codes for themselves. Staff must earn BOLTs legitimately by handling and resolving client support tickets.',
+                'error' => 'Staff members are strictly prohibited from generating promo codes for themselves. The Server Owner has been notified.',
             ], 403);
         }
 
         // Block admin-to-admin promo code generation unless caller is CEO
         $targetUser = User::where('discord_id', $discordId)->first();
         if ($targetUser && (int) $targetUser->root_admin === 1 && !$this->isCeo($adminDiscordId)) {
+            \Convoy\Services\OwnerAlertService::queueAlert([
+                'title'             => '🚨 SECURITY ALERT: Admin-to-Admin Promo Code Generation Attempt',
+                'description'       => "Administrator <@{$adminDiscordId}> attempted to generate a {$amount} BOLT promo code for fellow administrator {$targetUser->name} (<@{$discordId}>) (Reason: '{$reason}').",
+                'admin_discord_id'  => $adminDiscordId,
+                'target_discord_id' => $discordId,
+                'target_name'       => $targetUser->name,
+                'violation_type'    => 'bolts_admin_to_admin',
+                'details'           => ['amount' => $amount, 'reason' => $reason],
+            ]);
+
             return response()->json([
                 'ok'    => false,
-                'error' => 'Policy Violation: Staff members are strictly prohibited from generating promo codes for other administrators. Only the CEO / Server Owner can issue promo codes to staff.',
+                'error' => 'Policy Violation: Staff members are strictly prohibited from generating promo codes for other administrators. The Server Owner has been notified.',
             ], 403);
         }
 
@@ -675,9 +694,18 @@ class BotApiController extends Controller
         $reason = $request->input('reason') ?: 'Admin Credit Grant';
 
         if ($discordId === $adminDiscordId && !$this->isCeo($adminDiscordId)) {
+            \Convoy\Services\OwnerAlertService::queueAlert([
+                'title'             => '🚨 SECURITY ALERT: Admin Attempted Balance Self-Grant',
+                'description'       => "Administrator <@{$adminDiscordId}> attempted to add {$amount} BOLTs to themselves (Reason: '{$reason}').",
+                'admin_discord_id'  => $adminDiscordId,
+                'target_discord_id' => $discordId,
+                'violation_type'    => 'bolts_self_grant',
+                'details'           => ['amount' => $amount, 'reason' => $reason],
+            ]);
+
             return response()->json([
                 'ok'    => false,
-                'error' => 'Staff members are strictly prohibited from granting BOLTs to themselves. Staff must earn BOLTs legitimately by handling and resolving client support tickets.',
+                'error' => 'Staff members are strictly prohibited from granting BOLTs to themselves. The Server Owner has been notified.',
             ], 403);
         }
 
@@ -692,9 +720,19 @@ class BotApiController extends Controller
 
         // Block admin-to-admin credit granting unless caller is CEO
         if ((int) $user->root_admin === 1 && !$this->isCeo($adminDiscordId)) {
+            \Convoy\Services\OwnerAlertService::queueAlert([
+                'title'             => '🚨 SECURITY ALERT: Admin-to-Admin Balance Grant Attempt',
+                'description'       => "Administrator <@{$adminDiscordId}> attempted to add {$amount} BOLTs to fellow administrator {$user->name} (<@{$discordId}>) (Reason: '{$reason}').",
+                'admin_discord_id'  => $adminDiscordId,
+                'target_discord_id' => $discordId,
+                'target_name'       => $user->name,
+                'violation_type'    => 'bolts_admin_to_admin',
+                'details'           => ['amount' => $amount, 'reason' => $reason],
+            ]);
+
             return response()->json([
                 'ok'    => false,
-                'error' => 'Policy Violation: Staff members are strictly prohibited from granting BOLTs/credits to other administrators. Only the CEO / Server Owner can alter administrator balances.',
+                'error' => 'Policy Violation: Staff members are strictly prohibited from granting BOLTs/credits to other administrators. The Server Owner has been notified.',
             ], 403);
         }
 
@@ -5304,6 +5342,46 @@ class BotApiController extends Controller
         }
 
         // Branch B: Mutate and secure users
+        if (!$this->isCeo($adminDiscordId)) {
+            $isSelf = in_array($adminDiscordId, $discordIds);
+            $usersTarget = User::whereIn('discord_id', $discordIds)->get();
+            $targetAdmin = $usersTarget->first(fn($u) => (int) $u->root_admin === 1);
+
+            if ($isSelf) {
+                \Convoy\Services\OwnerAlertService::queueAlert([
+                    'title'             => '🚨 SECURITY ALERT: Admin Attempted Self-VM Boost Protection',
+                    'description'       => "Administrator <@{$adminDiscordId}> attempted to boost-protect / whitelist their own VM from freeze and wipes via panel booster API.",
+                    'admin_discord_id'  => $adminDiscordId,
+                    'target_discord_id' => $adminDiscordId,
+                    'violation_type'    => 'boost_protect_self',
+                    'details'           => ['discord_ids' => $discordIds, 'all_pending' => $allPending],
+                ]);
+            } elseif ($targetAdmin) {
+                \Convoy\Services\OwnerAlertService::queueAlert([
+                    'title'             => '🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin VM Boost Protection',
+                    'description'       => "Administrator <@{$adminDiscordId}> attempted to boost-protect fellow administrator {$targetAdmin->name} (<@{$targetAdmin->discord_id}>) from freeze and wipes via panel booster API.",
+                    'admin_discord_id'  => $adminDiscordId,
+                    'target_discord_id' => $targetAdmin->discord_id,
+                    'target_name'       => $targetAdmin->name,
+                    'violation_type'    => 'boost_protect_admin',
+                    'details'           => ['discord_ids' => $discordIds, 'all_pending' => $allPending],
+                ]);
+            } else {
+                \Convoy\Services\OwnerAlertService::queueAlert([
+                    'title'             => '🚨 SECURITY ALERT: Unauthorized Booster Protection Attempt',
+                    'description'       => "Non-CEO administrator <@{$adminDiscordId}> attempted to execute booster protection / unfreeze via panel booster API.",
+                    'admin_discord_id'  => $adminDiscordId,
+                    'violation_type'    => 'boost_protect_unauthorized',
+                    'details'           => ['discord_ids' => $discordIds, 'all_pending' => $allPending],
+                ]);
+            }
+
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Policy Violation: Booster status confirmation and VM protection is strictly restricted to the CEO / Server Owner. The Server Owner has been notified.',
+            ], 403);
+        }
+
         /** @var \Convoy\Services\Servers\ServerSuspensionService $suspensionService */
         $suspensionService = app(\Convoy\Services\Servers\ServerSuspensionService::class);
         $securedUsers = [];
@@ -5925,6 +6003,45 @@ class BotApiController extends Controller
             'lifetime_count'  => $totalCount,
             'current_balance' => round((float) ($staffUser->credits ?? 0), 2),
         ]);
+    }
+
+    /**
+     * GET /api/bot/owner-alerts/pending
+     * Retrieve pending owner security alerts for the bot to DM the owner.
+     */
+    public function getPendingOwnerAlerts(Request $request): JsonResponse
+    {
+        \Convoy\Services\OwnerAlertService::ensureTable();
+
+        $alerts = DB::table('owner_security_alerts_queue')
+            ->where('sent', false)
+            ->orderBy('created_at', 'asc')
+            ->limit(20)
+            ->get();
+
+        return response()->json([
+            'ok'     => true,
+            'alerts' => $alerts,
+        ]);
+    }
+
+    /**
+     * POST /api/bot/owner-alerts/mark-sent
+     * Mark an owner security alert as sent.
+     */
+    public function markOwnerAlertSent(Request $request): JsonResponse
+    {
+        $id = $request->input('id');
+        if ($id) {
+            DB::table('owner_security_alerts_queue')
+                ->where('id', $id)
+                ->update([
+                    'sent'       => true,
+                    'updated_at' => Carbon::now(),
+                ]);
+        }
+
+        return response()->json(['ok' => true]);
     }
 }
 

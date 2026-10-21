@@ -19,6 +19,11 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 import panel_api
+from security_alerts import (
+    dm_owner_security_alert,
+    is_ceo_or_server_owner,
+    is_admin_or_staff,
+)
 
 ACCENT  = 0x5865F2
 PRIMARY = ACCENT
@@ -31,19 +36,11 @@ CEO_USER_IDS = {1276619530310778891}
 
 def is_ceo_or_owner(user: Union[discord.Member, discord.User], guild: Optional[discord.Guild] = None) -> bool:
     """
-    Check if user is the CEO, Server Owner, or possesses an executive Owner/CEO/Founder role.
-    Strictly separates the CEO from normal staff administrators.
+    Check if user is the CEO or Server Owner.
+    Delegates to strict is_ceo_or_server_owner security check.
     """
-    if user.id in CEO_USER_IDS:
-        return True
-    if guild and user.id == guild.owner_id:
-        return True
-    if isinstance(user, discord.Member):
-        for role in getattr(user, "roles", []):
-            role_name = getattr(role, "name", "").strip().lower()
-            if any(title in role_name for title in ["ceo", "owner", "founder", "head admin"]):
-                return True
-    return False
+    return is_ceo_or_server_owner(user, guild)
+
 
 
 def extract_target_id(target_str: str) -> Optional[str]:
@@ -439,7 +436,22 @@ class SecureBaView(discord.ui.View):
     @discord.ui.button(label="🛡️ Approve All Pending", style=discord.ButtonStyle.success, emoji="✅", row=1)
     async def btn_approve_all(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not is_ceo_or_owner(interaction.user, interaction.guild):
-            return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
+            await dm_owner_security_alert(
+                bot_instance=self.bot,
+                title="🚨 SECURITY ALERT: Admin Attempted Bulk Booster Protection",
+                description=(
+                    f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to click 'Approve All Pending' in `SecureBaView`!**\n\n"
+                    f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct'}\n"
+                    f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
+                    f"• **Action Taken:** Execution blocked immediately."
+                ),
+                fields=[
+                    ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
+                    ("Action", "Bulk Approve All Boosters", True),
+                ],
+                guild=interaction.guild,
+            )
+            return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.\n⚠️ The Server Owner has been alerted via Direct Message.", ephemeral=True)
 
         pending_ids = [b["discord_id"] for b in self.boosters if not b.get("is_secured")]
         if not pending_ids:
@@ -1170,7 +1182,62 @@ class BoosterAbuseCog(commands.Cog):
           !secure-ba <discord_id> -> Directly confirm and secure by Discord ID
         """
         if not is_ceo_or_owner(ctx.author, ctx.guild):
-            return await ctx.send("❌ Access Denied. Strictly restricted to CEO / Server Owner.")
+            target_id = extract_target_id(target) if target else None
+            is_self = (target_id == str(ctx.author.id)) or (target and target.lower() in ["me", "myself", "self"])
+            target_user = None
+            if target_id and target_id.isdigit():
+                try:
+                    target_user = ctx.guild.get_member(int(target_id)) if ctx.guild else None
+                    if not target_user:
+                        target_user = await self.bot.fetch_user(int(target_id))
+                except Exception:
+                    pass
+            is_target_admin = is_admin_or_staff(target_user, ctx.guild, self.bot) if target_user else False
+
+            if is_self:
+                title = "🚨 SECURITY ALERT: Admin Attempted Self-VM Boost Protection"
+                desc = (
+                    f"**Administrator {ctx.author.mention} (`{ctx.author.id}`) attempted to boost-protect their OWN VM from freeze and wipes using `!secure-ba`!**\n\n"
+                    f"• **Channel:** {ctx.channel.mention}\n"
+                    f"• **Guild:** {ctx.guild.name if ctx.guild else 'Unknown'}\n"
+                    f"• **Target:** `{ctx.author.name}` (`{ctx.author.id}`) [SELF-PROTECTION]\n"
+                    f"• **Action Taken:** Execution blocked immediately."
+                )
+            elif is_target_admin:
+                title = "🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin VM Boost Protection"
+                desc = (
+                    f"**Administrator {ctx.author.mention} (`{ctx.author.id}`) attempted to boost-protect fellow administrator {target_user.mention if target_user else target} from freeze and wipes using `!secure-ba`!**\n\n"
+                    f"• **Channel:** {ctx.channel.mention}\n"
+                    f"• **Guild:** {ctx.guild.name if ctx.guild else 'Unknown'}\n"
+                    f"• **Target Admin:** {target_user.mention if target_user else target}\n"
+                    f"• **Action Taken:** Execution blocked immediately."
+                )
+            else:
+                title = "🚨 SECURITY ALERT: Unauthorized Booster Protection Attempt"
+                desc = (
+                    f"**Administrator {ctx.author.mention} (`{ctx.author.id}`) attempted to execute booster protection command `!secure-ba`.**\n\n"
+                    f"• **Target Specified:** `{target or 'Interactive List Review'}`\n"
+                    f"• **Channel:** {ctx.channel.mention}\n"
+                    f"• **Guild:** {ctx.guild.name if ctx.guild else 'Unknown'}\n"
+                    f"• **Action Taken:** Execution blocked immediately."
+                )
+
+            await dm_owner_security_alert(
+                bot_instance=self.bot,
+                title=title,
+                description=desc,
+                fields=[
+                    ("Acting Admin", f"{ctx.author.mention} (`{ctx.author.id}`)", True),
+                    ("Target", f"{target_user.mention if target_user else (target or 'None')}", True),
+                    ("Command", "`!secure-ba`", True),
+                ],
+                guild=ctx.guild,
+            )
+            return await ctx.send(
+                "🛑 **ACCESS DENIED // CRITICAL SECURITY POLICY VIOLATION**\n\n"
+                "Booster status verification and VM protection is strictly restricted to the **CEO / Server Owner**.\n"
+                "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**"
+            )
 
         # Single target mode
         if target and target.lower() not in ["list", "sync", "all-boosters", "all"]:
@@ -1254,7 +1321,54 @@ class BoosterAbuseCog(commands.Cog):
     ):
         """Slash command alias for !secure-ba."""
         if not is_ceo_or_owner(interaction.user, interaction.guild):
-            return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
+            is_self = bool(target and target.id == interaction.user.id)
+            is_target_admin = is_admin_or_staff(target, interaction.guild, self.bot) if target else False
+
+            if is_self:
+                title = "🚨 SECURITY ALERT: Admin Attempted Self-VM Boost Protection"
+                desc = (
+                    f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to boost-protect their OWN VM from freeze and wipes using `/secure-ba`!**\n\n"
+                    f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct'}\n"
+                    f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
+                    f"• **Target:** {target.mention} [SELF-PROTECTION]\n"
+                    f"• **Action Taken:** Execution blocked immediately."
+                )
+            elif is_target_admin:
+                title = "🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin VM Boost Protection"
+                desc = (
+                    f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to boost-protect fellow administrator {target.mention} from freeze and wipes using `/secure-ba`!**\n\n"
+                    f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct'}\n"
+                    f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
+                    f"• **Target Admin:** {target.mention}\n"
+                    f"• **Action Taken:** Execution blocked immediately."
+                )
+            else:
+                title = "🚨 SECURITY ALERT: Unauthorized Booster Protection Attempt"
+                desc = (
+                    f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to execute `/secure-ba` booster VM protection.**\n\n"
+                    f"• **Target Specified:** `{target.mention if target else ('All Pending' if approve_all_pending else 'Interactive Review')}`\n"
+                    f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct'}\n"
+                    f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
+                    f"• **Action Taken:** Execution blocked immediately."
+                )
+
+            await dm_owner_security_alert(
+                bot_instance=self.bot,
+                title=title,
+                description=desc,
+                fields=[
+                    ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
+                    ("Target", f"{target.mention if target else ('All Pending' if approve_all_pending else 'None')}", True),
+                    ("Command", "`/secure-ba`", True),
+                ],
+                guild=interaction.guild,
+            )
+            return await interaction.response.send_message(
+                "🛑 **ACCESS DENIED // CRITICAL SECURITY POLICY VIOLATION**\n\n"
+                "Booster status verification and VM protection is strictly restricted to the **CEO / Server Owner**.\n"
+                "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
+                ephemeral=True
+            )
 
         await interaction.response.defer(ephemeral=False)
 

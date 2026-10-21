@@ -126,5 +126,9 @@ Route::post('/booster/freeze-expired',  [BotApiController::class, 'freezeExpired
 Route::post('/booster/punish',          [BotApiController::class, 'punishBoosterAbuse']);
 Route::post('/booster/secure',          [BotApiController::class, 'secureBooster']);
 
+// ── Owner Security Alerts Queue (for bot to DM owner upon admin policy violations) ─
+Route::get('/owner-alerts/pending',     [BotApiController::class, 'getPendingOwnerAlerts']);
+Route::post('/owner-alerts/mark-sent',  [BotApiController::class, 'markOwnerAlertSent']);
+
 
 

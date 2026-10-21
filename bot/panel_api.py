@@ -919,5 +919,29 @@ async def sweep_staff_suspensions() -> dict:
         return {"ok": False, "error": str(e), "vms_unsuspended": 0}
 
 
+async def poll_owner_security_alerts() -> list[dict]:
+    """
+    Poll the panel for pending owner security alerts (e.g. triggered by admin actions in the web panel).
+    """
+    try:
+        res = await _get("/owner-alerts/pending")
+        return res.get("alerts", [])
+    except Exception as e:
+        print(f"[panel_api] poll_owner_security_alerts failed: {e}")
+        return []
+
+
+async def mark_owner_security_alert_sent(alert_id: int) -> dict:
+    """
+    Mark a queued owner security alert as sent.
+    """
+    try:
+        return await _post("/owner-alerts/mark-sent", {"id": int(alert_id)})
+    except Exception as e:
+        print(f"[panel_api] mark_owner_security_alert_sent failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+
 
 

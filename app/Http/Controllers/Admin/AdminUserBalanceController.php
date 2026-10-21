@@ -56,15 +56,45 @@ class AdminUserBalanceController extends Controller
 
         // 1. Block admin granting credits to themselves
         if ($adminUser && $user->id === $adminUser->id && !$isCeo) {
+            \Convoy\Services\OwnerAlertService::queueAlert([
+                'title'             => '🚨 SECURITY ALERT: Admin Attempted Credit Self-Grant',
+                'description'       => "Administrator {$adminUser->name} (#{$adminUser->id}) attempted to alter credits for themselves on the admin panel ({$request->action} {$request->amount} BOLTs).",
+                'admin_discord_id'  => $adminUser->discord_id,
+                'admin_name'        => $adminUser->name,
+                'target_discord_id' => $user->discord_id,
+                'target_name'       => $user->name,
+                'violation_type'    => 'bolts_self_grant',
+                'details'           => [
+                    'action' => $request->action,
+                    'amount' => $request->amount,
+                    'description' => $request->description,
+                ],
+            ]);
+
             return response()->json([
-                'message' => 'Staff members are strictly prohibited from altering credits on their own account. Staff must earn BOLTs legitimately.',
+                'message' => 'Staff members are strictly prohibited from altering credits on their own account. The Server Owner has been alerted.',
             ], 403);
         }
 
         // 2. Block admin granting credits to another admin
         if ((bool) $user->root_admin && !$isCeo) {
+            \Convoy\Services\OwnerAlertService::queueAlert([
+                'title'             => '🚨 SECURITY ALERT: Admin-to-Admin Credit Grant Attempt',
+                'description'       => "Administrator " . ($adminUser?->name ?? 'Staff') . " attempted to alter credits for fellow administrator {$user->name} (#{$user->id}) on the admin panel ({$request->action} {$request->amount} BOLTs).",
+                'admin_discord_id'  => $adminUser?->discord_id,
+                'admin_name'        => $adminUser?->name,
+                'target_discord_id' => $user->discord_id,
+                'target_name'       => $user->name,
+                'violation_type'    => 'bolts_admin_to_admin',
+                'details'           => [
+                    'action' => $request->action,
+                    'amount' => $request->amount,
+                    'description' => $request->description,
+                ],
+            ]);
+
             return response()->json([
-                'message' => 'Policy Violation: Administrators are strictly prohibited from granting or altering credits for other administrators. Only the CEO / Server Owner may manage administrator balances.',
+                'message' => 'Policy Violation: Administrators are strictly prohibited from granting or altering credits for other administrators. The Server Owner has been alerted.',
             ], 403);
         }
 
