@@ -73,9 +73,42 @@ export const AccountContainer: React.FC = () => {
                 setAccount(data)
                 setNameInput(data.name)
                 setEmailInput(data.email)
+            } else if (user) {
+                setAccount({
+                    name: user.name,
+                    email: user.email,
+                    credits: user.credits || 0,
+                    created_at: user.createdAt || null,
+                    primary_auth_provider: 'email',
+                    discord_id: null,
+                    discord_username: null,
+                    google_id: null,
+                    google_email: null,
+                    has_password: true,
+                    rootAdmin: Boolean(user.rootAdmin || user.root_admin),
+                })
+                setNameInput(user.name)
+                setEmailInput(user.email)
             }
         } catch (err) {
             console.error('Failed to load account details:', err)
+            if (user) {
+                setAccount({
+                    name: user.name,
+                    email: user.email,
+                    credits: user.credits || 0,
+                    created_at: user.createdAt || null,
+                    primary_auth_provider: 'email',
+                    discord_id: null,
+                    discord_username: null,
+                    google_id: null,
+                    google_email: null,
+                    has_password: true,
+                    rootAdmin: Boolean(user.rootAdmin || user.root_admin),
+                })
+                setNameInput(user.name)
+                setEmailInput(user.email)
+            }
         } finally {
             setLoading(false)
         }
@@ -83,7 +116,7 @@ export const AccountContainer: React.FC = () => {
 
     useEffect(() => {
         fetchAccountData()
-    }, [])
+    }, [user])
 
     // Read success/error flash messages injected by PHP OAuth callbacks
     useEffect(() => {

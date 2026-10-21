@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { MegaphoneIcon, CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline'
 import http from '@/api/http'
+import useNotify from '@/util/useNotify'
 
 export const AdminAnnouncementToggle: React.FC = () => {
+    const notify = useNotify()
     const [enabled, setEnabled] = useState<boolean>(true)
     const [loading, setLoading] = useState<boolean>(true)
     const [updating, setUpdating] = useState<boolean>(false)
@@ -34,9 +36,18 @@ export const AdminAnnouncementToggle: React.FC = () => {
             })
             if (res.data?.success && res.data?.data?.enabled !== undefined) {
                 setEnabled(res.data.data.enabled)
+                notify({
+                    title: 'Updated',
+                    message: `Announcement row ${nextState ? 'enabled' : 'disabled'}.`,
+                    color: 'green',
+                })
             }
-        } catch (err) {
-            alert('Failed to update announcement row setting.')
+        } catch (err: any) {
+            notify({
+                title: 'Error',
+                message: err?.response?.data?.message || 'Failed to update announcement row setting.',
+                color: 'red',
+            })
         } finally {
             setUpdating(false)
         }

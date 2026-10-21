@@ -28,6 +28,7 @@ import {
     AdminWithdrawalItem,
 } from '@/api/admin/reseller'
 import http from '@/api/http'
+import useNotify from '@/util/useNotify'
 import { Link } from 'react-router-dom'
 
 interface ResellerVpsPlan {
@@ -42,6 +43,7 @@ interface ResellerVpsPlan {
 }
 
 export default function AdminResellerManagementContainer() {
+    const notify = useNotify()
     const [activeTab, setActiveTab] = useState<'withdrawals' | 'users' | 'plans'>('withdrawals')
     const [loading, setLoading] = useState(true)
 
@@ -101,7 +103,7 @@ export default function AdminResellerManagementContainer() {
 
     const handleToggleReseller = async (user: AdminResellerUser) => {
         if (!user || !user.id) {
-            alert('Invalid user account ID')
+            notify({ title: 'Error', message: 'Invalid user account ID', color: 'red' })
             return
         }
         // Revoking — no plan dialog needed
@@ -109,10 +111,10 @@ export default function AdminResellerManagementContainer() {
             if (!confirm(`Revoke reseller access for ${user.name}?`)) return
             try {
                 await toggleAdminResellerStatus(user.id, { is_reseller: false })
-                alert(`Reseller access revoked for ${user.name}`)
+                notify({ title: 'Success', message: `Reseller access revoked for ${user.name}`, color: 'green' })
                 loadData()
             } catch (err: any) {
-                alert(err?.response?.data?.message || 'Failed to revoke reseller status')
+                notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to revoke reseller status', color: 'red' })
             }
             return
         }
@@ -131,11 +133,15 @@ export default function AdminResellerManagementContainer() {
                 plan_type: selectedPlanType,
                 reseller_notes: grantNotes || undefined,
             })
-            alert(`Reseller access granted for ${grantTarget.name} (${selectedPlanType === 'own_inventory' ? 'Own Inventory' : 'Zero Cost 30%'})`)
+            notify({
+                title: 'Success',
+                message: `Reseller access granted for ${grantTarget.name} (${selectedPlanType === 'own_inventory' ? 'Own Inventory' : 'Zero Cost 30%'})`,
+                color: 'green',
+            })
             setGrantTarget(null)
             loadData()
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to grant reseller status')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to grant reseller status', color: 'red' })
         } finally {
             setActionLoading(false)
         }
@@ -148,13 +154,13 @@ export default function AdminResellerManagementContainer() {
         setActionLoading(true)
         try {
             await approveAdminWithdrawal(selectedWithdrawal.id, { tx_hash: txHash, admin_notes: adminNotes })
-            alert('Withdrawal approved and TxID recorded!')
+            notify({ title: 'Success', message: 'Withdrawal approved and TxID recorded!', color: 'green' })
             setSelectedWithdrawal(null)
             setTxHash('')
             setAdminNotes('')
             loadData()
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Approval failed')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Approval failed', color: 'red' })
         } finally {
             setActionLoading(false)
         }
@@ -166,10 +172,10 @@ export default function AdminResellerManagementContainer() {
 
         try {
             await rejectAdminWithdrawal(w.id, { admin_notes: reason })
-            alert('Withdrawal rejected and balance unlocked.')
+            notify({ title: 'Info', message: 'Withdrawal rejected and balance unlocked.', color: 'blue' })
             loadData()
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Rejection failed')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Rejection failed', color: 'red' })
         }
     }
 
@@ -201,7 +207,7 @@ export default function AdminResellerManagementContainer() {
     const handleSavePlan = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!planName.trim()) {
-            alert('Please specify a plan name.')
+            notify({ title: 'Validation Error', message: 'Please specify a plan name.', color: 'red' })
             return
         }
         setPlanSubmitting(true)
@@ -219,7 +225,7 @@ export default function AdminResellerManagementContainer() {
             setPlanModalOpen(false)
             loadData()
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to save plan')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to save plan', color: 'red' })
         } finally {
             setPlanSubmitting(false)
         }
@@ -231,7 +237,7 @@ export default function AdminResellerManagementContainer() {
             await http.delete(`/api/admin/plans/${id}`)
             loadData()
         } catch (err: any) {
-            alert('Failed to delete plan')
+            notify({ title: 'Error', message: 'Failed to delete plan', color: 'red' })
         }
     }
 

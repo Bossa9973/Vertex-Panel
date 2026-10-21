@@ -189,7 +189,7 @@ const ActiveServicesTable = ({
                                                             <button
                                                                 onClick={(e) => handleCopyIp(srv.ip, e)}
                                                                 title='Copy IP address'
-                                                                className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5'
+                                                                className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5 bg-transparent'
                                                             >
                                                                 {copiedIp === srv.ip ? (
                                                                     <Check className='w-3.5 h-3.5 text-emerald-400' />
@@ -200,7 +200,7 @@ const ActiveServicesTable = ({
                                                             <button
                                                                 onClick={(e) => toggleRevealIp(srv.ip, e)}
                                                                 title='Hide IP address'
-                                                                className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5'
+                                                                className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5 bg-transparent'
                                                             >
                                                                 <EyeOff className='w-3 h-3' />
                                                             </button>

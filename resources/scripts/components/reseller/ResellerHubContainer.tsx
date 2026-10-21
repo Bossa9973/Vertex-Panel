@@ -33,6 +33,7 @@ import {
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import useNotify from '@/util/useNotify'
 import {
     getResellerOverview,
     getResellerPlans,
@@ -59,6 +60,7 @@ import {
 } from '@/api/reseller'
 
 export default function ResellerHubContainer() {
+    const notify = useNotify()
     const [loading, setLoading] = useState(true)
     const [isReseller, setIsReseller] = useState(false)
     const [balances, setBalances] = useState<CoinBalance[]>([])
@@ -181,7 +183,7 @@ export default function ResellerHubContainer() {
             const linksData = await getResellerPaymentLinks()
             setLinks(linksData.links.data)
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to create payment link')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to create payment link', color: 'red' })
         } finally {
             setLinkCreating(false)
         }
@@ -199,10 +201,10 @@ export default function ResellerHubContainer() {
                 markup_percent: Number(markup.markup_percent),
                 custom_price: Number(markup.custom_price),
             })
-            alert('Markup saved successfully!')
+            notify({ title: 'Success', message: 'Markup saved successfully!', color: 'green' })
             loadOverviewData()
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to save markup')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to save markup', color: 'red' })
         } finally {
             setSavingPlanId(null)
         }
@@ -270,7 +272,7 @@ export default function ResellerHubContainer() {
             await loadStorefrontData()
             setTimeout(() => setSaveSuccessMsg(false), 3000)
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to save storefront configuration')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to save storefront configuration', color: 'red' })
         } finally {
             setStorefrontSaving(false)
         }
@@ -281,9 +283,9 @@ export default function ResellerHubContainer() {
         try {
             await rotateResellerStorefrontToken()
             await loadStorefrontData()
-            alert('New embed token generated successfully!')
+            notify({ title: 'Success', message: 'New embed token generated successfully!', color: 'green' })
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to rotate embed token')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to rotate embed token', color: 'red' })
         }
     }
 
@@ -320,7 +322,7 @@ export default function ResellerHubContainer() {
             setGenResult(res)
             await loadPanelTokens()
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to generate token')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to generate token', color: 'red' })
         } finally {
             setGenLoading(false)
         }
@@ -333,7 +335,7 @@ export default function ResellerHubContainer() {
             await revokeMiniPanelToken(token)
             await loadPanelTokens()
         } catch (err: any) {
-            alert(err?.response?.data?.message || 'Failed to revoke token')
+            notify({ title: 'Error', message: err?.response?.data?.message || 'Failed to revoke token', color: 'red' })
         } finally {
             setRevokeLoading(null)
         }

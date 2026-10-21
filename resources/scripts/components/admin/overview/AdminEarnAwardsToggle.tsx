@@ -11,6 +11,7 @@ import DiscordBoostIcon from '@/components/elements/DiscordBoostIcon'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 import { Switch } from '@mantine/core'
 import http from '@/api/http'
+import useNotify from '@/util/useNotify'
 
 interface AwardTask {
     key: string
@@ -30,6 +31,7 @@ interface EarnAwardsSettings {
 }
 
 export const AdminEarnAwardsToggle: React.FC = () => {
+    const notify = useNotify()
     const [settings, setSettings] = useState<EarnAwardsSettings>({
         invites_enabled: true,
         boosts_enabled: true,
@@ -106,7 +108,7 @@ export const AdminEarnAwardsToggle: React.FC = () => {
                 setTimeout(() => setSavedNotice(false), 2500)
             }
         } catch (err) {
-            alert('Failed to save earn awards configuration.')
+            notify({ title: 'Error', message: 'Failed to save earn awards configuration.', color: 'red' })
         } finally {
             setSaving(false)
         }

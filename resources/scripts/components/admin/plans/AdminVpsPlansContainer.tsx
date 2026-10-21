@@ -15,6 +15,7 @@ import {
     Squares2X2Icon,
 } from '@heroicons/react/24/outline'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
+import useNotify from '@/util/useNotify'
 
 interface VpsPlan {
     id: number
@@ -30,6 +31,7 @@ interface VpsPlan {
 type TabType = 'platform' | 'reseller' | 'all'
 
 const AdminVpsPlansContainer = () => {
+    const notify = useNotify()
     const [plans, setPlans] = useState<VpsPlan[]>([])
     const [loading, setLoading] = useState(true)
     const [opened, setOpened] = useState(false)
@@ -84,7 +86,7 @@ const AdminVpsPlansContainer = () => {
 
     const handleSave = async () => {
         if (!name.trim()) {
-            alert('Please specify a plan name.')
+            notify({ title: 'Validation Error', message: 'Please specify a plan name.', color: 'red' })
             return
         }
         setSubmitting(true)
@@ -102,7 +104,7 @@ const AdminVpsPlansContainer = () => {
             fetchPlans()
             setOpened(false)
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to save VPS plan.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to save VPS plan.', color: 'red' })
         } finally {
             setSubmitting(false)
         }
@@ -115,7 +117,7 @@ const AdminVpsPlansContainer = () => {
             fetchPlans()
         } catch (e) {
             console.error(e)
-            alert('Failed to delete VPS plan.')
+            notify({ title: 'Error', message: 'Failed to delete VPS plan.', color: 'red' })
         }
     }
 

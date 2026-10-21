@@ -5,6 +5,7 @@ import http from '@/api/http'
 import { PlusIcon, MinusIcon, CurrencyDollarIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
 import AdminCreditsToggle from '@/components/admin/users/AdminCreditsToggle'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
+import useNotify from '@/util/useNotify'
 
 interface UserItem {
     id: number
@@ -17,6 +18,7 @@ interface UserItem {
 }
 
 const AdminUserBalanceContainer = () => {
+    const notify = useNotify()
     const [users, setUsers] = useState<UserItem[]>([])
     const [loading, setLoading] = useState(true)
     const [search, setSearch] = useState('')
@@ -63,7 +65,7 @@ const AdminUserBalanceContainer = () => {
             fetchUsers()
             setModalOpen(false)
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to update user balance.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to update user balance.', color: 'red' })
         } finally {
             setSubmitting(false)
         }

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { CurrencyDollarIcon, LockClosedIcon, CheckCircleIcon, UserPlusIcon } from '@heroicons/react/24/outline'
 import http from '@/api/http'
+import useNotify from '@/util/useNotify'
 
 export const AdminCreditsToggle: React.FC = () => {
+    const notify = useNotify()
     const [topupEnabled, setTopupEnabled] = useState<boolean>(true)
     const [referralEnabled, setReferralEnabled] = useState<boolean>(true)
     const [loading, setLoading] = useState<boolean>(true)
@@ -43,7 +45,7 @@ export const AdminCreditsToggle: React.FC = () => {
                 setReferralEnabled(res.data.data.referral_enabled)
             }
         } catch (err) {
-            alert('Failed to update credits settings.')
+            notify({ title: 'Error', message: 'Failed to update credits settings.', color: 'red' })
         } finally {
             setSaving(false)
         }

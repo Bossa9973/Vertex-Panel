@@ -20,6 +20,7 @@ import {
     getPterodactylDeployStatus,
     type PterodactylDeployStatus,
 } from '@/api/pterodactylDeploy'
+import http from '@/api/http'
 
 // ── Password generator (alphanum only — matching PasswordHelper::generate) ──
 const genPass = (len = 20) => {
@@ -165,7 +166,7 @@ export default function PterodactylDeployPage() {
 
     useEffect(() => {
         http.get('/api/client/app-install-status')
-            .then(res => {
+            .then((res: any) => {
                 if (res.data?.data?.enabled !== undefined) {
                     setAppInstallEnabled(Boolean(res.data.data.enabled))
                 } else {
@@ -224,7 +225,7 @@ export default function PterodactylDeployPage() {
         } catch (e: any) {
             setError(
                 e.response?.data?.message ||
-                Object.values(e.response?.data?.errors ?? {})?.[0]?.[0] ||
+                (Object.values(e.response?.data?.errors ?? {}) as any)?.[0]?.[0] ||
                 'Failed to submit deploy order.'
             )
         } finally {

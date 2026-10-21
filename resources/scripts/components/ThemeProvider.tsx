@@ -30,7 +30,9 @@ const ThemeProvider = ({ children }: Props) => {
                 fontFamily: `Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";`,
             }}
         >
-            <NotificationsProvider>{children}</NotificationsProvider>
+            <NotificationsProvider position='top-right' zIndex={99999} autoClose={4000}>
+                {children}
+            </NotificationsProvider>
         </MantineProvider>
     )
 }

@@ -12,6 +12,7 @@ import {
 } from '@/api/admin/users/getUserHistory'
 import http from '@/api/http'
 import Spinner from '@/components/elements/Spinner'
+import useNotify from '@/util/useNotify'
 import { Modal, LoadingOverlay } from '@mantine/core'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 import {
@@ -38,6 +39,7 @@ interface Props {
 }
 
 const UserHistoryContainer = ({ userId: propUserId }: Props) => {
+    const notify = useNotify()
     const params = useParams<{ id: string }>()
     const effectiveUserId = propUserId || (params.id ? parseInt(params.id, 10) : null)
 
@@ -116,7 +118,7 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
             setBalanceModalOpen(false)
             loadData()
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to update user balance.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to update user balance.', color: 'red' })
         } finally {
             setSubmittingBalance(false)
         }

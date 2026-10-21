@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { CubeTransparentIcon, CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline'
 import http from '@/api/http'
+import useNotify from '@/util/useNotify'
 
 export const AdminAppInstallToggle: React.FC = () => {
+    const notify = useNotify()
     const [enabled, setEnabled] = useState<boolean>(true)
     const [loading, setLoading] = useState<boolean>(true)
     const [updating, setUpdating] = useState<boolean>(false)
@@ -34,9 +36,18 @@ export const AdminAppInstallToggle: React.FC = () => {
             })
             if (res.data?.success && res.data?.data?.enabled !== undefined) {
                 setEnabled(res.data.data.enabled)
+                notify({
+                    title: 'Updated',
+                    message: `App auto-installation ${nextState ? 'enabled' : 'disabled'}.`,
+                    color: 'green',
+                })
             }
-        } catch (err) {
-            alert('Failed to update app installation setting.')
+        } catch (err: any) {
+            notify({
+                title: 'Error',
+                message: err?.response?.data?.message || 'Failed to update app installation setting.',
+                color: 'red',
+            })
         } finally {
             setUpdating(false)
         }

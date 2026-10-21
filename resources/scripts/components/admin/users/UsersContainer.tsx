@@ -16,8 +16,10 @@ import Table, { ColumnArray } from '@/components/elements/displays/Table'
 
 import SearchBar from '@/components/admin/SearchBar'
 import CreateUserModal from '@/components/admin/users/CreateUserModal'
+import useNotify from '@/util/useNotify'
 
 const IpPrivacyCell = ({ row }: { row: User }) => {
+    const notify = useNotify()
     const [hidden, setHidden] = useState(Boolean(row.hideIpInAudit))
     const [loading, setLoading] = useState(false)
 
@@ -27,7 +29,7 @@ const IpPrivacyCell = ({ row }: { row: User }) => {
             await toggleUserIpPrivacy(row.id, !hidden)
             setHidden(!hidden)
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to toggle IP privacy.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to toggle IP privacy.', color: 'red' })
         } finally {
             setLoading(false)
         }

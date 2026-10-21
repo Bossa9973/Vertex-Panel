@@ -457,7 +457,7 @@ export const DashboardContainer: React.FC = () => {
                     </button>
                 </div>
 
-                {user && user.is_email_verified === false && (
+                {user && (user as any).is_email_verified === false && (
                     <div className='mb-6 p-4 rounded-2xl bg-amber-950/30 border border-amber-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 font-sans shadow-[0px_0px_40px_-15px_rgba(245,158,11,0.2)]'>
                         <div className='flex items-center gap-3.5'>
                             <div className='w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0'>

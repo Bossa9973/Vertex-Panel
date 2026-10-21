@@ -3,6 +3,7 @@ import { useStoreState, useStoreActions } from '@/state'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import http from '@/api/http'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
+import DiscordSvgIcon from '@/components/elements/DiscordSvgIcon'
 import DiscordBoostIcon from '@/components/elements/DiscordBoostIcon'
 import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
@@ -264,8 +265,8 @@ export const EarnBoltsContainer: React.FC = () => {
                         </div>
                     )}
 
-                    {/* DISCORD CONNECTION — Inline Slim Status Bar */}
-                    <div className='flex flex-wrap items-center justify-between gap-3 py-3 px-0 border-b border-white/[0.06] mb-6 font-sans text-left'>
+                    {/* DISCORD CONNECTION — Glass Card Status Bar */}
+                    <div className='flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-white/[0.02] border border-white/[0.06] mb-6 font-sans text-left backdrop-blur-sm'>
                         <div className='flex items-center gap-3'>
                             <UserGroupIcon className='w-5 h-5 text-gray-400 shrink-0' />
                             <span className='text-sm text-gray-300 font-sans'>
@@ -285,9 +286,10 @@ export const EarnBoltsContainer: React.FC = () => {
                         <button
                             type='button'
                             onClick={() => setConnectModalOpen(true)}
-                            className='text-blue-400 hover:text-blue-300 text-xs font-semibold cursor-pointer transition-colors'
+                            className='px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-white/20 text-gray-200 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 active:scale-95'
                         >
-                            {discordId ? 'Manage' : 'Connect Account'}
+                            <DiscordSvgIcon className='w-3.5 h-3.5 text-[#5865F2] fill-current' />
+                            <span>{discordId ? 'Manage Discord' : 'Connect Account'}</span>
                         </button>
                     </div>
 
@@ -360,7 +362,7 @@ export const EarnBoltsContainer: React.FC = () => {
                                             key={tab.id}
                                             type='button'
                                             onClick={() => setActiveTab(tab.id)}
-                                            className={`relative z-10 w-fit h-8 rounded-full px-4 py-1 text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
+                                            className={`relative z-10 w-fit h-8 rounded-full px-4 py-1 text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5 bg-transparent ${
                                                 isActive ? 'text-white font-bold' : 'text-gray-400 hover:text-gray-200'
                                             }`}
                                         >
@@ -467,7 +469,7 @@ export const EarnBoltsContainer: React.FC = () => {
                                                     <h3 className='text-base font-semibold text-white tracking-tight'>
                                                         {task.title}
                                                     </h3>
-                                                    <p className='text-xs text-gray-500 mt-0.5 mb-2 font-normal leading-relaxed'>
+                                                    <p className='text-xs text-gray-300 mt-0.5 mb-2 font-normal leading-relaxed'>
                                                         {task.requirement_text}
                                                     </p>
 

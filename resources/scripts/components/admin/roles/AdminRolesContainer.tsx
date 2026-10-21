@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStoreState } from '@/state'
 import PageContentBlock from '@/components/elements/PageContentBlock'
+import useNotify from '@/util/useNotify'
 import { Modal, LoadingOverlay } from '@mantine/core'
 import {
     ShieldCheckIcon,
@@ -280,6 +281,7 @@ const RoleFormModal = ({ opened, onClose, onSaved, permissions, editing }: RoleF
 // ─── Main container ───────────────────────────────────────────────────────────
 
 const AdminRolesContainer = () => {
+    const notify = useNotify()
     const isCeo = useIsCeo()
 
     const [roles, setRoles] = useState<AdminRole[]>([])
@@ -317,7 +319,7 @@ const AdminRolesContainer = () => {
             await deleteRole(role.id)
             await load()
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to delete role.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to delete role.', color: 'red' })
         } finally {
             setDeletingId(null)
             setConfirmDelete(null)
@@ -330,7 +332,7 @@ const AdminRolesContainer = () => {
             await assignRole(userId, roleId)
             await load()
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to assign role.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to assign role.', color: 'red' })
         } finally {
             setAssigning(prev => ({ ...prev, [userId]: false }))
         }
@@ -344,7 +346,7 @@ const AdminRolesContainer = () => {
             await toggleUserIpPrivacy(userId, hideIp)
             setAdminUsers(prev => prev.map(u => u.id === userId ? { ...u, hide_ip_in_audit: hideIp } : u))
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to toggle IP privacy.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to toggle IP privacy.', color: 'red' })
         } finally {
             setTogglingIp(prev => ({ ...prev, [userId]: false }))
         }
@@ -359,9 +361,9 @@ const AdminRolesContainer = () => {
             const res = await revokeAdminUser(user.id)
             await load()
             setConfirmRevoke(null)
-            alert(res.message || `Admin privileges revoked from ${user.name}.`)
+            notify({ title: 'Success', message: res.message || `Admin privileges revoked from ${user.name}.`, color: 'green' })
         } catch (e: any) {
-            alert(e.response?.data?.message || 'Failed to revoke administrator access.')
+            notify({ title: 'Error', message: e.response?.data?.message || 'Failed to revoke administrator access.', color: 'red' })
         } finally {
             setRevoking(false)
         }

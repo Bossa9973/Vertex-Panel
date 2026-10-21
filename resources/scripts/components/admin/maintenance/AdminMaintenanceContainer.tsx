@@ -3,6 +3,7 @@ import { WrenchScrewdriverIcon, CheckCircleIcon, ExclamationTriangleIcon, Shield
 import { Button, Switch, Textarea, TextInput } from '@mantine/core'
 import http from '@/api/http'
 import PageContentBlock from '@/components/elements/PageContentBlock'
+import useNotify from '@/util/useNotify'
 
 export interface MaintenanceSettings {
     global: boolean
@@ -31,6 +32,7 @@ const DEFAULT_SETTINGS: MaintenanceSettings = {
 }
 
 export const AdminMaintenanceContainer: React.FC = () => {
+    const notify = useNotify()
     const [settings, setSettings] = useState<MaintenanceSettings>(DEFAULT_SETTINGS)
     const [loading, setLoading] = useState<boolean>(true)
     const [saving, setSaving] = useState<boolean>(false)
@@ -67,8 +69,12 @@ export const AdminMaintenanceContainer: React.FC = () => {
                 setSavedNotice(true)
                 setTimeout(() => setSavedNotice(false), 3000)
             }
-        } catch (err) {
-            alert('Failed to save maintenance settings.')
+        } catch (err: any) {
+            notify({
+                title: 'Error',
+                message: err?.response?.data?.message || 'Failed to save maintenance settings.',
+                color: 'red',
+            })
         } finally {
             setSaving(false)
         }

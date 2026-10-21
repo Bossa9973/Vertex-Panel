@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { CommandLineIcon, CheckCircleIcon, SparklesIcon } from '@heroicons/react/24/outline'
 import http from '@/api/http'
+import useNotify from '@/util/useNotify'
 
 export type TerminalMode = 'both' | 'sshx'
 
 export const AdminTerminalToggle: React.FC = () => {
+    const notify = useNotify()
     const [mode, setMode] = useState<TerminalMode>('both')
     const [loading, setLoading] = useState<boolean>(true)
     const [updating, setUpdating] = useState<boolean>(false)
@@ -36,9 +38,18 @@ export const AdminTerminalToggle: React.FC = () => {
             })
             if (res.data?.success && res.data?.data?.mode) {
                 setMode(res.data.data.mode)
+                notify({
+                    title: 'Updated',
+                    message: `Terminal mode set to ${newMode}.`,
+                    color: 'green',
+                })
             }
-        } catch (err) {
-            alert('Failed to update terminal console mode.')
+        } catch (err: any) {
+            notify({
+                title: 'Error',
+                message: err?.response?.data?.message || 'Failed to update terminal console mode.',
+                color: 'red',
+            })
         } finally {
             setUpdating(false)
         }

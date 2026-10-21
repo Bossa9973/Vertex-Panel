@@ -327,7 +327,7 @@ const CreditsContainer = () => {
                                         key={tab.key}
                                         type='button'
                                         onClick={() => setFilterType(tab.key as any)}
-                                        className={`relative z-10 w-fit h-8 rounded-full px-4 py-1 text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
+                                        className={`relative z-10 w-fit h-8 rounded-full px-4 py-1 text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5 bg-transparent ${
                                             isActive ? 'text-white font-bold' : 'text-gray-400 hover:text-gray-200'
                                         }`}
                                     >
@@ -396,7 +396,7 @@ const CreditsContainer = () => {
                                                                 type='button'
                                                                 onClick={() => handleCopyTxRef(refStr)}
                                                                 title='Copy Reference ID'
-                                                                className='opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:text-white cursor-pointer p-0.5'
+                                                                className='opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:text-white cursor-pointer p-0.5 bg-transparent border-0'
                                                             >
                                                                 {copiedTxId === refStr ? (
                                                                     <Check className='w-3.5 h-3.5 text-emerald-400 inline' />
