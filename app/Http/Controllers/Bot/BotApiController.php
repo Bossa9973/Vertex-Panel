@@ -464,6 +464,14 @@ class BotApiController extends Controller
             ], 403);
         }
 
+        $targetUser = User::where('discord_id', $discordId)->first();
+        if ($targetUser && (int) $targetUser->root_admin === 1 && $adminDiscordId !== '' && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Policy Violation: Staff members cannot add stats for other administrators.',
+            ], 403);
+        }
+
         $this->incrementStat($discordId, 'messages', (int) $request->input('amount'));
 
         return response()->json(['ok' => true]);
@@ -489,6 +497,14 @@ class BotApiController extends Controller
             return response()->json([
                 'ok'    => false,
                 'error' => 'Staff members cannot add invites to their own account.',
+            ], 403);
+        }
+
+        $targetUser = User::where('discord_id', $inviterId)->first();
+        if ($targetUser && (int) $targetUser->root_admin === 1 && $adminDiscordId !== '' && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Policy Violation: Staff members cannot add stats for other administrators.',
             ], 403);
         }
 
@@ -535,6 +551,15 @@ class BotApiController extends Controller
             return response()->json([
                 'ok'    => false,
                 'error' => 'Staff members are strictly prohibited from generating promo codes for themselves. Staff must earn BOLTs legitimately by handling and resolving client support tickets.',
+            ], 403);
+        }
+
+        // Block admin-to-admin promo code generation unless caller is CEO
+        $targetUser = User::where('discord_id', $discordId)->first();
+        if ($targetUser && (int) $targetUser->root_admin === 1 && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Policy Violation: Staff members are strictly prohibited from generating promo codes for other administrators. Only the CEO / Server Owner can issue promo codes to staff.',
             ], 403);
         }
 
@@ -663,6 +688,14 @@ class BotApiController extends Controller
                 'ok'    => false,
                 'error' => "No linked Vertex panel account found for Discord user <@{$discordId}>. The user must sign in and link their Discord account in Account Settings first.",
             ], 404);
+        }
+
+        // Block admin-to-admin credit granting unless caller is CEO
+        if ((int) $user->root_admin === 1 && !$this->isCeo($adminDiscordId)) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Policy Violation: Staff members are strictly prohibited from granting BOLTs/credits to other administrators. Only the CEO / Server Owner can alter administrator balances.',
+            ], 403);
         }
 
         $oldBalance = round((float) ($user->credits ?? 0), 2);

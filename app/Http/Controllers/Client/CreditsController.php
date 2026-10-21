@@ -44,11 +44,18 @@ class CreditsController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        // Prevent regular users from granting themselves arbitrary free credits via API requests
-        if (!$user->root_admin) {
+        // Check if caller is CEO / Server Owner
+        $isCeo = ($user && $user->id === 1);
+        $ceoDiscordId = trim((string) env('CEO_DISCORD_ID', ''));
+        if ($user && $ceoDiscordId !== '' && $user->discord_id === $ceoDiscordId) {
+            $isCeo = true;
+        }
+
+        // Prevent admins and regular users from granting themselves arbitrary free credits
+        if (!$isCeo) {
             return response()->json([
                 'success' => false,
-                'message' => 'Direct client top-ups are disabled. Please use NOWPayments to add BOLTs credits.',
+                'message' => 'Direct client top-ups are disabled. Administrators cannot self-grant credits.',
             ], 403);
         }
 

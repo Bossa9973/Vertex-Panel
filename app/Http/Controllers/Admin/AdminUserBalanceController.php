@@ -44,6 +44,30 @@ class AdminUserBalanceController extends Controller
 
         /** @var User $user */
         $user = User::findOrFail($id);
+        /** @var User $adminUser */
+        $adminUser = $request->user();
+
+        // Check if caller is CEO / Server Owner
+        $isCeo = ($adminUser && $adminUser->id === 1);
+        $ceoDiscordId = trim((string) env('CEO_DISCORD_ID', ''));
+        if ($adminUser && $ceoDiscordId !== '' && $adminUser->discord_id === $ceoDiscordId) {
+            $isCeo = true;
+        }
+
+        // 1. Block admin granting credits to themselves
+        if ($adminUser && $user->id === $adminUser->id && !$isCeo) {
+            return response()->json([
+                'message' => 'Staff members are strictly prohibited from altering credits on their own account. Staff must earn BOLTs legitimately.',
+            ], 403);
+        }
+
+        // 2. Block admin granting credits to another admin
+        if ((bool) $user->root_admin && !$isCeo) {
+            return response()->json([
+                'message' => 'Policy Violation: Administrators are strictly prohibited from granting or altering credits for other administrators. Only the CEO / Server Owner may manage administrator balances.',
+            ], 403);
+        }
+
         $action = $request->action;
         $amount = (float) $request->amount;
         $description = $request->description ?: 'Admin Credit Adjustment';

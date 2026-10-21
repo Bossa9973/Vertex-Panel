@@ -44,6 +44,25 @@ def check_is_ceo(interaction: discord.Interaction) -> bool:
     """Check if the interaction user is the CEO or Guild Owner."""
     return is_ceo_user(interaction.user, interaction.guild)
 
+def is_admin_member(user: Union[discord.Member, discord.User], guild: Optional[discord.Guild] = None) -> bool:
+    """Check if a target user is an administrator, staff member, or holds administrative roles."""
+    if guild and user.id == guild.owner_id:
+        return True
+    if CEO_DISCORD_ID and str(user.id) == str(CEO_DISCORD_ID).strip():
+        return True
+    if isinstance(user, discord.Member):
+        if user.guild_permissions.administrator:
+            return True
+        if ADMIN_ROLE_ID and any(getattr(r, 'id', None) == ADMIN_ROLE_ID for r in getattr(user, 'roles', [])):
+            return True
+        if HEAD_ADMIN_ROLE_ID and any(getattr(r, 'id', None) == HEAD_ADMIN_ROLE_ID for r in getattr(user, 'roles', [])):
+            return True
+    elif guild:
+        m = guild.get_member(user.id)
+        if m:
+            return is_admin_member(m, guild)
+    return False
+
 def _get_command_prefixes(bot_instance, message: discord.Message) -> list[str]:
     return ["vdb ", "vdb", "!", "?"]
 
@@ -4010,6 +4029,13 @@ class AddBoltsInteractiveFlow:
         return OverviewView()
 
     async def start(self, interaction: discord.Interaction):
+        if is_admin_member(self.target_user, interaction.guild) and not check_is_ceo(interaction):
+            embed = discord.Embed(
+                title="🛑 Admin-to-Admin Credit Blocked",
+                description="Staff members are strictly prohibited from issuing BOLTs/credits to other administrators. Only the CEO / Server Owner can alter administrator balances.",
+                color=0xEF4444
+            )
+            return await interaction.followup.send(embed=embed, ephemeral=True)
         embed = self.build_overview_embed()
         view = self.create_overview_view()
         await interaction.followup.send(embed=embed, view=view, ephemeral=True)
@@ -4052,6 +4078,14 @@ class AddBoltsInteractiveFlow:
     async def execute_generation(self, interaction: discord.Interaction):
         if not interaction.response.is_done():
             await interaction.response.defer(ephemeral=True)
+
+        if is_admin_member(self.target_user, interaction.guild) and not check_is_ceo(interaction):
+            err_embed = discord.Embed(
+                title="🛑 Security Violation Blocked",
+                description="Staff members are strictly prohibited from generating promo codes for other administrators. Only the CEO can issue codes to staff.",
+                color=0xEF4444
+            )
+            return await interaction.followup.send(embed=err_embed, ephemeral=True)
 
         amount = safe_float(self.selected_amount or 3000)
         reason = self.selected_reason or "Verified Dashboard Grant"
@@ -4148,6 +4182,14 @@ async def add_bolts(interaction: discord.Interaction, user: Union[discord.Member
             "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
             "Staff members are strictly prohibited from issuing BOLTs to themselves.\n"
             "Staff must earn BOLTs legitimately by handling and resolving client support tickets.",
+            ephemeral=True
+        )
+
+    if is_admin_member(user, interaction.guild) and not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // ADMIN-TO-ADMIN CREDIT FORBIDDEN**\n\n"
+            "Staff members are strictly prohibited from granting BOLTs/credits to other administrators.\n"
+            "Only the **CEO / Server Owner** is authorized to manage administrator balances.",
             ephemeral=True
         )
 
@@ -4891,6 +4933,12 @@ async def add_messages(interaction: discord.Interaction, user: Union[discord.Mem
             "Staff members cannot add messages to their own account.",
             ephemeral=True
         )
+    if is_admin_member(user, interaction.guild) and not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // ADMIN-TO-ADMIN STAT FORBIDDEN**\n\n"
+            "Staff members cannot add messages to another administrator's account.",
+            ephemeral=True
+        )
     try:
         await panel_api.admin_add_messages(str(user.id), amount, admin_discord_id=str(interaction.user.id))
         await interaction.response.send_message(f"✅ Added **{amount}** messages to {user.mention}.", ephemeral=True)
@@ -4918,6 +4966,12 @@ async def add_invites(interaction: discord.Interaction, user: Union[discord.Memb
         return await interaction.response.send_message(
             "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
             "Staff members cannot add invites to their own account.",
+            ephemeral=True
+        )
+    if is_admin_member(user, interaction.guild) and not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // ADMIN-TO-ADMIN STAT FORBIDDEN**\n\n"
+            "Staff members cannot add invites to another administrator's account.",
             ephemeral=True
         )
     try:
