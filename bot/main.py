@@ -648,7 +648,27 @@ class TransactionLookupModal(discord.ui.Modal, title="Lookup Transaction / Serve
         self.callback_func = callback_func
 
     async def on_submit(self, interaction: discord.Interaction):
-        await self.callback_func(interaction, self.tx_input.value.strip())
+        try:
+            await self.callback_func(interaction, self.tx_input.value.strip())
+        except Exception as e:
+            print(f"[TransactionLookupModal on_submit error]: {e}")
+            try:
+                if not interaction.response.is_done():
+                    await interaction.response.send_message(f"❌ Error looking up transaction: `{e}`", ephemeral=True)
+                else:
+                    await interaction.followup.send(f"❌ Error looking up transaction: `{e}`", ephemeral=True)
+            except Exception:
+                pass
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        print(f"[TransactionLookupModal on_error]: {error}")
+        try:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"❌ Transaction lookup error: `{error}`", ephemeral=True)
+            else:
+                await interaction.followup.send(f"❌ Transaction lookup error: `{error}`", ephemeral=True)
+        except Exception:
+            pass
 
 
 def build_transaction_embed(data: dict) -> discord.Embed:
@@ -762,11 +782,12 @@ def build_transaction_embed(data: dict) -> discord.Embed:
         )
 
     l_lines = []
-    for l in lifecycle[:6]:
-        ev = safe_str(l.get("event") or "Event")
-        date_l = format_date(l.get("timestamp") or l.get("created_at"))
-        desc = truncate_text(l.get("description") or ev, 60)
-        l_lines.append(f"• `{ev}` ({date_l}) — {desc}")
+    if isinstance(lifecycle, list):
+        for l in lifecycle[:6]:
+            ev = safe_str(l.get("event") or "Event")
+            date_l = format_date(l.get("timestamp") or l.get("created_at"))
+            desc = truncate_text(l.get("description") or ev, 60)
+            l_lines.append(f"• `{ev}` ({date_l}) — {desc}")
 
     if l_lines:
         add_chunked_fields(
@@ -790,7 +811,7 @@ class UserInfoView(discord.ui.View):
         self.current_tab = "overview"
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.admin_id:
+        if str(interaction.user.id) != str(self.admin_id):
             await interaction.response.send_message("❌ This admin session belongs to another administrator.", ephemeral=True)
             return False
         return True
@@ -809,16 +830,18 @@ class UserInfoView(discord.ui.View):
                 await interaction.followup.send(embed=err_embed, ephemeral=True)
             else:
                 await interaction.response.send_message(embed=err_embed, ephemeral=True)
-        except Exception as e:
+        except Exception:
             pass
 
     async def _switch_tab(self, interaction: discord.Interaction, tab_name: str, build_fn):
         self.current_tab = tab_name
         self._update_button_styles()
         try:
+            embed = build_fn()
             if not interaction.response.is_done():
-                await interaction.response.defer()
-            await interaction.message.edit(embed=build_fn(), view=self)
+                await interaction.response.edit_message(embed=embed, view=self)
+            else:
+                await interaction.edit_original_response(embed=embed, view=self)
         except (discord.NotFound, discord.HTTPException) as e:
             if "10062" in str(e) or "Unknown interaction" in str(e):
                 pass
@@ -1156,17 +1179,29 @@ class UserInfoView(discord.ui.View):
     @discord.ui.button(label="Lookup Transaction", style=discord.ButtonStyle.success, emoji="🔍", row=1)
     async def btn_lookup_tx(self, interaction: discord.Interaction, button: discord.ui.Button):
         async def on_tx_submit(modal_interaction: discord.Interaction, tx_ref: str):
-            await modal_interaction.response.defer(ephemeral=True)
-            res = await panel_api.get_transaction_details(tx_ref)
-            if not res.get("ok"):
+            try:
+                await modal_interaction.response.defer(ephemeral=True)
+                res = await panel_api.get_transaction_details(tx_ref)
+                if not res.get("ok"):
+                    err_embed = discord.Embed(
+                        title="❌ Transaction Not Found",
+                        description=res.get("error", f"Could not find any transaction or server records matching `{tx_ref}`."),
+                        color=0xEF4444
+                    )
+                    return await modal_interaction.followup.send(embed=err_embed, ephemeral=True)
+                tx_embed = build_transaction_embed(res)
+                await modal_interaction.followup.send(embed=tx_embed, ephemeral=True)
+            except Exception as e:
+                print(f"[on_tx_submit error]: {e}")
                 err_embed = discord.Embed(
-                    title="❌ Transaction Not Found",
-                    description=res.get("error", f"Could not find any transaction or server records matching `{tx_ref}`."),
+                    title="⚠️ Transaction Lookup Failed",
+                    description=f"Error inspecting transaction: `{e}`",
                     color=0xEF4444
                 )
-                return await modal_interaction.followup.send(embed=err_embed, ephemeral=True)
-            tx_embed = build_transaction_embed(res)
-            await modal_interaction.followup.send(embed=tx_embed, ephemeral=True)
+                try:
+                    await modal_interaction.followup.send(embed=err_embed, ephemeral=True)
+                except Exception:
+                    pass
 
         await interaction.response.send_modal(TransactionLookupModal(on_tx_submit))
 
