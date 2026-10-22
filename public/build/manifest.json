@@ -1,70 +1,70 @@
 {
-  "_AddressesMultiSelectForm-368cf4d7.js": {
-    "file": "assets/AddressesMultiSelectForm-368cf4d7.js",
+  "_AddressesMultiSelectForm-080b5575.js": {
+    "file": "assets/AddressesMultiSelectForm-080b5575.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useAddressesSWR-4e325b62.js",
-      "_MultiSelectForm-9de4105a.js",
+      "_useAddressesSWR-b93585ff.js",
+      "_MultiSelectForm-8b25e498.js",
       "_use-debounced-value-a8fe8b24.js"
     ]
   },
-  "_Badge-118aef45.js": {
-    "file": "assets/Badge-118aef45.js",
+  "_Badge-afa51b4a.js": {
+    "file": "assets/Badge-afa51b4a.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_Card-0158c0aa.js": {
-    "file": "assets/Card-0158c0aa.js",
+  "_Card-f3da0c50.js": {
+    "file": "assets/Card-f3da0c50.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_Checkbox-09bcb412.js": {
-    "file": "assets/Checkbox-09bcb412.js",
+  "_Checkbox-837af8a4.js": {
+    "file": "assets/Checkbox-837af8a4.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js"
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js"
     ]
   },
-  "_CheckboxForm-4a961609.js": {
-    "file": "assets/CheckboxForm-4a961609.js",
+  "_CheckboxForm-45dcedde.js": {
+    "file": "assets/CheckboxForm-45dcedde.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_Checkbox-09bcb412.js"
+      "_Checkbox-837af8a4.js"
     ]
   },
-  "_CheckboxFormik-04a98034.js": {
-    "file": "assets/CheckboxFormik-04a98034.js",
+  "_CheckboxFormik-61d07d27.js": {
+    "file": "assets/CheckboxFormik-61d07d27.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "_formik.esm-451cf63f.js",
-      "_Checkbox-09bcb412.js"
+      "_Checkbox-837af8a4.js"
     ]
   },
-  "_Code-ecb5e234.js": {
-    "file": "assets/Code-ecb5e234.js",
+  "_Code-9c8b333a.js": {
+    "file": "assets/Code-9c8b333a.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_CopyTemplatesModal-aff094ec.js": {
-    "file": "assets/CopyTemplatesModal-aff094ec.js",
+  "_CopyTemplatesModal-920bf0fb.js": {
+    "file": "assets/CopyTemplatesModal-920bf0fb.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
+      "_useFlash-aed47fc6.js",
       "resources/scripts/main.tsx",
-      "_useTemplateGroupsSWR-f5b5840d.js",
-      "_useNodesSWR-00995d0c.js",
-      "_Modal-4edfad07.js"
+      "_useTemplateGroupsSWR-8667b782.js",
+      "_useNodesSWR-56e215d6.js",
+      "_Modal-84b2eca1.js"
     ]
   },
-  "_DescriptiveItemComponent-8d0aa121.js": {
-    "file": "assets/DescriptiveItemComponent-8d0aa121.js",
+  "_DescriptiveItemComponent-bbb17a44.js": {
+    "file": "assets/DescriptiveItemComponent-bbb17a44.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
@@ -79,8 +79,8 @@
       "_vendor-react-048d2ebd.js"
     ]
   },
-  "_DisplayRow-f99aa199.js": {
-    "file": "assets/DisplayRow-f99aa199.js",
+  "_DisplayRow-3bbbdc0f.js": {
+    "file": "assets/DisplayRow-3bbbdc0f.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
@@ -91,168 +91,168 @@
       "_vendor-react-048d2ebd.js"
     ]
   },
-  "_EditAddressModal-d2b76fe5.js": {
-    "file": "assets/EditAddressModal-d2b76fe5.js",
+  "_EditAddressModal-0e0cd568.js": {
+    "file": "assets/EditAddressModal-0e0cd568.js",
     "imports": [
       "resources/scripts/main.tsx",
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_Modal-4edfad07.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_useServersSWR-da827d24.js",
-      "_SelectForm-d0b5c969.js",
+      "_useFlash-aed47fc6.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_Modal-84b2eca1.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_useServersSWR-adfffe80.js",
+      "_SelectForm-ea4d0737.js",
       "_use-debounced-value-a8fe8b24.js"
     ]
   },
-  "_FormCard-71acc48f.js": {
-    "file": "assets/FormCard-71acc48f.js",
+  "_FormCard-5ccc55ef.js": {
+    "file": "assets/FormCard-5ccc55ef.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_Group-70dcd717.js": {
-    "file": "assets/Group-70dcd717.js",
+  "_Group-afbaccb8.js": {
+    "file": "assets/Group-afbaccb8.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_InlineInput-165ff27b.js": {
-    "file": "assets/InlineInput-165ff27b.js",
+  "_InlineInput-948167f6.js": {
+    "file": "assets/InlineInput-948167f6.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_Group-70dcd717.js",
+      "_Group-afbaccb8.js",
       "resources/scripts/main.tsx",
-      "_Input-27cbfce4.js"
+      "_Input-1fc0c5f0.js"
     ]
   },
-  "_Input-27cbfce4.js": {
-    "file": "assets/Input-27cbfce4.js",
+  "_Input-1fc0c5f0.js": {
+    "file": "assets/Input-1fc0c5f0.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_Modal-4edfad07.js": {
-    "file": "assets/Modal-4edfad07.js",
+  "_Modal-84b2eca1.js": {
+    "file": "assets/Modal-84b2eca1.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_MultiSelectForm-9de4105a.js": {
-    "file": "assets/MultiSelectForm-9de4105a.js",
-    "imports": [
-      "_vendor-react-048d2ebd.js",
-      "resources/scripts/main.tsx",
-      "_TextInput-63272b0c.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
-      "_Input-27cbfce4.js"
-    ]
-  },
-  "_NodeContentBlock-674c3216.js": {
-    "file": "assets/NodeContentBlock-674c3216.js",
-    "imports": [
-      "_vendor-react-048d2ebd.js",
-      "resources/scripts/main.tsx"
-    ]
-  },
-  "_Pagination-752e90a7.js": {
-    "file": "assets/Pagination-752e90a7.js",
-    "imports": [
-      "_vendor-react-048d2ebd.js",
-      "_Group-70dcd717.js",
-      "resources/scripts/main.tsx"
-    ]
-  },
-  "_RingProgress-eb5e8066.js": {
-    "file": "assets/RingProgress-eb5e8066.js",
-    "imports": [
-      "_vendor-react-048d2ebd.js",
-      "resources/scripts/main.tsx"
-    ]
-  },
-  "_SearchBar-4f744bbb.js": {
-    "file": "assets/SearchBar-4f744bbb.js",
+  "_MultiSelectForm-8b25e498.js": {
+    "file": "assets/MultiSelectForm-8b25e498.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_TextInput-63272b0c.js"
+      "_TextInput-35781353.js",
+      "_get-select-right-section-props-2c615628.js",
+      "_Input-1fc0c5f0.js"
     ]
   },
-  "_SegmentedControl-3e7aa11e.js": {
-    "file": "assets/SegmentedControl-3e7aa11e.js",
+  "_NodeContentBlock-c154f94b.js": {
+    "file": "assets/NodeContentBlock-c154f94b.js",
     "imports": [
-      "resources/scripts/main.tsx",
-      "_vendor-react-048d2ebd.js"
+      "_vendor-react-048d2ebd.js",
+      "resources/scripts/main.tsx"
     ]
   },
-  "_SelectForm-d0b5c969.js": {
-    "file": "assets/SelectForm-d0b5c969.js",
+  "_Pagination-4b45d87f.js": {
+    "file": "assets/Pagination-4b45d87f.js",
+    "imports": [
+      "_vendor-react-048d2ebd.js",
+      "_Group-afbaccb8.js",
+      "resources/scripts/main.tsx"
+    ]
+  },
+  "_RingProgress-4d3d9796.js": {
+    "file": "assets/RingProgress-4d3d9796.js",
+    "imports": [
+      "_vendor-react-048d2ebd.js",
+      "resources/scripts/main.tsx"
+    ]
+  },
+  "_SearchBar-fffe2099.js": {
+    "file": "assets/SearchBar-fffe2099.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_TextInput-63272b0c.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js"
+      "_TextInput-35781353.js"
     ]
   },
-  "_ServerCard-53a0b2ba.js": {
-    "file": "assets/ServerCard-53a0b2ba.js",
+  "_SegmentedControl-c9bf49c5.js": {
+    "file": "assets/SegmentedControl-c9bf49c5.js",
     "imports": [
       "resources/scripts/main.tsx",
       "_vendor-react-048d2ebd.js"
     ]
   },
-  "_ServerContentBlock-04f524b9.js": {
-    "file": "assets/ServerContentBlock-04f524b9.js",
+  "_SelectForm-ea4d0737.js": {
+    "file": "assets/SelectForm-ea4d0737.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "resources/scripts/main.tsx"
-    ]
-  },
-  "_ServerContentBlock-4f63ccbb.js": {
-    "file": "assets/ServerContentBlock-4f63ccbb.js",
-    "imports": [
-      "_vendor-react-048d2ebd.js",
-      "resources/scripts/main.tsx"
-    ]
-  },
-  "_ServersTable-801175e2.js": {
-    "file": "assets/ServersTable-801175e2.js",
-    "imports": [
-      "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
-      "_Pagination-752e90a7.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
       "resources/scripts/main.tsx",
-      "_useServersSWR-da827d24.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
-      "_AddressesMultiSelectForm-368cf4d7.js",
-      "_useNodesSWR-00995d0c.js",
-      "_SelectForm-d0b5c969.js",
+      "_TextInput-35781353.js",
+      "_get-select-right-section-props-2c615628.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js"
+    ]
+  },
+  "_ServerCard-8cef308a.js": {
+    "file": "assets/ServerCard-8cef308a.js",
+    "imports": [
+      "resources/scripts/main.tsx",
+      "_vendor-react-048d2ebd.js"
+    ]
+  },
+  "_ServerContentBlock-808cae28.js": {
+    "file": "assets/ServerContentBlock-808cae28.js",
+    "imports": [
+      "_vendor-react-048d2ebd.js",
+      "resources/scripts/main.tsx"
+    ]
+  },
+  "_ServerContentBlock-dbea028b.js": {
+    "file": "assets/ServerContentBlock-dbea028b.js",
+    "imports": [
+      "_vendor-react-048d2ebd.js",
+      "resources/scripts/main.tsx"
+    ]
+  },
+  "_ServersTable-0df2f2b2.js": {
+    "file": "assets/ServersTable-0df2f2b2.js",
+    "imports": [
+      "_vendor-react-048d2ebd.js",
+      "_useFlash-aed47fc6.js",
+      "_Pagination-4b45d87f.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "resources/scripts/main.tsx",
+      "_useServersSWR-adfffe80.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
+      "_AddressesMultiSelectForm-080b5575.js",
+      "_useNodesSWR-56e215d6.js",
+      "_SelectForm-ea4d0737.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_useTemplateGroupsSWR-f5b5840d.js",
-      "_UsersSelectForm-50eb1f24.js",
-      "_Table-25aa3f98.js"
+      "_useTemplateGroupsSWR-8667b782.js",
+      "_UsersSelectForm-fef30ade.js",
+      "_Table-0ecce160.js"
     ]
   },
-  "_SettingsLayout-fde17b57.js": {
-    "file": "assets/SettingsLayout-fde17b57.js",
+  "_SettingsLayout-6c9c1235.js": {
+    "file": "assets/SettingsLayout-6c9c1235.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_Skeleton-725ae389.js": {
-    "file": "assets/Skeleton-725ae389.js",
+  "_Skeleton-138c6770.js": {
+    "file": "assets/Skeleton-138c6770.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
@@ -264,106 +264,106 @@
       "_vendor-react-048d2ebd.js"
     ]
   },
-  "_Switch-8237a3ea.js": {
-    "file": "assets/Switch-8237a3ea.js",
+  "_Switch-4ae37627.js": {
+    "file": "assets/Switch-4ae37627.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_Table-25aa3f98.js": {
-    "file": "assets/Table-25aa3f98.js",
+  "_Table-0ecce160.js": {
+    "file": "assets/Table-0ecce160.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js"
+      "_Checkbox-837af8a4.js"
     ]
   },
-  "_TextInput-63272b0c.js": {
-    "file": "assets/TextInput-63272b0c.js",
+  "_TextInput-35781353.js": {
+    "file": "assets/TextInput-35781353.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_TextInput-aa6029f2.js"
+      "_TextInput-9382be32.js"
     ]
   },
-  "_TextInput-aa6029f2.js": {
-    "file": "assets/TextInput-aa6029f2.js",
+  "_TextInput-9382be32.js": {
+    "file": "assets/TextInput-9382be32.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_Input-27cbfce4.js"
+      "_Input-1fc0c5f0.js"
     ]
   },
-  "_TextInputForm-377177e9.js": {
-    "file": "assets/TextInputForm-377177e9.js",
+  "_TextInputForm-c4fb07c0.js": {
+    "file": "assets/TextInputForm-c4fb07c0.js",
     "imports": [
       "resources/scripts/main.tsx",
       "_vendor-react-048d2ebd.js",
-      "_TextInput-63272b0c.js"
+      "_TextInput-35781353.js"
     ]
   },
-  "_TextInputFormik-b894a924.js": {
-    "file": "assets/TextInputFormik-b894a924.js",
+  "_TextInputFormik-e0a6d376.js": {
+    "file": "assets/TextInputFormik-e0a6d376.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "_formik.esm-451cf63f.js",
-      "_TextInput-63272b0c.js"
+      "_TextInput-35781353.js"
     ]
   },
-  "_Textarea-77c2d34a.js": {
-    "file": "assets/Textarea-77c2d34a.js",
+  "_Textarea-c0aa9ce8.js": {
+    "file": "assets/Textarea-c0aa9ce8.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_Input-27cbfce4.js"
+      "_Input-1fc0c5f0.js"
     ]
   },
-  "_TextareaForm-95395f1f.js": {
-    "file": "assets/TextareaForm-95395f1f.js",
+  "_TextareaForm-5341d9c3.js": {
+    "file": "assets/TextareaForm-5341d9c3.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_TextInput-63272b0c.js",
-      "_Textarea-77c2d34a.js"
+      "_TextInput-35781353.js",
+      "_Textarea-c0aa9ce8.js"
     ]
   },
-  "_UserContentBlock-22460039.js": {
-    "file": "assets/UserContentBlock-22460039.js",
+  "_UserContentBlock-578408ca.js": {
+    "file": "assets/UserContentBlock-578408ca.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ]
   },
-  "_UserHistoryContainer-85e2cbee.js": {
-    "file": "assets/UserHistoryContainer-85e2cbee.js",
+  "_UserHistoryContainer-edbe9abb.js": {
+    "file": "assets/UserHistoryContainer-edbe9abb.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
     ],
     "isDynamicEntry": true
   },
-  "_UsersSelectForm-50eb1f24.js": {
-    "file": "assets/UsersSelectForm-50eb1f24.js",
+  "_UsersSelectForm-fef30ade.js": {
+    "file": "assets/UsersSelectForm-fef30ade.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useUsersSWR-96963125.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_SelectForm-d0b5c969.js",
+      "_useUsersSWR-25a43607.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_SelectForm-ea4d0737.js",
       "_use-debounced-value-a8fe8b24.js"
     ]
   },
-  "_activity-5ef9fb7d.js": {
-    "file": "assets/activity-5ef9fb7d.js",
+  "_activity-cbaf92d8.js": {
+    "file": "assets/activity-cbaf92d8.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_adminRoles-e0e6a880.js": {
-    "file": "assets/adminRoles-e0e6a880.js",
+  "_adminRoles-4e92d8d8.js": {
+    "file": "assets/adminRoles-4e92d8d8.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
@@ -394,8 +394,8 @@
       "_vendor-react-048d2ebd.js"
     ]
   },
-  "_get-select-right-section-props-5b1cc2ba.js": {
-    "file": "assets/get-select-right-section-props-5b1cc2ba.js",
+  "_get-select-right-section-props-2c615628.js": {
+    "file": "assets/get-select-right-section-props-2c615628.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
@@ -404,8 +404,8 @@
   "_index-160c5b65.js": {
     "file": "assets/index-160c5b65.js"
   },
-  "_index-c08ed4b7.js": {
-    "file": "assets/index-c08ed4b7.js",
+  "_index-a69cbfd2.js": {
+    "file": "assets/index-a69cbfd2.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
@@ -417,25 +417,25 @@
       "_vendor-react-048d2ebd.js"
     ]
   },
-  "_pterodactylDeploy-c491a265.js": {
-    "file": "assets/pterodactylDeploy-c491a265.js",
+  "_pterodactylDeploy-f88f63a3.js": {
+    "file": "assets/pterodactylDeploy-f88f63a3.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_reseller-219b6e21.js": {
-    "file": "assets/reseller-219b6e21.js",
+  "_reseller-69c4d49f.js": {
+    "file": "assets/reseller-69c4d49f.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_resetRootPassword-c09880ae.js": {
-    "file": "assets/resetRootPassword-c09880ae.js",
+  "_resetRootPassword-4c8ca8c5.js": {
+    "file": "assets/resetRootPassword-4c8ca8c5.js",
     "imports": [
       "resources/scripts/main.tsx",
       "_vendor-react-048d2ebd.js",
-      "_useLocationsSWR-b5b2844d.js",
-      "_SelectForm-d0b5c969.js",
+      "_useLocationsSWR-667dc2e8.js",
+      "_SelectForm-ea4d0737.js",
       "_use-debounced-value-a8fe8b24.js"
     ]
   },
@@ -445,59 +445,59 @@
       "_vendor-react-048d2ebd.js"
     ]
   },
-  "_useAddressesSWR-4e325b62.js": {
-    "file": "assets/useAddressesSWR-4e325b62.js",
+  "_useAddressesSWR-b93585ff.js": {
+    "file": "assets/useAddressesSWR-b93585ff.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_useAttachedNodes-e704e83b.js": {
-    "file": "assets/useAttachedNodes-e704e83b.js",
+  "_useAttachedNodes-5de1a792.js": {
+    "file": "assets/useAttachedNodes-5de1a792.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
+      "_useFlash-aed47fc6.js",
       "resources/scripts/main.tsx",
-      "_Modal-4edfad07.js",
-      "_Code-ecb5e234.js",
-      "_useNodesSWR-00995d0c.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_MultiSelectForm-9de4105a.js",
+      "_Modal-84b2eca1.js",
+      "_Code-9c8b333a.js",
+      "_useNodesSWR-56e215d6.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_MultiSelectForm-8b25e498.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_index-c08ed4b7.js"
+      "_index-a69cbfd2.js"
     ]
   },
-  "_useFlash-25b12cdb.js": {
-    "file": "assets/useFlash-25b12cdb.js",
+  "_useFlash-aed47fc6.js": {
+    "file": "assets/useFlash-aed47fc6.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_useLocationsSWR-b5b2844d.js": {
-    "file": "assets/useLocationsSWR-b5b2844d.js",
+  "_useLocationsSWR-667dc2e8.js": {
+    "file": "assets/useLocationsSWR-667dc2e8.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_useNodesSWR-00995d0c.js": {
-    "file": "assets/useNodesSWR-00995d0c.js",
+  "_useNodesSWR-56e215d6.js": {
+    "file": "assets/useNodesSWR-56e215d6.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_useServersSWR-da827d24.js": {
-    "file": "assets/useServersSWR-da827d24.js",
+  "_useServersSWR-adfffe80.js": {
+    "file": "assets/useServersSWR-adfffe80.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_useTemplateGroupsSWR-f5b5840d.js": {
-    "file": "assets/useTemplateGroupsSWR-f5b5840d.js",
+  "_useTemplateGroupsSWR-8667b782.js": {
+    "file": "assets/useTemplateGroupsSWR-8667b782.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
   },
-  "_useUsersSWR-96963125.js": {
-    "file": "assets/useUsersSWR-96963125.js",
+  "_useUsersSWR-25a43607.js": {
+    "file": "assets/useUsersSWR-25a43607.js",
     "imports": [
       "resources/scripts/main.tsx"
     ]
@@ -505,11 +505,11 @@
   "_utils-440f5a63.js": {
     "file": "assets/utils-440f5a63.js"
   },
-  "_validation-c3d8b1bd.js": {
-    "file": "assets/validation-c3d8b1bd.js",
+  "_validation-d34e76d8.js": {
+    "file": "assets/validation-d34e76d8.js",
     "imports": [
       "resources/scripts/main.tsx",
-      "_TextInputForm-377177e9.js"
+      "_TextInputForm-c4fb07c0.js"
     ]
   },
   "_vendor-react-048d2ebd.js": {
@@ -564,7 +564,7 @@
     "src": "node_modules/@tsparticles/plugin-blend/browser/BlendPluginInstance.js"
   },
   "node_modules/@tsparticles/plugin-interactivity/browser/InteractivityPluginInstance.js": {
-    "file": "assets/InteractivityPluginInstance-699cf367.js",
+    "file": "assets/InteractivityPluginInstance-30345cd3.js",
     "imports": [
       "resources/scripts/main.tsx",
       "_vendor-react-048d2ebd.js"
@@ -598,7 +598,7 @@
     "src": "resources/scripts/assets/images/icons/drag-vertical.svg"
   },
   "resources/scripts/components/admin/audit/AdminAuditContainer.tsx": {
-    "file": "assets/AdminAuditContainer-6d00daae.js",
+    "file": "assets/AdminAuditContainer-5dc2bb7b.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
@@ -607,341 +607,341 @@
     "src": "resources/scripts/components/admin/audit/AdminAuditContainer.tsx"
   },
   "resources/scripts/components/admin/coterms/CotermContainer.tsx": {
-    "file": "assets/CotermContainer-c8cfee3a.js",
+    "file": "assets/CotermContainer-92cb80cd.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_Pagination-752e90a7.js",
+      "_Pagination-4b45d87f.js",
       "resources/scripts/main.tsx",
-      "_Table-25aa3f98.js",
-      "_SearchBar-4f744bbb.js",
-      "_useAttachedNodes-e704e83b.js",
-      "_useFlash-25b12cdb.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
+      "_Table-0ecce160.js",
+      "_SearchBar-fffe2099.js",
+      "_useAttachedNodes-5de1a792.js",
+      "_useFlash-aed47fc6.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_Group-70dcd717.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Code-ecb5e234.js",
-      "_useNodesSWR-00995d0c.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_MultiSelectForm-9de4105a.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
-      "_index-c08ed4b7.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Code-9c8b333a.js",
+      "_useNodesSWR-56e215d6.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_MultiSelectForm-8b25e498.js",
+      "_get-select-right-section-props-2c615628.js",
+      "_index-a69cbfd2.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/coterms/CotermContainer.tsx"
   },
   "resources/scripts/components/admin/coterms/CotermDetailsContainer.tsx": {
-    "file": "assets/CotermDetailsContainer-81e390bb.js",
+    "file": "assets/CotermDetailsContainer-544f9137.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_TextInputForm-377177e9.js",
-      "_useAttachedNodes-e704e83b.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_useAttachedNodes-5de1a792.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_validation-c3d8b1bd.js",
-      "_CheckboxForm-4a961609.js",
-      "_Badge-118aef45.js",
-      "_Code-ecb5e234.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_Modal-4edfad07.js",
-      "_useNodesSWR-00995d0c.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_MultiSelectForm-9de4105a.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
+      "_useFlash-aed47fc6.js",
+      "_validation-d34e76d8.js",
+      "_CheckboxForm-45dcedde.js",
+      "_Badge-afa51b4a.js",
+      "_Code-9c8b333a.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_Modal-84b2eca1.js",
+      "_useNodesSWR-56e215d6.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_MultiSelectForm-8b25e498.js",
+      "_get-select-right-section-props-2c615628.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_index-c08ed4b7.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js"
+      "_index-a69cbfd2.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/coterms/CotermDetailsContainer.tsx"
   },
   "resources/scripts/components/admin/ipam/IpamContainer.tsx": {
-    "file": "assets/IpamContainer-48f46966.js",
+    "file": "assets/IpamContainer-e0c3b208.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_Pagination-752e90a7.js",
+      "_Pagination-4b45d87f.js",
       "resources/scripts/main.tsx",
-      "_Table-25aa3f98.js",
-      "_SearchBar-4f744bbb.js",
-      "_useFlash-25b12cdb.js",
-      "_TextInputForm-377177e9.js",
-      "_Modal-4edfad07.js",
-      "_useNodesSWR-00995d0c.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_MultiSelectForm-9de4105a.js",
+      "_Table-0ecce160.js",
+      "_SearchBar-fffe2099.js",
+      "_useFlash-aed47fc6.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_Modal-84b2eca1.js",
+      "_useNodesSWR-56e215d6.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_MultiSelectForm-8b25e498.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_index-c08ed4b7.js",
-      "_Group-70dcd717.js",
+      "_index-a69cbfd2.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_get-select-right-section-props-5b1cc2ba.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_get-select-right-section-props-2c615628.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/ipam/IpamContainer.tsx"
   },
   "resources/scripts/components/admin/ipam/addresses/AddressesContainer.tsx": {
-    "file": "assets/AddressesContainer-1de94772.js",
+    "file": "assets/AddressesContainer-56f4eb64.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_Pagination-752e90a7.js",
+      "_Pagination-4b45d87f.js",
       "resources/scripts/main.tsx",
-      "_Table-25aa3f98.js",
-      "_SearchBar-4f744bbb.js",
-      "_useFlash-25b12cdb.js",
-      "_TextInputForm-377177e9.js",
-      "_validation-c3d8b1bd.js",
-      "_Modal-4edfad07.js",
-      "_SegmentedControl-3e7aa11e.js",
-      "_EditAddressModal-d2b76fe5.js",
-      "_index-c08ed4b7.js",
+      "_Table-0ecce160.js",
+      "_SearchBar-fffe2099.js",
+      "_useFlash-aed47fc6.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_validation-d34e76d8.js",
+      "_Modal-84b2eca1.js",
+      "_SegmentedControl-c9bf49c5.js",
+      "_EditAddressModal-0e0cd568.js",
+      "_index-a69cbfd2.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_Group-70dcd717.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_useServersSWR-da827d24.js",
-      "_SelectForm-d0b5c969.js",
-      "_get-select-right-section-props-5b1cc2ba.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_useServersSWR-adfffe80.js",
+      "_SelectForm-ea4d0737.js",
+      "_get-select-right-section-props-2c615628.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/ipam/addresses/AddressesContainer.tsx"
   },
   "resources/scripts/components/admin/locations/LocationsContainer.tsx": {
-    "file": "assets/LocationsContainer-807c7ce3.js",
+    "file": "assets/LocationsContainer-f9d69d18.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
-      "_Pagination-752e90a7.js",
+      "_useFlash-aed47fc6.js",
+      "_Pagination-4b45d87f.js",
       "resources/scripts/main.tsx",
-      "_useLocationsSWR-b5b2844d.js",
-      "_Table-25aa3f98.js",
-      "_SearchBar-4f744bbb.js",
-      "_TextInputForm-377177e9.js",
-      "_Modal-4edfad07.js",
-      "_TextareaForm-95395f1f.js",
+      "_useLocationsSWR-667dc2e8.js",
+      "_Table-0ecce160.js",
+      "_SearchBar-fffe2099.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_Modal-84b2eca1.js",
+      "_TextareaForm-5341d9c3.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_Group-70dcd717.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Textarea-77c2d34a.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Textarea-c0aa9ce8.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/locations/LocationsContainer.tsx"
   },
   "resources/scripts/components/admin/maintenance/AdminMaintenanceContainer.tsx": {
-    "file": "assets/AdminMaintenanceContainer-d1f4daa3.js",
+    "file": "assets/AdminMaintenanceContainer-b89b7dcf.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_Switch-8237a3ea.js",
-      "_Textarea-77c2d34a.js",
-      "_TextInput-aa6029f2.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js",
-      "_Input-27cbfce4.js"
+      "_Switch-4ae37627.js",
+      "_Textarea-c0aa9ce8.js",
+      "_TextInput-9382be32.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js",
+      "_Input-1fc0c5f0.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/maintenance/AdminMaintenanceContainer.tsx"
   },
   "resources/scripts/components/admin/nodes/NodesContainer.tsx": {
-    "file": "assets/NodesContainer-b9c5d35c.js",
+    "file": "assets/NodesContainer-0b40f7de.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_Pagination-752e90a7.js",
-      "_resetRootPassword-c09880ae.js",
-      "_useNodesSWR-00995d0c.js",
-      "_Table-25aa3f98.js",
-      "_SearchBar-4f744bbb.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
-      "_CopyTemplatesModal-aff094ec.js",
+      "_useFlash-aed47fc6.js",
+      "_Pagination-4b45d87f.js",
+      "_resetRootPassword-4c8ca8c5.js",
+      "_useNodesSWR-56e215d6.js",
+      "_Table-0ecce160.js",
+      "_SearchBar-fffe2099.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
+      "_CopyTemplatesModal-920bf0fb.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_Group-70dcd717.js",
-      "_useLocationsSWR-b5b2844d.js",
-      "_SelectForm-d0b5c969.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
+      "_Group-afbaccb8.js",
+      "_useLocationsSWR-667dc2e8.js",
+      "_SelectForm-ea4d0737.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_get-select-right-section-props-2c615628.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_useTemplateGroupsSWR-f5b5840d.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_useTemplateGroupsSWR-8667b782.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/nodes/NodesContainer.tsx"
   },
   "resources/scripts/components/admin/nodes/addresses/NodeAddressesContainer.tsx": {
-    "file": "assets/NodeAddressesContainer-52df9411.js",
+    "file": "assets/NodeAddressesContainer-48cde37c.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_Pagination-752e90a7.js",
-      "_useAddressesSWR-4e325b62.js",
+      "_Pagination-4b45d87f.js",
+      "_useAddressesSWR-b93585ff.js",
       "resources/scripts/main.tsx",
-      "_Table-25aa3f98.js",
-      "_EditAddressModal-d2b76fe5.js",
-      "_NodeContentBlock-674c3216.js",
-      "_useFlash-25b12cdb.js",
+      "_Table-0ecce160.js",
+      "_EditAddressModal-0e0cd568.js",
+      "_NodeContentBlock-c154f94b.js",
+      "_useFlash-aed47fc6.js",
       "_formik.esm-451cf63f.js",
-      "_Modal-4edfad07.js",
-      "_Group-70dcd717.js",
+      "_Modal-84b2eca1.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_useServersSWR-da827d24.js",
-      "_SelectForm-d0b5c969.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_useServersSWR-adfffe80.js",
+      "_SelectForm-ea4d0737.js",
+      "_get-select-right-section-props-2c615628.js",
       "_use-debounced-value-a8fe8b24.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/nodes/addresses/NodeAddressesContainer.tsx"
   },
   "resources/scripts/components/admin/nodes/isos/IsosContainer.tsx": {
-    "file": "assets/IsosContainer-5bbcf7a8.js",
+    "file": "assets/IsosContainer-f92f2a96.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_Pagination-752e90a7.js",
-      "_Table-25aa3f98.js",
-      "_NodeContentBlock-674c3216.js",
-      "_useFlash-25b12cdb.js",
-      "_TextInputForm-377177e9.js",
-      "_Modal-4edfad07.js",
-      "_SegmentedControl-3e7aa11e.js",
-      "_CheckboxForm-4a961609.js",
-      "_SelectForm-d0b5c969.js",
+      "_Pagination-4b45d87f.js",
+      "_Table-0ecce160.js",
+      "_NodeContentBlock-c154f94b.js",
+      "_useFlash-aed47fc6.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_Modal-84b2eca1.js",
+      "_SegmentedControl-c9bf49c5.js",
+      "_CheckboxForm-45dcedde.js",
+      "_SelectForm-ea4d0737.js",
       "_formik.esm-451cf63f.js",
       "_object-f1571b26.js",
-      "_CheckboxFormik-04a98034.js",
-      "_TextInputFormik-b894a924.js",
-      "_Group-70dcd717.js",
+      "_CheckboxFormik-61d07d27.js",
+      "_TextInputFormik-e0a6d376.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_get-select-right-section-props-5b1cc2ba.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_get-select-right-section-props-2c615628.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/nodes/isos/IsosContainer.tsx"
   },
   "resources/scripts/components/admin/nodes/overview/NodeOverviewContainer.tsx": {
-    "file": "assets/NodeOverviewContainer-5ebda9ac.js",
+    "file": "assets/NodeOverviewContainer-71e65778.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_NodeContentBlock-674c3216.js",
+      "_NodeContentBlock-c154f94b.js",
       "resources/scripts/main.tsx",
-      "_Card-0158c0aa.js",
-      "_RingProgress-eb5e8066.js",
-      "_Badge-118aef45.js"
+      "_Card-f3da0c50.js",
+      "_RingProgress-4d3d9796.js",
+      "_Badge-afa51b4a.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/nodes/overview/NodeOverviewContainer.tsx"
   },
   "resources/scripts/components/admin/nodes/servers/NodeServersContainer.tsx": {
-    "file": "assets/NodeServersContainer-cae11048.js",
+    "file": "assets/NodeServersContainer-7f0b3286.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_SearchBar-4f744bbb.js",
-      "_NodeContentBlock-674c3216.js",
-      "_ServersTable-801175e2.js",
+      "_SearchBar-fffe2099.js",
+      "_NodeContentBlock-c154f94b.js",
+      "_ServersTable-0df2f2b2.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_useFlash-25b12cdb.js",
-      "_Pagination-752e90a7.js",
-      "_Group-70dcd717.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_useServersSWR-da827d24.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_AddressesMultiSelectForm-368cf4d7.js",
-      "_useAddressesSWR-4e325b62.js",
-      "_MultiSelectForm-9de4105a.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
-      "_useNodesSWR-00995d0c.js",
-      "_SelectForm-d0b5c969.js",
-      "_useTemplateGroupsSWR-f5b5840d.js",
-      "_UsersSelectForm-50eb1f24.js",
-      "_useUsersSWR-96963125.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_Table-25aa3f98.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_useFlash-aed47fc6.js",
+      "_Pagination-4b45d87f.js",
+      "_Group-afbaccb8.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_useServersSWR-adfffe80.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_AddressesMultiSelectForm-080b5575.js",
+      "_useAddressesSWR-b93585ff.js",
+      "_MultiSelectForm-8b25e498.js",
+      "_get-select-right-section-props-2c615628.js",
+      "_useNodesSWR-56e215d6.js",
+      "_SelectForm-ea4d0737.js",
+      "_useTemplateGroupsSWR-8667b782.js",
+      "_UsersSelectForm-fef30ade.js",
+      "_useUsersSWR-25a43607.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_Table-0ecce160.js",
       "_DottedButton-23e76d49.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/nodes/servers/NodeServersContainer.tsx"
   },
   "resources/scripts/components/admin/nodes/settings/GeneralContainer.tsx": {
-    "file": "assets/GeneralContainer-ad75c0f9.js",
+    "file": "assets/GeneralContainer-50240149.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
-      "_resetRootPassword-c09880ae.js",
+      "_useFlash-aed47fc6.js",
+      "_resetRootPassword-4c8ca8c5.js",
       "resources/scripts/main.tsx",
-      "_FormCard-71acc48f.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_CheckboxForm-4a961609.js",
-      "_TextareaForm-95395f1f.js",
-      "_useLocationsSWR-b5b2844d.js",
-      "_SelectForm-d0b5c969.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
+      "_FormCard-5ccc55ef.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_CheckboxForm-45dcedde.js",
+      "_TextareaForm-5341d9c3.js",
+      "_useLocationsSWR-667dc2e8.js",
+      "_SelectForm-ea4d0737.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_get-select-right-section-props-2c615628.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js",
-      "_Textarea-77c2d34a.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js",
+      "_Textarea-c0aa9ce8.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/nodes/settings/GeneralContainer.tsx"
   },
   "resources/scripts/components/admin/nodes/settings/NodeSettingsContainer.tsx": {
-    "file": "assets/NodeSettingsContainer-90700502.js",
+    "file": "assets/NodeSettingsContainer-e5823be4.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_SettingsLayout-fde17b57.js",
-      "_NodeContentBlock-674c3216.js",
+      "_SettingsLayout-6c9c1235.js",
+      "_NodeContentBlock-c154f94b.js",
       "resources/scripts/main.tsx"
     ],
     "isDynamicEntry": true,
@@ -951,50 +951,50 @@
     "assets": [
       "assets/dots-vertical-49e732ef.svg"
     ],
-    "file": "assets/NodeTemplatesContainer-2f9ca339.js",
+    "file": "assets/NodeTemplatesContainer-d6255ed9.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
+      "_useFlash-aed47fc6.js",
       "resources/scripts/main.tsx",
       "_SortableItem-120cb9d2.js",
-      "_useTemplateGroupsSWR-f5b5840d.js",
-      "_NodeContentBlock-674c3216.js",
-      "_CopyTemplatesModal-aff094ec.js",
+      "_useTemplateGroupsSWR-8667b782.js",
+      "_NodeContentBlock-c154f94b.js",
+      "_CopyTemplatesModal-920bf0fb.js",
       "_formik.esm-451cf63f.js",
       "_object-f1571b26.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxFormik-04a98034.js",
-      "_TextInputFormik-b894a924.js",
-      "_Card-0158c0aa.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxFormik-61d07d27.js",
+      "_TextInputFormik-e0a6d376.js",
+      "_Card-f3da0c50.js",
       "_DottedButton-23e76d49.js",
-      "_useNodesSWR-00995d0c.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js"
+      "_useNodesSWR-56e215d6.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/nodes/templates/NodeTemplatesContainer.tsx"
   },
   "resources/scripts/components/admin/overview/OverviewContainer.tsx": {
-    "file": "assets/OverviewContainer-0a2f77c4.js",
+    "file": "assets/OverviewContainer-fc96a5b8.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
       "_DiscordBoostIcon-a6a267c5.js",
-      "_Switch-8237a3ea.js",
-      "_Skeleton-725ae389.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js",
-      "_Input-27cbfce4.js"
+      "_Switch-4ae37627.js",
+      "_Skeleton-138c6770.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js",
+      "_Input-1fc0c5f0.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/overview/OverviewContainer.tsx"
   },
   "resources/scripts/components/admin/plans/AdminVpsPlansContainer.tsx": {
-    "file": "assets/AdminVpsPlansContainer-4a33f060.js",
+    "file": "assets/AdminVpsPlansContainer-09ec9b58.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
@@ -1003,7 +1003,7 @@
     "src": "resources/scripts/components/admin/plans/AdminVpsPlansContainer.tsx"
   },
   "resources/scripts/components/admin/reseller/AdminResellerManagementContainer.tsx": {
-    "file": "assets/AdminResellerManagementContainer-f4e404e2.js",
+    "file": "assets/AdminResellerManagementContainer-f767b929.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "_card-cc76717e.js",
@@ -1015,147 +1015,147 @@
     "src": "resources/scripts/components/admin/reseller/AdminResellerManagementContainer.tsx"
   },
   "resources/scripts/components/admin/roles/AdminRolesContainer.tsx": {
-    "file": "assets/AdminRolesContainer-4204de92.js",
+    "file": "assets/AdminRolesContainer-979fa9c1.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_adminRoles-e0e6a880.js"
+      "_adminRoles-4e92d8d8.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/roles/AdminRolesContainer.tsx"
   },
   "resources/scripts/components/admin/servers/ServersContainer.tsx": {
-    "file": "assets/ServersContainer-91a2c96d.js",
+    "file": "assets/ServersContainer-da33b13b.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_SearchBar-4f744bbb.js",
-      "_ServersTable-801175e2.js",
+      "_SearchBar-fffe2099.js",
+      "_ServersTable-0df2f2b2.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_useFlash-25b12cdb.js",
-      "_Pagination-752e90a7.js",
-      "_Group-70dcd717.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_useServersSWR-da827d24.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_AddressesMultiSelectForm-368cf4d7.js",
-      "_useAddressesSWR-4e325b62.js",
-      "_MultiSelectForm-9de4105a.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
-      "_useNodesSWR-00995d0c.js",
-      "_SelectForm-d0b5c969.js",
-      "_useTemplateGroupsSWR-f5b5840d.js",
-      "_UsersSelectForm-50eb1f24.js",
-      "_useUsersSWR-96963125.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_Table-25aa3f98.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_useFlash-aed47fc6.js",
+      "_Pagination-4b45d87f.js",
+      "_Group-afbaccb8.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_useServersSWR-adfffe80.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_AddressesMultiSelectForm-080b5575.js",
+      "_useAddressesSWR-b93585ff.js",
+      "_MultiSelectForm-8b25e498.js",
+      "_get-select-right-section-props-2c615628.js",
+      "_useNodesSWR-56e215d6.js",
+      "_SelectForm-ea4d0737.js",
+      "_useTemplateGroupsSWR-8667b782.js",
+      "_UsersSelectForm-fef30ade.js",
+      "_useUsersSWR-25a43607.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_Table-0ecce160.js",
       "_DottedButton-23e76d49.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/servers/ServersContainer.tsx"
   },
   "resources/scripts/components/admin/servers/overview/ServerOverviewContainer.tsx": {
-    "file": "assets/ServerOverviewContainer-8393b588.js",
+    "file": "assets/ServerOverviewContainer-06e46dee.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_ServerContentBlock-4f63ccbb.js"
+      "_ServerContentBlock-808cae28.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/servers/overview/ServerOverviewContainer.tsx"
   },
   "resources/scripts/components/admin/servers/settings/GeneralContainer.tsx": {
-    "file": "assets/GeneralContainer-4fb2e8b1.js",
+    "file": "assets/GeneralContainer-ff1522fe.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_TextInputForm-377177e9.js",
-      "_FormCard-71acc48f.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
-      "_validation-c3d8b1bd.js",
-      "_SelectForm-d0b5c969.js",
-      "_UsersSelectForm-50eb1f24.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
-      "_useUsersSWR-96963125.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
+      "_useFlash-aed47fc6.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_FormCard-5ccc55ef.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
+      "_validation-d34e76d8.js",
+      "_SelectForm-ea4d0737.js",
+      "_UsersSelectForm-fef30ade.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js",
+      "_get-select-right-section-props-2c615628.js",
+      "_useUsersSWR-25a43607.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
       "_use-debounced-value-a8fe8b24.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/servers/settings/GeneralContainer.tsx"
   },
   "resources/scripts/components/admin/servers/settings/ServerHardwareContainer.tsx": {
-    "file": "assets/ServerHardwareContainer-6cea79b3.js",
+    "file": "assets/ServerHardwareContainer-a53ac8b9.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_TextInputForm-377177e9.js",
-      "_FormCard-71acc48f.js",
-      "_AddressesMultiSelectForm-368cf4d7.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_useAddressesSWR-4e325b62.js",
-      "_MultiSelectForm-9de4105a.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
+      "_useFlash-aed47fc6.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_FormCard-5ccc55ef.js",
+      "_AddressesMultiSelectForm-080b5575.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_useAddressesSWR-b93585ff.js",
+      "_MultiSelectForm-8b25e498.js",
+      "_get-select-right-section-props-2c615628.js",
       "_use-debounced-value-a8fe8b24.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/servers/settings/ServerHardwareContainer.tsx"
   },
   "resources/scripts/components/admin/servers/settings/ServerSettingsContainer.tsx": {
-    "file": "assets/ServerSettingsContainer-96e2073e.js",
+    "file": "assets/ServerSettingsContainer-76c8dd8b.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_SettingsLayout-fde17b57.js",
-      "_ServerContentBlock-4f63ccbb.js",
+      "_SettingsLayout-6c9c1235.js",
+      "_ServerContentBlock-808cae28.js",
       "resources/scripts/main.tsx"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/servers/settings/ServerSettingsContainer.tsx"
   },
   "resources/scripts/components/admin/tokens/TokensContainer.tsx": {
-    "file": "assets/TokensContainer-79c07017.js",
+    "file": "assets/TokensContainer-77c9abca.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
-      "_Pagination-752e90a7.js",
+      "_useFlash-aed47fc6.js",
+      "_Pagination-4b45d87f.js",
       "resources/scripts/main.tsx",
-      "_Modal-4edfad07.js",
-      "_Table-25aa3f98.js",
+      "_Modal-84b2eca1.js",
+      "_Table-0ecce160.js",
       "_formik.esm-451cf63f.js",
       "_object-f1571b26.js",
-      "_TextInputFormik-b894a924.js",
-      "_Code-ecb5e234.js",
+      "_TextInputFormik-e0a6d376.js",
+      "_Code-9c8b333a.js",
       "_index-160c5b65.js",
-      "_Group-70dcd717.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/tokens/TokensContainer.tsx"
   },
   "resources/scripts/components/admin/users/AdminUserBalanceContainer.tsx": {
-    "file": "assets/AdminUserBalanceContainer-ba885cec.js",
+    "file": "assets/AdminUserBalanceContainer-0b6a3a90.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx"
@@ -1164,139 +1164,139 @@
     "src": "resources/scripts/components/admin/users/AdminUserBalanceContainer.tsx"
   },
   "resources/scripts/components/admin/users/AdminUserHistoryContainer.tsx": {
-    "file": "assets/AdminUserHistoryContainer-457bf08a.js",
+    "file": "assets/AdminUserHistoryContainer-401f7a58.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_UserHistoryContainer-85e2cbee.js"
+      "_UserHistoryContainer-edbe9abb.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/users/AdminUserHistoryContainer.tsx"
   },
   "resources/scripts/components/admin/users/UsersContainer.tsx": {
-    "file": "assets/UsersContainer-1ad3dfe9.js",
+    "file": "assets/UsersContainer-fbff2319.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_Pagination-752e90a7.js",
-      "_useUsersSWR-96963125.js",
-      "_adminRoles-e0e6a880.js",
+      "_Pagination-4b45d87f.js",
+      "_useUsersSWR-25a43607.js",
+      "_adminRoles-4e92d8d8.js",
       "resources/scripts/main.tsx",
-      "_Table-25aa3f98.js",
-      "_SearchBar-4f744bbb.js",
-      "_useFlash-25b12cdb.js",
+      "_Table-0ecce160.js",
+      "_SearchBar-fffe2099.js",
+      "_useFlash-aed47fc6.js",
       "_formik.esm-451cf63f.js",
       "_object-f1571b26.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxFormik-04a98034.js",
-      "_TextInputFormik-b894a924.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxFormik-61d07d27.js",
+      "_TextInputFormik-e0a6d376.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_Group-70dcd717.js",
+      "_Group-afbaccb8.js",
       "_DottedButton-23e76d49.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/users/UsersContainer.tsx"
   },
   "resources/scripts/components/admin/users/servers/UserServersContainer.tsx": {
-    "file": "assets/UserServersContainer-6729bb24.js",
+    "file": "assets/UserServersContainer-c5004271.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_ServersTable-801175e2.js",
-      "_UserContentBlock-22460039.js",
-      "_useFlash-25b12cdb.js",
-      "_Pagination-752e90a7.js",
-      "_Group-70dcd717.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_useServersSWR-da827d24.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_AddressesMultiSelectForm-368cf4d7.js",
-      "_useAddressesSWR-4e325b62.js",
-      "_MultiSelectForm-9de4105a.js",
-      "_get-select-right-section-props-5b1cc2ba.js",
+      "_ServersTable-0df2f2b2.js",
+      "_UserContentBlock-578408ca.js",
+      "_useFlash-aed47fc6.js",
+      "_Pagination-4b45d87f.js",
+      "_Group-afbaccb8.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_useServersSWR-adfffe80.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_AddressesMultiSelectForm-080b5575.js",
+      "_useAddressesSWR-b93585ff.js",
+      "_MultiSelectForm-8b25e498.js",
+      "_get-select-right-section-props-2c615628.js",
       "_use-debounced-value-a8fe8b24.js",
-      "_useNodesSWR-00995d0c.js",
-      "_SelectForm-d0b5c969.js",
-      "_useTemplateGroupsSWR-f5b5840d.js",
-      "_UsersSelectForm-50eb1f24.js",
-      "_useUsersSWR-96963125.js",
-      "_DescriptiveItemComponent-8d0aa121.js",
-      "_Table-25aa3f98.js",
+      "_useNodesSWR-56e215d6.js",
+      "_SelectForm-ea4d0737.js",
+      "_useTemplateGroupsSWR-8667b782.js",
+      "_UsersSelectForm-fef30ade.js",
+      "_useUsersSWR-25a43607.js",
+      "_DescriptiveItemComponent-bbb17a44.js",
+      "_Table-0ecce160.js",
       "_DottedButton-23e76d49.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/users/servers/UserServersContainer.tsx"
   },
   "resources/scripts/components/admin/users/settings/GeneralContainer.tsx": {
-    "file": "assets/GeneralContainer-b2f001aa.js",
+    "file": "assets/GeneralContainer-e13413ec.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
+      "_useFlash-aed47fc6.js",
       "resources/scripts/main.tsx",
-      "_FormCard-71acc48f.js",
+      "_FormCard-5ccc55ef.js",
       "_formik.esm-451cf63f.js",
       "_object-f1571b26.js",
-      "_CheckboxFormik-04a98034.js",
-      "_TextInputFormik-b894a924.js",
+      "_CheckboxFormik-61d07d27.js",
+      "_TextInputFormik-e0a6d376.js",
       "_award-badge-19867ae2.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js",
-      "_Input-27cbfce4.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js"
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js",
+      "_Input-1fc0c5f0.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/users/settings/GeneralContainer.tsx"
   },
   "resources/scripts/components/admin/users/settings/UserSettingsContainer.tsx": {
-    "file": "assets/UserSettingsContainer-2f5ce309.js",
+    "file": "assets/UserSettingsContainer-d333940e.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_SettingsLayout-fde17b57.js",
-      "_UserContentBlock-22460039.js",
+      "_SettingsLayout-6c9c1235.js",
+      "_UserContentBlock-578408ca.js",
       "resources/scripts/main.tsx"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/admin/users/settings/UserSettingsContainer.tsx"
   },
   "resources/scripts/components/auth/LoginContainer.tsx": {
-    "file": "assets/LoginContainer-76a5d5bc.js",
+    "file": "assets/LoginContainer-ec7fa73b.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js"
+      "_useFlash-aed47fc6.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/auth/LoginContainer.tsx"
   },
   "resources/scripts/components/auth/RegisterContainer.tsx": {
-    "file": "assets/RegisterContainer-7c88612f.js",
+    "file": "assets/RegisterContainer-ca67e104.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_useFlash-25b12cdb.js",
-      "_TextInputForm-377177e9.js",
+      "_useFlash-aed47fc6.js",
+      "_TextInputForm-c4fb07c0.js",
       "resources/scripts/main.tsx",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js"
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/auth/RegisterContainer.tsx"
   },
   "resources/scripts/components/dashboard/AccountContainer.tsx": {
-    "file": "assets/AccountContainer-571b0fb4.js",
+    "file": "assets/AccountContainer-bc7b5ef2.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
@@ -1307,7 +1307,7 @@
     "src": "resources/scripts/components/dashboard/AccountContainer.tsx"
   },
   "resources/scripts/components/dashboard/CreditsContainer.tsx": {
-    "file": "assets/CreditsContainer-6e2a7f7a.js",
+    "file": "assets/CreditsContainer-316ff586.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
@@ -1317,7 +1317,7 @@
     "src": "resources/scripts/components/dashboard/CreditsContainer.tsx"
   },
   "resources/scripts/components/dashboard/EarnBoltsContainer.tsx": {
-    "file": "assets/EarnBoltsContainer-ed047b4c.js",
+    "file": "assets/EarnBoltsContainer-98b79378.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
@@ -1329,10 +1329,10 @@
     "src": "resources/scripts/components/dashboard/EarnBoltsContainer.tsx"
   },
   "resources/scripts/components/dashboard/FreeServerRenewModal.tsx": {
-    "file": "assets/FreeServerRenewModal-5a169829.js",
+    "file": "assets/FreeServerRenewModal-6997289e.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_activity-5ef9fb7d.js",
+      "_activity-cbaf92d8.js",
       "_vendor-ui-heavy-04a7194d.js",
       "resources/scripts/main.tsx"
     ],
@@ -1340,10 +1340,10 @@
     "src": "resources/scripts/components/dashboard/FreeServerRenewModal.tsx"
   },
   "resources/scripts/components/dashboard/SuspendedClaimBackModal.tsx": {
-    "file": "assets/SuspendedClaimBackModal-1fd07ed7.js",
+    "file": "assets/SuspendedClaimBackModal-c86815f2.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_activity-5ef9fb7d.js",
+      "_activity-cbaf92d8.js",
       "_vendor-ui-heavy-04a7194d.js",
       "resources/scripts/main.tsx"
     ],
@@ -1351,7 +1351,7 @@
     "src": "resources/scripts/components/dashboard/SuspendedClaimBackModal.tsx"
   },
   "resources/scripts/components/dashboard/VpsDeployModal.tsx": {
-    "file": "assets/VpsDeployModal-0ecde7e8.js",
+    "file": "assets/VpsDeployModal-1219872e.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
@@ -1364,7 +1364,7 @@
     "src": "resources/scripts/components/dashboard/VpsDeployModal.tsx"
   },
   "resources/scripts/components/dashboard/VpsUpgradeModal.tsx": {
-    "file": "assets/VpsUpgradeModal-ce5807ab.js",
+    "file": "assets/VpsUpgradeModal-40d835da.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
@@ -1377,12 +1377,12 @@
     "src": "resources/scripts/components/dashboard/VpsUpgradeModal.tsx"
   },
   "resources/scripts/components/reseller/PublicPaymentCheckoutContainer.tsx": {
-    "file": "assets/PublicPaymentCheckoutContainer-35460a2b.js",
+    "file": "assets/PublicPaymentCheckoutContainer-4c618d6a.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "_card-cc76717e.js",
       "_badge-5c6b4d0b.js",
-      "_reseller-219b6e21.js",
+      "_reseller-69c4d49f.js",
       "_utils-440f5a63.js",
       "resources/scripts/main.tsx"
     ],
@@ -1390,59 +1390,59 @@
     "src": "resources/scripts/components/reseller/PublicPaymentCheckoutContainer.tsx"
   },
   "resources/scripts/components/reseller/ResellerHubContainer.tsx": {
-    "file": "assets/ResellerHubContainer-8ab7c522.js",
+    "file": "assets/ResellerHubContainer-9a677ef0.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "_card-cc76717e.js",
       "_badge-5c6b4d0b.js",
       "_utils-440f5a63.js",
       "resources/scripts/main.tsx",
-      "_reseller-219b6e21.js",
+      "_reseller-69c4d49f.js",
       "_vendor-ui-heavy-04a7194d.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/reseller/ResellerHubContainer.tsx"
   },
   "resources/scripts/components/servers/backups/BackupsContainer.tsx": {
-    "file": "assets/BackupsContainer-a87b436b.js",
+    "file": "assets/BackupsContainer-ddafa908.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_Pagination-752e90a7.js",
-      "_DisplayRow-f99aa199.js",
-      "_ServerContentBlock-04f524b9.js",
-      "_useFlash-25b12cdb.js",
+      "_Pagination-4b45d87f.js",
+      "_DisplayRow-3bbbdc0f.js",
+      "_ServerContentBlock-dbea028b.js",
+      "_useFlash-aed47fc6.js",
       "_DottedButton-23e76d49.js",
-      "_Modal-4edfad07.js",
+      "_Modal-84b2eca1.js",
       "_index-160c5b65.js",
-      "_TextInputForm-377177e9.js",
-      "_SelectForm-d0b5c969.js",
-      "_Badge-118aef45.js",
-      "_Group-70dcd717.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_get-select-right-section-props-5b1cc2ba.js"
+      "_TextInputForm-c4fb07c0.js",
+      "_SelectForm-ea4d0737.js",
+      "_Badge-afa51b4a.js",
+      "_Group-afbaccb8.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_get-select-right-section-props-2c615628.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/servers/backups/BackupsContainer.tsx"
   },
   "resources/scripts/components/servers/overview/ServerOverviewContainer.tsx": {
-    "file": "assets/ServerOverviewContainer-f7183227.js",
+    "file": "assets/ServerOverviewContainer-fadf5e1d.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_ServerContentBlock-04f524b9.js",
-      "_Card-0158c0aa.js",
-      "_Skeleton-725ae389.js",
-      "_RingProgress-eb5e8066.js",
-      "_Badge-118aef45.js",
-      "_DisplayRow-f99aa199.js",
-      "_ServerCard-53a0b2ba.js",
+      "_ServerContentBlock-dbea028b.js",
+      "_Card-f3da0c50.js",
+      "_Skeleton-138c6770.js",
+      "_RingProgress-4d3d9796.js",
+      "_Badge-afa51b4a.js",
+      "_DisplayRow-3bbbdc0f.js",
+      "_ServerCard-8cef308a.js",
       "resources/scripts/components/dashboard/FreeServerRenewModal.tsx",
       "resources/scripts/components/dashboard/SuspendedClaimBackModal.tsx",
       "resources/scripts/components/dashboard/VpsUpgradeModal.tsx",
-      "_activity-5ef9fb7d.js",
+      "_activity-cbaf92d8.js",
       "_vendor-ui-heavy-04a7194d.js",
       "_vertical-cut-reveal-9f010af6.js",
       "_card-cc76717e.js",
@@ -1452,24 +1452,24 @@
     "src": "resources/scripts/components/servers/overview/ServerOverviewContainer.tsx"
   },
   "resources/scripts/components/servers/settings/GeneralContainer.tsx": {
-    "file": "assets/GeneralContainer-cc28fc15.js",
+    "file": "assets/GeneralContainer-6bf0b16b.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_FormCard-71acc48f.js",
-      "_Modal-4edfad07.js",
-      "_CheckboxForm-4a961609.js",
-      "_SelectForm-d0b5c969.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_Checkbox-09bcb412.js",
-      "_InlineInput-165ff27b.js",
-      "_Group-70dcd717.js",
-      "_get-select-right-section-props-5b1cc2ba.js"
+      "_useFlash-aed47fc6.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_FormCard-5ccc55ef.js",
+      "_Modal-84b2eca1.js",
+      "_CheckboxForm-45dcedde.js",
+      "_SelectForm-ea4d0737.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_Checkbox-837af8a4.js",
+      "_InlineInput-948167f6.js",
+      "_Group-afbaccb8.js",
+      "_get-select-right-section-props-2c615628.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/servers/settings/GeneralContainer.tsx"
@@ -1478,84 +1478,84 @@
     "assets": [
       "assets/drag-vertical-feb7e266.svg"
     ],
-    "file": "assets/HardwareContainer-ee76a577.js",
+    "file": "assets/HardwareContainer-d894687b.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
+      "_useFlash-aed47fc6.js",
       "_SortableItem-120cb9d2.js",
-      "_FormCard-71acc48f.js",
-      "_Badge-118aef45.js",
-      "_DisplayRow-f99aa199.js",
-      "_ServerCard-53a0b2ba.js"
+      "_FormCard-5ccc55ef.js",
+      "_Badge-afa51b4a.js",
+      "_DisplayRow-3bbbdc0f.js",
+      "_ServerCard-8cef308a.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/servers/settings/HardwareContainer.tsx"
   },
   "resources/scripts/components/servers/settings/NetworkContainer.tsx": {
-    "file": "assets/NetworkContainer-49a722f8.js",
+    "file": "assets/NetworkContainer-1744d20f.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_FormCard-71acc48f.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js"
+      "_useFlash-aed47fc6.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_FormCard-5ccc55ef.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/servers/settings/NetworkContainer.tsx"
   },
   "resources/scripts/components/servers/settings/SecurityContainer.tsx": {
-    "file": "assets/SecurityContainer-2b71cb13.js",
+    "file": "assets/SecurityContainer-be90ae43.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_validation-c3d8b1bd.js",
-      "_TextInputForm-377177e9.js",
-      "_FormCard-71acc48f.js",
-      "_SegmentedControl-3e7aa11e.js",
-      "_TextareaForm-95395f1f.js",
-      "_TextInput-63272b0c.js",
-      "_TextInput-aa6029f2.js",
-      "_Input-27cbfce4.js",
-      "_Textarea-77c2d34a.js"
+      "_useFlash-aed47fc6.js",
+      "_validation-d34e76d8.js",
+      "_TextInputForm-c4fb07c0.js",
+      "_FormCard-5ccc55ef.js",
+      "_SegmentedControl-c9bf49c5.js",
+      "_TextareaForm-5341d9c3.js",
+      "_TextInput-35781353.js",
+      "_TextInput-9382be32.js",
+      "_Input-1fc0c5f0.js",
+      "_Textarea-c0aa9ce8.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/servers/settings/SecurityContainer.tsx"
   },
   "resources/scripts/components/servers/settings/ServerSettingsContainer.tsx": {
-    "file": "assets/ServerSettingsContainer-f82a4eeb.js",
+    "file": "assets/ServerSettingsContainer-c475523b.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_SettingsLayout-fde17b57.js",
-      "_ServerContentBlock-04f524b9.js",
+      "_SettingsLayout-6c9c1235.js",
+      "_ServerContentBlock-dbea028b.js",
       "resources/scripts/main.tsx"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/servers/settings/ServerSettingsContainer.tsx"
   },
   "resources/scripts/components/servers/terminal/ServerTerminalContainer.tsx": {
-    "file": "assets/ServerTerminalContainer-66118845.js",
+    "file": "assets/ServerTerminalContainer-8153b0f7.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_useFlash-25b12cdb.js",
-      "_ServerContentBlock-04f524b9.js"
+      "_useFlash-aed47fc6.js",
+      "_ServerContentBlock-dbea028b.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/components/servers/terminal/ServerTerminalContainer.tsx"
   },
   "resources/scripts/main.css": {
-    "file": "assets/main-774c32e6.css",
+    "file": "assets/main-761b94a7.css",
     "src": "resources/scripts/main.css"
   },
   "resources/scripts/main.tsx": {
     "css": [
-      "assets/main-774c32e6.css"
+      "assets/main-761b94a7.css"
     ],
     "dynamicImports": [
       "resources/scripts/components/admin/coterms/CotermContainer.tsx",
@@ -1579,7 +1579,7 @@
       "resources/scripts/components/admin/users/settings/UserSettingsContainer.tsx",
       "resources/scripts/components/admin/users/settings/GeneralContainer.tsx",
       "resources/scripts/components/admin/users/servers/UserServersContainer.tsx",
-      "_UserHistoryContainer-85e2cbee.js",
+      "_UserHistoryContainer-edbe9abb.js",
       "resources/scripts/components/admin/overview/OverviewContainer.tsx",
       "resources/scripts/components/admin/locations/LocationsContainer.tsx",
       "resources/scripts/components/admin/plans/AdminVpsPlansContainer.tsx",
@@ -1622,7 +1622,7 @@
       "resources/scripts/components/auth/RegisterContainer.tsx",
       "resources/scripts/util/registerCustomYupValidationRules.ts"
     ],
-    "file": "assets/main-3703fb7f.js",
+    "file": "assets/main-b5cfbe5a.js",
     "imports": [
       "_vendor-react-048d2ebd.js"
     ],
@@ -1630,21 +1630,21 @@
     "src": "resources/scripts/main.tsx"
   },
   "resources/scripts/pages/activity/ActivityClaimPage.tsx": {
-    "file": "assets/ActivityClaimPage-5129340f.js",
+    "file": "assets/ActivityClaimPage-7c97238f.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "resources/scripts/main.tsx",
-      "_activity-5ef9fb7d.js"
+      "_activity-cbaf92d8.js"
     ],
     "isDynamicEntry": true,
     "src": "resources/scripts/pages/activity/ActivityClaimPage.tsx"
   },
   "resources/scripts/pages/deploy/PterodactylDeployPage.tsx": {
-    "file": "assets/PterodactylDeployPage-95b52cf4.js",
+    "file": "assets/PterodactylDeployPage-9149787d.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
       "_utils-440f5a63.js",
-      "_pterodactylDeploy-c491a265.js",
+      "_pterodactylDeploy-f88f63a3.js",
       "resources/scripts/main.tsx",
       "_vendor-ui-heavy-04a7194d.js"
     ],
@@ -1652,10 +1652,10 @@
     "src": "resources/scripts/pages/deploy/PterodactylDeployPage.tsx"
   },
   "resources/scripts/pages/deploy/PterodactylStatusPage.tsx": {
-    "file": "assets/PterodactylStatusPage-a769cd6b.js",
+    "file": "assets/PterodactylStatusPage-bed43092.js",
     "imports": [
       "_vendor-react-048d2ebd.js",
-      "_pterodactylDeploy-c491a265.js",
+      "_pterodactylDeploy-f88f63a3.js",
       "_vendor-ui-heavy-04a7194d.js",
       "resources/scripts/main.tsx"
     ],

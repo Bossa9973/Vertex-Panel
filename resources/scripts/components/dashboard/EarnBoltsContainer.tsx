@@ -20,6 +20,9 @@ import {
     SparklesIcon,
     ExclamationTriangleIcon,
     XMarkIcon,
+    CircleStackIcon,
+    ServerIcon,
+    CpuChipIcon,
 } from '@heroicons/react/24/outline'
 
 interface EarnTask {
@@ -294,59 +297,74 @@ export const EarnBoltsContainer: React.FC = () => {
                     </div>
 
                     {/* VERTEX FREE VPS PLANS REFERENCE CARD */}
-                    <div className='mb-6 rounded-2xl bg-white/[0.02] border border-white/[0.06] p-5 backdrop-blur-sm'>
-                        <div className='flex flex-wrap items-center justify-between gap-3 mb-3'>
-                            <div className='flex items-center gap-2'>
-                                <div className='w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400'>
-                                    <BoltSvgIcon className='w-4 h-4' />
+                    <div className='mb-6 rounded-2xl bg-neutral-900/60 backdrop-blur-sm border border-white/[0.06] border-t border-t-blue-500/30 shadow-[0px_0px_120px_-20px_#0900ff] p-5 relative overflow-hidden'>
+                        <div className='absolute inset-0 bg-gradient-to-b from-white/[0.03] to-transparent pointer-events-none z-0 rounded-2xl' />
+                        <div className='relative z-10'>
+                            <div className='flex flex-wrap items-center justify-between gap-3 mb-3'>
+                                <div className='flex items-center gap-2'>
+                                    <div className='w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400'>
+                                        <BoltSvgIcon className='w-4 h-4' />
+                                    </div>
+                                    <div>
+                                        <h3 className='text-sm font-bold text-white tracking-tight'>
+                                            Vertex Free VPS Plans & Milestones
+                                        </h3>
+                                        <p className='text-[11px] text-gray-400'>
+                                            Earn BOLTs by inviting members to Discord. Deploy and renew any VPS tier completely free!
+                                        </p>
+                                    </div>
                                 </div>
-                                <div>
-                                    <h3 className='text-sm font-bold text-white tracking-tight'>
-                                        Vertex Free VPS Plans & Milestones
-                                    </h3>
-                                    <p className='text-[11px] text-gray-400'>
-                                        Earn BOLTs by inviting members to Discord. Deploy and renew any VPS tier completely free!
-                                    </p>
-                                </div>
+                                <a
+                                    href='https://discord.gg/freevps'
+                                    target='_blank'
+                                    rel='noreferrer'
+                                    className='text-xs font-semibold text-blue-400 hover:text-blue-300 transition flex items-center gap-1'
+                                >
+                                    <span>Invite Friends</span>
+                                    <ArrowRightIcon className='w-3 h-3' />
+                                </a>
                             </div>
-                            <a
-                                href='https://discord.gg/freevps'
-                                target='_blank'
-                                rel='noreferrer'
-                                className='text-xs font-semibold text-blue-400 hover:text-blue-300 transition flex items-center gap-1'
-                            >
-                                <span>Invite Friends</span>
-                                <ArrowRightIcon className='w-3 h-3' />
-                            </a>
-                        </div>
 
-                        {/* 10 Plans Grid */}
-                        <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 pt-2'>
-                            {[
-                                { name: 'VPS Nano', invites: '5 invites', bolts: '1k bolts', storage: '100GB', ram: '13 GB DDR4', cpu: '3 Cores' },
-                                { name: 'VPS Micro', invites: '8 invites', bolts: '1.6k bolts', storage: '160GB', ram: '21 GB DDR4', cpu: '4 Cores' },
-                                { name: 'VPS Mini', invites: '10 invites', bolts: '2k bolts', storage: '200GB', ram: '25 GB DDR4', cpu: '6 Cores' },
-                                { name: 'VPS Small', invites: '12 invites', bolts: '2.4k bolts', storage: '240GB', ram: '30 GB DDR4', cpu: '6 Cores' },
-                                { name: 'VPS Medium', invites: '15 invites', bolts: '3k bolts', storage: '300GB', ram: '32 GB DDR4', cpu: '8 Cores' },
-                                { name: 'VPS Large', invites: '16 invites', bolts: '3.2k bolts', storage: '320GB', ram: '40 GB DDR4', cpu: '8 Cores' },
-                                { name: 'VPS XL', invites: '20 invites', bolts: '4k bolts', storage: '400GB', ram: '50 GB DDR4', cpu: '10 Cores' },
-                                { name: 'VPS XXL', invites: '25 invites', bolts: '5k bolts', storage: '500GB', ram: '64 GB DDR4', cpu: '10 Cores' },
-                                { name: 'VPS Jumbo', invites: '30 invites', bolts: '6k bolts', storage: '650GB', ram: '80 GB DDR4', cpu: '12 Cores' },
-                                { name: 'VPS Enterprise', invites: '40 invites', bolts: '8k bolts', storage: '800GB', ram: '96 GB DDR4', cpu: '16 Cores' },
-                            ].map(p => (
-                                <div key={p.name} className='rounded-xl bg-black/40 border border-white/[0.04] p-3 text-left hover:border-amber-500/30 transition'>
-                                    <div className='flex items-center justify-between text-xs font-bold text-white mb-1'>
-                                        <span>{p.name}</span>
-                                        <span className='text-[10px] font-mono text-amber-400'>{p.bolts}</span>
+                            {/* 10 Plans Grid */}
+                            <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 pt-2'>
+                                {[
+                                    { name: 'VPS Nano', invites: '5 invites', bolts: '1k bolts', storage: '100GB', ram: '13 GB DDR4', cpu: '3 Cores' },
+                                    { name: 'VPS Micro', invites: '8 invites', bolts: '1.6k bolts', storage: '160GB', ram: '21 GB DDR4', cpu: '4 Cores' },
+                                    { name: 'VPS Mini', invites: '10 invites', bolts: '2k bolts', storage: '200GB', ram: '25 GB DDR4', cpu: '6 Cores' },
+                                    { name: 'VPS Small', invites: '12 invites', bolts: '2.4k bolts', storage: '240GB', ram: '30 GB DDR4', cpu: '6 Cores' },
+                                    { name: 'VPS Medium', invites: '15 invites', bolts: '3k bolts', storage: '300GB', ram: '32 GB DDR4', cpu: '8 Cores' },
+                                    { name: 'VPS Large', invites: '16 invites', bolts: '3.2k bolts', storage: '320GB', ram: '40 GB DDR4', cpu: '8 Cores' },
+                                    { name: 'VPS XL', invites: '20 invites', bolts: '4k bolts', storage: '400GB', ram: '50 GB DDR4', cpu: '10 Cores' },
+                                    { name: 'VPS XXL', invites: '25 invites', bolts: '5k bolts', storage: '500GB', ram: '64 GB DDR4', cpu: '10 Cores' },
+                                    { name: 'VPS Jumbo', invites: '30 invites', bolts: '6k bolts', storage: '650GB', ram: '80 GB DDR4', cpu: '12 Cores' },
+                                    { name: 'VPS Enterprise', invites: '40 invites', bolts: '8k bolts', storage: '800GB', ram: '96 GB DDR4', cpu: '16 Cores' },
+                                ].map(p => (
+                                    <div key={p.name} className='rounded-xl bg-black/50 border border-white/[0.04] p-3 text-left hover:border-blue-500/30 transition'>
+                                        <div className='flex items-center justify-between text-xs font-bold text-white mb-1.5'>
+                                            <span>{p.name}</span>
+                                            <span className='text-[10px] font-mono text-amber-400 font-bold'>{p.bolts}</span>
+                                        </div>
+                                        <div className='text-[10px] text-gray-400 font-mono space-y-1'>
+                                            <div className='flex items-center gap-1.5'>
+                                                <UserGroupIcon className='w-3 h-3 text-purple-400 shrink-0' />
+                                                <span>{p.invites}</span>
+                                            </div>
+                                            <div className='flex items-center gap-1.5'>
+                                                <CircleStackIcon className='w-3 h-3 text-indigo-400 shrink-0' />
+                                                <span>{p.storage}</span>
+                                            </div>
+                                            <div className='flex items-center gap-1.5'>
+                                                <ServerIcon className='w-3 h-3 text-emerald-400 shrink-0' />
+                                                <span>{p.ram}</span>
+                                            </div>
+                                            <div className='flex items-center gap-1.5'>
+                                                <CpuChipIcon className='w-3 h-3 text-blue-400 shrink-0' />
+                                                <span>{p.cpu}</span>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div className='text-[10px] text-gray-400 font-mono space-y-0.5'>
-                                        <div>👥 {p.invites}</div>
-                                        <div>💾 {p.storage}</div>
-                                        <div>⚡ {p.ram}</div>
-                                        <div>⚙️ {p.cpu}</div>
-                                    </div>
-                                </div>
-                            ))}
+                                ))}
+                            </div>
                         </div>
                     </div>
 
@@ -454,9 +472,10 @@ export const EarnBoltsContainer: React.FC = () => {
                                         return (
                                             <div
                                                 key={task.key}
-                                                className='bg-white/[0.02] border border-white/[0.05] rounded-2xl p-5 hover:bg-white/[0.04] hover:border-white/[0.08] transition-all duration-200 flex flex-col justify-between text-left relative group'
+                                                className='bg-neutral-900/60 backdrop-blur-sm border border-white/[0.06] border-t border-t-blue-500/30 rounded-2xl p-5 shadow-[0px_0px_120px_-20px_#0900ff] hover:border-blue-500/40 hover:shadow-[0px_0px_140px_-10px_#0900ff] transition-all duration-300 flex flex-col justify-between text-left relative group overflow-hidden'
                                             >
-                                                <div>
+                                                <div className='absolute inset-0 bg-gradient-to-b from-white/[0.03] to-transparent pointer-events-none z-0 rounded-2xl' />
+                                                <div className='relative z-10'>
                                                     {/* Header row with Icon & Top-Right Badge */}
                                                     <div className='flex items-start justify-between gap-3'>
                                                         <div>{icon}</div>
@@ -476,14 +495,17 @@ export const EarnBoltsContainer: React.FC = () => {
                                                     {/* Specs Pills for VPS Plans */}
                                                     {task.specs && (
                                                         <div className='flex flex-wrap items-center gap-1.5 mb-4'>
-                                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-blue-500/10 text-blue-300 border border-blue-500/20'>
-                                                                💾 {task.specs.storage}
+                                                            <span className='inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-blue-500/10 text-blue-300 border border-blue-500/20'>
+                                                                <CircleStackIcon className='w-3 h-3 text-indigo-400 shrink-0' />
+                                                                <span>{task.specs.storage}</span>
                                                             </span>
-                                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20'>
-                                                                ⚡ {task.specs.ram}
+                                                            <span className='inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20'>
+                                                                <ServerIcon className='w-3 h-3 text-emerald-400 shrink-0' />
+                                                                <span>{task.specs.ram}</span>
                                                             </span>
-                                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'>
-                                                                ⚙️ {task.specs.cpu}
+                                                            <span className='inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'>
+                                                                <CpuChipIcon className='w-3 h-3 text-blue-400 shrink-0' />
+                                                                <span>{task.specs.cpu}</span>
                                                             </span>
                                                         </div>
                                                     )}
@@ -512,7 +534,7 @@ export const EarnBoltsContainer: React.FC = () => {
                                                 </div>
 
                                                 {/* Action Element at Bottom — NO heavy button background */}
-                                                <div>
+                                                <div className='relative z-10'>
                                                     {isClaimed ? (
                                                         <div className='text-emerald-400 text-xs flex items-center gap-1.5 font-semibold py-1'>
                                                             <CheckCircleIcon className='w-4 h-4 text-emerald-400' />
