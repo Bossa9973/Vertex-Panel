@@ -84,29 +84,44 @@ class ProxmoxNodeRepository
 
         foreach ($storages as $targetStorage) {
             try {
-                // Proxmox storage upload requires multipart/form-data with field name 'filename'
+                // Proxmox VE internal HTTP server (pveproxy) rejects HTTP/1.1 chunked encoding
+                // with "400 chunked transfer encoding not supported".
+                // We explicitly construct a Guzzle MultipartStream and send its exact Content-Length.
+                $multipart = new \GuzzleHttp\Psr7\MultipartStream([
+                    [
+                        'name'     => 'content',
+                        'contents' => 'snippets',
+                    ],
+                    [
+                        'name'     => 'filename',
+                        'contents' => $yaml,
+                        'filename' => $filename,
+                    ],
+                ]);
+
                 Http::withOptions([
                     'verify'          => $this->node->verify_tls,
                     'base_uri'        => "https://{$this->node->fqdn}:{$this->node->port}/",
                     'timeout'         => 30,
                     'connect_timeout' => config('convoy.guzzle.connect_timeout'),
+                    'body'            => $multipart,
                 ])
                 ->withHeaders([
-                    'Authorization' => "PVEAPIToken={$this->node->token_id}={$this->node->secret}",
-                    'Accept'        => 'application/json',
+                    'Authorization'  => "PVEAPIToken={$this->node->token_id}={$this->node->secret}",
+                    'Accept'         => 'application/json',
+                    'Content-Type'   => 'multipart/form-data; boundary=' . $multipart->getBoundary(),
+                    'Content-Length' => (string) $multipart->getSize(),
                 ])
                 ->throw(function (Response $response, RequestException $exception) {
                     throw new ProxmoxConnectionException($response, $exception);
                 })
-                ->attach('filename', $yaml, $filename)
-                ->post("/api2/json/nodes/{$this->node->cluster}/storage/{$targetStorage}/upload", [
-                    'content' => 'snippets',
-                ]);
+                ->post("/api2/json/nodes/{$this->node->cluster}/storage/{$targetStorage}/upload");
 
                 return;
             } catch (\Throwable $e) {
                 $lastException = $e;
-                \Illuminate\Support\Facades\Log::debug("uploadSnippet attempt failed on {$targetStorage}: {$e->getMessage()}");
+                $detail = ($e instanceof ProxmoxConnectionException && $e->getResponse()) ? $e->getResponse()->body() : $e->getMessage();
+                \Illuminate\Support\Facades\Log::debug("uploadSnippet attempt failed on {$targetStorage}: {$detail}");
             }
         }
 
