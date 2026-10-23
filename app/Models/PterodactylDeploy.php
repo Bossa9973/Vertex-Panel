@@ -29,4 +29,13 @@ class PterodactylDeploy extends Model
     {
         return $this->belongsTo(Server::class);
     }
+
+    /**
+     * Override base Model route key name. PterodactylDeploy uses auto-incrementing
+     * integer ID, not UUID.
+     */
+    public function getRouteKeyName(): string
+    {
+        return 'id';
+    }
 }

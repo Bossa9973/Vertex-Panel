@@ -1,0 +1,374 @@
+#cloud-config
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - curl
+  - wget
+  - git
+  - jq
+  - gnupg
+  - ca-certificates
+  - apt-transport-https
+  - software-properties-common
+  - tar
+  - unzip
+  - qemu-guest-agent
+
+write_files:
+  - path: /root/ptero-install.sh
+    permissions: "0700"
+    content: |
+      #!/bin/bash
+      export DEBIAN_FRONTEND=noninteractive
+      set -eo pipefail
+
+      # ── Ensure QEMU Guest Agent is up immediately ───────────────────────
+      systemctl enable --now qemu-guest-agent >/dev/null 2>&1 || true
+
+      # ── Injected variables ───────────────────────────────────────────────
+      PANEL_FQDN="##PANEL_FQDN##"
+      WINGS_FQDN="##WINGS_FQDN##"
+      CF_TUNNEL_TOKEN="##CF_TUNNEL_TOKEN##"
+      ADMIN_EMAIL="##ADMIN_EMAIL##"
+      ADMIN_USERNAME="##ADMIN_USERNAME##"
+      ADMIN_FIRSTNAME="##ADMIN_FIRSTNAME##"
+      ADMIN_LASTNAME="##ADMIN_LASTNAME##"
+      ADMIN_PASSWORD="##ADMIN_PASSWORD##"
+      DB_PASSWORD="##DB_PASSWORD##"
+      DB_ROOT_PASSWORD="##DB_ROOT_PASSWORD##"
+      TIMEZONE="##TIMEZONE##"
+      NODE_NAME="##NODE_NAME##"
+      NODE_MEMORY="##NODE_MEMORY##"
+      NODE_DISK="##NODE_DISK##"
+      LOCATION_SHORT="##LOCATION_SHORT##"
+      DEPLOY_ID="##DEPLOY_ID##"
+      DEPLOY_SECRET="##DEPLOY_SECRET##"
+      WEBHOOK_URL="##WEBHOOK_URL##"
+      USE_SSL="##USE_SSL##"
+      ASSUME_SSL="##ASSUME_SSL##"
+
+      log() { echo "[$(date '+%H:%M:%S')] $*" | tee -a /var/log/ptero-install.log; }
+      fail() {
+        log "FATAL: $*"
+        curl -sf -m 15 -X POST "$WEBHOOK_URL" \
+          -H "Content-Type: application/json" \
+          -d "{\"deploy_id\":\"$DEPLOY_ID\",\"deploy_secret\":\"$DEPLOY_SECRET\",\"error\":\"$*\"}" || true
+        exit 1
+      }
+
+      # ── Step 0: Ensure package manager and locks are clean ───────────────
+      log "[0/7] Initializing system and verifying package manager..."
+      dpkg --configure -a || true
+      apt-get update -q -y || true
+
+      # ── Step 1: Install Cloudflare Tunnel ─────────────────────────────────
+      log "[1/7] Installing Cloudflare Tunnel..."
+      if ! command -v cloudflared &>/dev/null; then
+        mkdir -p --mode=0755 /usr/share/keyrings
+        curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | gpg --dearmor -o /usr/share/keyrings/cloudflare-main.gpg --yes || true
+        echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" > /etc/apt/sources.list.d/cloudflared.list
+        apt-get update -q -y && apt-get install -y -q cloudflared || {
+          # Fallback binary direct download if apt repository mirror has issues
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
+          chmod +x /usr/local/bin/cloudflared
+        }
+      fi
+
+      if [ -n "$CF_TUNNEL_TOKEN" ]; then
+        log "Configuring cloudflared service..."
+        cloudflared service install "$CF_TUNNEL_TOKEN" || true
+        systemctl enable --now cloudflared || true
+        sleep 5
+      fi
+
+      # ── Step 2: Install Dependencies (Nginx, MariaDB, PHP, Redis, Docker) ─
+      log "[2/7] Installing Pterodactyl software stack (Nginx, MariaDB, PHP 8.2/8.3, Redis)..."
+      add-apt-repository -y ppa:ondrej/php || true
+      apt-get update -q -y
+
+      apt-get install -y -q \
+        nginx \
+        mariadb-server \
+        redis-server \
+        docker.io \
+        php8.2 \
+        php8.2-cli \
+        php8.2-fpm \
+        php8.2-common \
+        php8.2-mysql \
+        php8.2-pdo \
+        php8.2-mbstring \
+        php8.2-tokenizer \
+        php8.2-xml \
+        php8.2-bcmath \
+        php8.2-curl \
+        php8.2-zip \
+        php8.2-intl \
+        php8.2-gd \
+        python3 \
+        python3-yaml || {
+          # Fallback if php8.2 is unavailable: try default php
+          apt-get install -y -q php php-cli php-fpm php-common php-mysql php-mbstring php-xml php-bcmath php-curl php-zip php-gd php-intl || fail "Failed to install PHP and dependencies"
+        }
+
+      systemctl enable --now mariadb redis-server docker || true
+
+      # Detect installed PHP FPM version
+      PHP_FPM_SOCK=$(find /run/php/ -name "php*-fpm.sock" | head -n 1)
+      if [ -z "$PHP_FPM_SOCK" ]; then
+        PHP_FPM_SOCK="/run/php/php8.2-fpm.sock"
+        systemctl enable --now php8.2-fpm || true
+      fi
+
+      # ── Step 3: Configure Database ────────────────────────────────────────
+      log "[3/7] Setting up MySQL database..."
+      mysql -u root <<MYSQL_SCRIPT
+ALTER USER 'root'@'localhost' IDENTIFIED BY '$DB_ROOT_PASSWORD';
+CREATE DATABASE IF NOT EXISTS panel;
+CREATE USER IF NOT EXISTS 'pterodactyl'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
+GRANT ALL PRIVILEGES ON panel.* TO 'pterodactyl'@'127.0.0.1' WITH GRANT OPTION;
+FLUSH PRIVILEGES;
+MYSQL_SCRIPT
+
+      # ── Step 4: Install Pterodactyl Panel ─────────────────────────────────
+      log "[4/7] Downloading and installing Pterodactyl Panel..."
+      mkdir -p /var/www/pterodactyl
+      cd /var/www/pterodactyl
+
+      curl -Lo panel.tar.gz https://github.com/pterodactyl/panel/releases/latest/download/panel.tar.gz
+      tar -xzvf panel.tar.gz
+      chmod -R 755 storage/* bootstrap/cache/
+
+      # Install Composer if not present
+      if ! command -v composer &>/dev/null; then
+        curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+      fi
+
+      cp .env.example .env
+
+      export COMPOSER_ALLOW_SUPERUSER=1
+      composer install --no-dev --optimize-autoloader --no-interaction
+
+      php artisan key:generate --force --no-interaction
+
+      # Populate .env with settings
+      sed -i "s|APP_URL=.*|APP_URL=https://$PANEL_FQDN|g" .env
+      sed -i "s|APP_TIMEZONE=.*|APP_TIMEZONE=$TIMEZONE|g" .env
+      sed -i "s|DB_HOST=.*|DB_HOST=127.0.0.1|g" .env
+      sed -i "s|DB_PORT=.*|DB_PORT=3306|g" .env
+      sed -i "s|DB_DATABASE=.*|DB_DATABASE=panel|g" .env
+      sed -i "s|DB_USERNAME=.*|DB_USERNAME=pterodactyl|g" .env
+      sed -i "s|DB_PASSWORD=.*|DB_PASSWORD=\"$DB_PASSWORD\"|g" .env
+      sed -i "s|CACHE_DRIVER=.*|CACHE_DRIVER=redis|g" .env
+      sed -i "s|SESSION_DRIVER=.*|SESSION_DRIVER=redis|g" .env
+      sed -i "s|QUEUE_CONNECTION=.*|QUEUE_CONNECTION=redis|g" .env
+      sed -i "s|REDIS_HOST=.*|REDIS_HOST=127.0.0.1|g" .env
+
+      php artisan migrate --seed --force --no-interaction
+
+      # Create Admin User
+      php artisan p:user:make \
+        --email="$ADMIN_EMAIL" \
+        --username="$ADMIN_USERNAME" \
+        --name-first="$ADMIN_FIRSTNAME" \
+        --name-last="$ADMIN_LASTNAME" \
+        --password="$ADMIN_PASSWORD" \
+        --admin=1 \
+        --no-interaction
+
+      chown -R www-data:www-data /var/www/pterodactyl/*
+
+      # Setup Pterodactyl Queue Worker
+      cat <<'EOF' > /etc/systemd/system/pteroq.service
+[Unit]
+Description=Pterodactyl Queue Worker
+After=redis-server.service
+
+[Service]
+User=www-data
+Group=www-data
+Restart=always
+ExecStart=/usr/bin/php /var/www/pterodactyl/artisan queue:work --queue=high,standard,low --sleep=3 --tries=3
+StartLimitInterval=180
+StartLimitBurst=30
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+      systemctl daemon-reload
+      systemctl enable --now pteroq.service
+
+      # Add cron job
+      (crontab -l 2>/dev/null; echo "* * * * * php /var/www/pterodactyl/artisan schedule:run >> /dev/null 2>&1") | crontab -
+
+      # Configure Nginx Virtual Host
+      cat <<EOF > /etc/nginx/sites-available/pterodactyl.conf
+server {
+    listen 80;
+    server_name $PANEL_FQDN;
+
+    root /var/www/pterodactyl/public;
+    index index.html index.htm index.php;
+    charset utf-8;
+
+    location / {
+        try_files \$uri \$uri/ /index.php?\$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    access_log off;
+    error_log  /var/log/nginx/pterodactyl.app-error.log error;
+
+    client_max_body_size 100m;
+    client_body_timeout 120s;
+
+    sendfile off;
+
+    location ~ \.php\$ {
+        fastcgi_split_path_info ^(.+\.php)(/.+)\$;
+        fastcgi_pass unix:$PHP_FPM_SOCK;
+        fastcgi_index index.php;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_intercept_errors off;
+        fastcgi_buffer_size 16k;
+        fastcgi_buffers 4 16k;
+        fastcgi_connect_timeout 300;
+        fastcgi_send_timeout 300;
+        fastcgi_read_timeout 300;
+    }
+
+    location ~ /\.ht {
+        deny all;
+    }
+}
+EOF
+
+      rm -f /etc/nginx/sites-enabled/default
+      ln -sf /etc/nginx/sites-available/pterodactyl.conf /etc/nginx/sites-enabled/pterodactyl.conf
+      systemctl restart nginx
+
+      # ── Step 5: Generate API Key & Configure Node via Local Panel API ──────
+      log "[5/7] Generating application API key..."
+      API_KEY=$(cd /var/www/pterodactyl && php artisan p:api:create --memo="autodeploy-$$" --no-interaction 2>/dev/null | grep -oP '[a-zA-Z0-9]{48}' | head -1)
+
+      [ -n "$API_KEY" ] || fail "Failed to generate Pterodactyl Application API key"
+
+      PANEL_API="http://127.0.0.1/api/application"
+      AUTH_HDR="Authorization: Bearer $API_KEY"
+
+      log "Creating Location ($LOCATION_SHORT)..."
+      LOCATION_RESP=$(curl -sf -X POST "$PANEL_API/locations" \
+        -H "$AUTH_HDR" \
+        -H "Content-Type: application/json" \
+        -H "Accept: application/json" \
+        -d "{\"short\":\"$LOCATION_SHORT\",\"long\":\"Auto-deployed Node\"}" || true)
+
+      LOCATION_ID=$(echo "$LOCATION_RESP" | python3 -c "import sys,json; print(json.load(sys.stdin)['attributes']['id'])" 2>/dev/null || echo "1")
+
+      log "Creating Node ($NODE_NAME)..."
+      NODE_RESP=$(curl -sf -X POST "$PANEL_API/nodes" \
+        -H "$AUTH_HDR" \
+        -H "Content-Type: application/json" \
+        -H "Accept: application/json" \
+        -d "{
+          \"name\": \"$NODE_NAME\",
+          \"location_id\": $LOCATION_ID,
+          \"fqdn\": \"$WINGS_FQDN\",
+          \"scheme\": \"https\",
+          \"memory\": $NODE_MEMORY,
+          \"memory_overallocate\": 0,
+          \"disk\": $NODE_DISK,
+          \"disk_overallocate\": 0,
+          \"upload_size\": 100,
+          \"daemon_sftp\": 2022,
+          \"daemon_listen\": 8080,
+          \"public\": true
+        }" || fail "Failed to create Node in Pterodactyl Panel")
+
+      NODE_ID=$(echo "$NODE_RESP" | python3 -c "import sys,json; print(json.load(sys.stdin)['attributes']['id'])")
+
+      # ── Step 6: Install and Configure Wings ─────────────────────────────────
+      log "[6/7] Installing Wings daemon..."
+      mkdir -p /etc/pterodactyl /var/log/pterodactyl
+      curl -L -o /usr/local/bin/wings "https://github.com/pterodactyl/wings/releases/latest/download/wings_linux_amd64"
+      chmod u+x /usr/local/bin/wings
+
+      # Fetch configuration from Panel API
+      curl -sf "$PANEL_API/nodes/$NODE_ID/configuration" \
+        -H "$AUTH_HDR" \
+        -H "Accept: application/json" \
+        | python3 -c "
+      import sys, json
+      try:
+          import yaml
+          data = json.load(sys.stdin)
+          print(yaml.dump(data, default_flow_style=False))
+      except Exception:
+          data = json.load(sys.stdin)
+          print(json.dumps(data, indent=2))
+      " > /etc/pterodactyl/config.yml || fail "Failed to generate /etc/pterodactyl/config.yml"
+
+      cat <<'EOF' > /etc/systemd/system/wings.service
+[Unit]
+Description=Pterodactyl Wings Daemon
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+User=root
+WorkingDirectory=/etc/pterodactyl
+LimitNOFILE=4096
+PIDFile=/var/run/wings/daemon.pid
+ExecStart=/usr/local/bin/wings
+Restart=on-failure
+StartLimitInterval=180
+StartLimitBurst=30
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+      systemctl daemon-reload
+      systemctl enable --now wings
+
+      # ── Step 7: Finalize & Notify Webhook ──────────────────────────────────
+      log "[7/7] Installation complete. Posting webhook..."
+
+      cat <<CREDS > /root/.ptero_credentials
+Panel URL:      https://$PANEL_FQDN
+Admin Email:    $ADMIN_EMAIL
+Admin Password: $ADMIN_PASSWORD
+Node ID:        $NODE_ID
+CREDS
+      chmod 600 /root/.ptero_credentials
+
+      PAYLOAD=$(python3 -c "
+      import json
+      print(json.dumps({
+        'deploy_id':      '$DEPLOY_ID',
+        'deploy_secret':  '$DEPLOY_SECRET',
+        'panel_url':      'https://$PANEL_FQDN',
+        'admin_email':    '$ADMIN_EMAIL',
+        'admin_password': '$ADMIN_PASSWORD',
+        'node_id':        int('$NODE_ID'),
+        'node_status':    'ready'
+      }))")
+
+      curl -sf -m 15 -X POST "$WEBHOOK_URL" \
+        -H "Content-Type: application/json" \
+        -d "$PAYLOAD" || log "Webhook post completed with status $?"
+
+      log "All steps completed successfully."
+
+runcmd:
+  - bash /root/ptero-install.sh >> /var/log/ptero-install.log 2>&1

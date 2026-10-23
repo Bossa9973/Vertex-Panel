@@ -457,8 +457,8 @@ class ServerDeployController extends Controller
                     'db_root_password' => PasswordHelper::generate(),
                     'timezone'         => $validated['timezone'] ?? 'UTC',
                     'node_name'        => 'vertex-node-' . $server->id,
-                    'node_memory'      => (int) round(($validated['ram'] ?? 4096) * 0.8),
-                    'node_disk'        => (int) round(($validated['disk'] ?? 51200) * 0.8),
+                    'node_memory'      => (int) round(($plan->ram ?? 4096) * 0.8),
+                    'node_disk'        => (int) round((($plan->disk ?? 50) * 1024) * 0.8),
                     'location_short'   => strtoupper(preg_replace('/[^a-zA-Z0-9]/', '', $locCode)),
                 ];
 
