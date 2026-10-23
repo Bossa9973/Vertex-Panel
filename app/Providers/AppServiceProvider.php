@@ -34,6 +34,27 @@ class AppServiceProvider extends ServiceProvider
             class_alias(\Convoy\Services\VertexTunnelService::class, 'App\Services\VertexTunnelService');
         }
 
+        // Fix Horizon 5.28+ mismatch with Laravel 11.28+:
+        // Horizon's work command extends Illuminate\Queue\Console\WorkCommand, which attempts
+        // to read $this->option('stop-when-empty-for'). If undefined on the command definition,
+        // Symfony Console throws an unhandled InvalidArgumentException and kills all Horizon workers.
+        \Illuminate\Console\Application::starting(function ($artisan) {
+            try {
+                if ($artisan->has('horizon:work')) {
+                    $cmd = $artisan->find('horizon:work');
+                    if (!$cmd->getDefinition()->hasOption('stop-when-empty-for')) {
+                        $cmd->addOption(
+                            'stop-when-empty-for',
+                            null,
+                            \Symfony\Component\Console\Input\InputOption::VALUE_OPTIONAL,
+                            'The number of seconds to wait before stopping after the queue is empty',
+                            0
+                        );
+                    }
+                }
+            } catch (\Throwable) {}
+        });
+
         // Register the Google Drive Flysystem adapter.
         // Supports both:
         // 1. Service Account JSON (GDRIVE_SERVICE_ACCOUNT_PATH)
