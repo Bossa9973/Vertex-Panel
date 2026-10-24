@@ -64,6 +64,11 @@ return [
         'min_seconds' => (int) env('SHRINKME_MIN_SECONDS', 20),
     ],
 
+    'apinex' => [
+        'key' => env('APINEX_API_KEY', ''),
+        'url' => env('APINEX_BASE_URL', 'https://api.apinex.bond/v1'),
+    ],
+
     'turnstile' => [
         'enabled'    => env('TURNSTILE_ENABLED', true),
         'site_key'   => env('TURNSTILE_SITE_KEY', '1x00000000000000000000AA'),

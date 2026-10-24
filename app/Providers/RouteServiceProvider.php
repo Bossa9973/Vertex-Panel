@@ -86,6 +86,14 @@ class RouteServiceProvider extends ServiceProvider
             });
 
             Route::middleware(['api'])->group(function () {
+                Route::prefix('/api/eon')->group(function () {
+                    Route::post('/login', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'login']);
+
+                    Route::middleware(['auth:sanctum'])->group(function () {
+                        Route::get('/me', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'me']);
+                        Route::post('/chat/completions', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'chatCompletions']);
+                    });
+                });
                 Route::middleware(['auth:sanctum', AdminAuthenticate::class])
                     ->prefix('/api/application')
                     ->as('application.')
