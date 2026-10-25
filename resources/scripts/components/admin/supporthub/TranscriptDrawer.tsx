@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import {
     XMarkIcon,
     ArrowDownTrayIcon,
@@ -53,6 +54,30 @@ interface TranscriptDrawerProps {
     loading: boolean
 }
 
+const prepareTranscriptHtml = (rawHtml: string): string => {
+    if (!rawHtml) return ''
+    const darkStyle = `
+        <style>
+            html, body {
+                background-color: #313338 !important;
+                color: #dbdee1 !important;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+                margin: 0;
+                padding: 16px;
+            }
+            /* Dark scrollbars */
+            ::-webkit-scrollbar { width: 8px; height: 8px; }
+            ::-webkit-scrollbar-track { background: #2b2d31; }
+            ::-webkit-scrollbar-thumb { background: #1a1b1e; border-radius: 4px; }
+            ::-webkit-scrollbar-thumb:hover { background: #111214; }
+        </style>
+    `
+    if (rawHtml.includes('<head>')) {
+        return rawHtml.replace('<head>', `<head>${darkStyle}`)
+    }
+    return `${darkStyle}${rawHtml}`
+}
+
 export const TranscriptDrawer: React.FC<TranscriptDrawerProps> = ({
     open,
     onClose,
@@ -63,6 +88,16 @@ export const TranscriptDrawer: React.FC<TranscriptDrawerProps> = ({
     loading,
 }) => {
     const [viewMode, setViewMode] = useState<'html' | 'text'>('html')
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose()
+        }
+        if (open) {
+            window.addEventListener('keydown', handleKeyDown)
+        }
+        return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [open, onClose])
 
     if (!open || !ticket) return null
 
@@ -79,8 +114,8 @@ export const TranscriptDrawer: React.FC<TranscriptDrawerProps> = ({
         URL.revokeObjectURL(url)
     }
 
-    return (
-        <div className='fixed inset-0 z-50 overflow-hidden bg-black/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-200'>
+    const drawerContent = (
+        <div className='fixed inset-0 z-[9999] overflow-hidden bg-black/75 backdrop-blur-xs flex justify-end animate-in fade-in duration-200'>
             {/* Backdrop click to close */}
             <div className='absolute inset-0' onClick={onClose} />
 
@@ -277,15 +312,15 @@ export const TranscriptDrawer: React.FC<TranscriptDrawerProps> = ({
                     ) : viewMode === 'html' && transcript.html_content ? (
                         <div className='w-full h-full bg-[#313338] rounded-xl overflow-hidden border border-gray-800 shadow-inner'>
                             <iframe
-                                srcDoc={transcript.html_content}
+                                srcDoc={prepareTranscriptHtml(transcript.html_content)}
                                 title={`Transcript #${ticket.ticket_channel_id}`}
                                 className='w-full h-full border-0'
-                                sandbox='allow-same-origin'
+                                sandbox='allow-scripts allow-same-origin allow-popups'
                             />
                         </div>
                     ) : (
                         <pre className='w-full h-full p-4 bg-[#0e121e] rounded-xl border border-gray-800 font-mono text-xs text-gray-300 overflow-auto whitespace-pre-wrap leading-relaxed'>
-                            {transcript.plain_text || 'No plaintext transcript recorded.'}
+                            {transcript.plain_text || (transcript.html_content ? transcript.html_content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '').replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : 'No plaintext transcript recorded.')}
                         </pre>
                     )}
                 </div>
@@ -309,4 +344,9 @@ export const TranscriptDrawer: React.FC<TranscriptDrawerProps> = ({
             </div>
         </div>
     )
+
+    if (typeof document !== 'undefined') {
+        return createPortal(drawerContent, document.body)
+    }
+    return drawerContent
 }
