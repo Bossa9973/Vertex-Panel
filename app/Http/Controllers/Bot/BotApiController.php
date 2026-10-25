@@ -2953,16 +2953,39 @@ class BotApiController extends Controller
                     $table->boolean('is_actively_boosting')->default(false);
                     $table->timestamp('boost_removed_at')->nullable();
                     $table->timestamp('freeze_due_at')->nullable();
+                    $table->timestamp('wipe_due_at')->nullable();
                     $table->timestamp('notice_sent_at')->nullable();
                     $table->timestamp('frozen_at')->nullable();
                     $table->timestamp('punished_at')->nullable();
                     $table->string('punished_by_discord_id', 32)->nullable();
+                    $table->boolean('is_left_server')->default(false);
+                    $table->boolean('is_booster_blacklisted')->default(false);
                     $table->string('status', 32)->default('active_booster');
                     $table->timestamps();
 
                     $table->index(['is_actively_boosting', 'status']);
                     $table->index(['freeze_due_at', 'status']);
+                    $table->index(['wipe_due_at', 'status']);
                 });
+            } catch (\Throwable $e) {}
+        } else {
+            try {
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('booster_abuse_trackers', 'wipe_due_at')) {
+                    \Illuminate\Support\Facades\Schema::table('booster_abuse_trackers', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->timestamp('wipe_due_at')->nullable()->after('freeze_due_at');
+                        $table->index(['wipe_due_at', 'status']);
+                    });
+                }
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('booster_abuse_trackers', 'is_left_server')) {
+                    \Illuminate\Support\Facades\Schema::table('booster_abuse_trackers', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->boolean('is_left_server')->default(false)->after('punished_by_discord_id');
+                    });
+                }
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('booster_abuse_trackers', 'is_booster_blacklisted')) {
+                    \Illuminate\Support\Facades\Schema::table('booster_abuse_trackers', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->boolean('is_booster_blacklisted')->default(false)->after('is_left_server');
+                    });
+                }
             } catch (\Throwable $e) {}
         }
 
@@ -2979,6 +3002,51 @@ class BotApiController extends Controller
                     $table->timestamp('suspended_until')->nullable()->index();
                     $table->timestamp('unsuspended_at')->nullable()->index();
                     $table->string('issued_by_discord_id', 32)->index();
+                    $table->timestamps();
+                });
+            } catch (\Throwable $e) {}
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('support_tickets')) {
+            try {
+                \Illuminate\Support\Facades\Schema::create('support_tickets', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->id();
+                    $table->string('ticket_channel_id', 64)->unique();
+                    $table->unsignedInteger('ticket_number')->nullable()->index();
+                    $table->string('user_discord_id', 32)->index();
+                    $table->string('user_username', 64)->nullable();
+                    $table->string('category', 64)->default('general_support')->index();
+                    $table->string('status', 32)->default('open')->index();
+                    $table->string('claimed_by_discord_id', 32)->nullable()->index();
+                    $table->timestamp('claimed_at')->nullable();
+                    $table->timestamp('last_staff_reply_at')->nullable();
+                    $table->timestamp('last_client_reply_at')->nullable();
+                    $table->timestamp('closed_at')->nullable()->index();
+                    $table->string('closed_by_discord_id', 32)->nullable();
+                    $table->string('close_reason', 255)->nullable();
+                    $table->string('ai_audit_verdict', 16)->nullable()->index();
+                    $table->decimal('ai_audit_score', 5, 2)->nullable();
+                    $table->text('ai_audit_reasoning')->nullable();
+                    $table->tinyInteger('rating_stars')->nullable()->index();
+                    $table->decimal('bolts_awarded', 8, 2)->default(0.00);
+                    $table->text('initial_reason')->nullable();
+                    $table->timestamps();
+
+                    $table->index(['status', 'created_at']);
+                    $table->index(['claimed_by_discord_id', 'status']);
+                });
+            } catch (\Throwable $e) {}
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('support_ticket_transcripts')) {
+            try {
+                \Illuminate\Support\Facades\Schema::create('support_ticket_transcripts', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->id();
+                    $table->string('ticket_channel_id', 64)->unique();
+                    $table->longText('html_content')->nullable();
+                    $table->mediumText('plain_text')->nullable();
+                    $table->unsignedInteger('message_count')->default(0);
+                    $table->unsignedInteger('file_size_bytes')->default(0);
                     $table->timestamps();
                 });
             } catch (\Throwable $e) {}
@@ -4635,10 +4703,12 @@ class BotApiController extends Controller
         $validated = $request->validate([
             'discord_id'  => 'required|string|max:32',
             'is_boosting' => 'required|boolean',
+            'left_server' => 'nullable|boolean',
         ]);
 
         $discordId = $validated['discord_id'];
         $isBoosting = (bool) $validated['is_boosting'];
+        $isLeftServer = (bool) ($validated['left_server'] ?? false);
 
         /** @var User|null $user */
         $user = User::where('discord_id', $discordId)->first();
@@ -4676,6 +4746,7 @@ class BotApiController extends Controller
                     ->where('id', $tracker->id)
                     ->update([
                         'is_actively_boosting' => true,
+                        'is_left_server'       => false,
                         'status'               => $newStatus,
                         'updated_at'           => $now,
                     ]);
@@ -4698,6 +4769,7 @@ class BotApiController extends Controller
                     'user_id'              => $user->id,
                     'discord_id'           => $discordId,
                     'is_actively_boosting' => true,
+                    'is_left_server'       => false,
                     'status'               => 'active_booster',
                     'created_at'           => $now,
                     'updated_at'           => $now,
@@ -4720,6 +4792,7 @@ class BotApiController extends Controller
                     ->where('id', $tracker->id)
                     ->update([
                         'is_actively_boosting' => false,
+                        'is_left_server'       => $isLeftServer,
                         'updated_at'           => $now,
                     ]);
             }
@@ -4729,6 +4802,58 @@ class BotApiController extends Controller
                 'user_id'     => $user->id,
                 'has_claim'   => $hasBoostClaim,
                 'has_servers' => $hasActiveServers,
+            ]);
+        }
+
+        // Server departure: Instant freeze + 24h grace before automatic wipe
+        if ($isLeftServer) {
+            $servers = Server::where('user_id', $user->id)->where('status', '!=', 'suspended')->get();
+            /** @var \Convoy\Services\Servers\ServerSuspensionService $suspensionService */
+            $suspensionService = app(\Convoy\Services\Servers\ServerSuspensionService::class);
+            $suspendedCount = 0;
+            foreach ($servers as $s) {
+                try {
+                    $suspensionService->toggle($s, \Convoy\Enums\Server\SuspensionAction::SUSPEND);
+                    $suspendedCount++;
+                } catch (\Throwable $e) {
+                    Log::error("[BoosterAbuse] Failed to suspend server #{$s->id} for departing user #{$user->id}: " . $e->getMessage());
+                }
+            }
+
+            $wipeDueAt = $now->copy()->addHours(24);
+            if ($tracker) {
+                DB::table('booster_abuse_trackers')->where('id', $tracker->id)->update([
+                    'is_actively_boosting' => false,
+                    'is_left_server'       => true,
+                    'boost_removed_at'     => $tracker->boost_removed_at ?: $now,
+                    'frozen_at'            => $now,
+                    'wipe_due_at'          => $wipeDueAt,
+                    'status'               => 'frozen',
+                    'updated_at'           => $now,
+                ]);
+            } else {
+                DB::table('booster_abuse_trackers')->insert([
+                    'user_id'              => $user->id,
+                    'discord_id'           => $discordId,
+                    'is_actively_boosting' => false,
+                    'is_left_server'       => true,
+                    'boost_removed_at'     => $now,
+                    'frozen_at'            => $now,
+                    'wipe_due_at'          => $wipeDueAt,
+                    'status'               => 'frozen',
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ]);
+            }
+
+            return response()->json([
+                'ok'                => true,
+                'action'            => 'server_leave_frozen',
+                'user_id'           => $user->id,
+                'discord_id'        => $discordId,
+                'servers_suspended' => $suspendedCount,
+                'wipe_due_at'       => $wipeDueAt->toIso8601String(),
+                'hours_left'        => 24,
             ]);
         }
 
@@ -5008,9 +5133,10 @@ class BotApiController extends Controller
             DB::table('booster_abuse_trackers')
                 ->where('id', $tracker->id)
                 ->update([
-                    'status'     => 'frozen',
-                    'frozen_at'  => $now,
-                    'updated_at' => $now,
+                    'status'      => 'frozen',
+                    'frozen_at'   => $now,
+                    'wipe_due_at' => $now->copy()->addHours(24),
+                    'updated_at'  => $now,
                 ]);
 
             $frozenUsers[] = [
@@ -5020,6 +5146,7 @@ class BotApiController extends Controller
                 'servers_frozen' => count($frozenServerIds),
                 'server_ids'     => $frozenServerIds,
                 'frozen_at'      => $now->toIso8601String(),
+                'wipe_due_at'    => $now->copy()->addHours(24)->toIso8601String(),
             ];
         }
 
@@ -5027,6 +5154,70 @@ class BotApiController extends Controller
             'ok'           => true,
             'frozen_count' => count($frozenUsers),
             'frozen_users' => $frozenUsers,
+        ]);
+    }
+
+    /**
+     * Autonomously wipe (Proxmox VE + DB purge) and revoke rewards for boosters whose
+     * frozen period (24 hours after grace expiry, or 24 hours after leaving server) has elapsed.
+     * POST /api/bot/booster/wipe-expired
+     */
+    public function wipeExpiredFrozenBoosters(): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $now = Carbon::now();
+
+        // Expired trackers: status == 'frozen', is_actively_boosting == false, wipe_due_at <= now
+        $expiredTrackers = DB::table('booster_abuse_trackers')
+            ->where('is_actively_boosting', false)
+            ->where('status', 'frozen')
+            ->where(function ($q) use ($now) {
+                $q->whereNotNull('wipe_due_at')->where('wipe_due_at', '<=', $now);
+            })
+            ->get();
+
+        $wipedUsers = [];
+        $totalServersWiped = 0;
+        $totalBoltsRevoked = 0.0;
+
+        foreach ($expiredTrackers as $tracker) {
+            $user = User::with(['servers.node'])->find($tracker->user_id);
+            if (!$user) {
+                // If user doesn't exist anymore, mark tracker as wiped
+                DB::table('booster_abuse_trackers')->where('id', $tracker->id)->update([
+                    'status'      => 'punished_wiped',
+                    'punished_at' => $now,
+                    'updated_at'  => $now,
+                ]);
+                continue;
+            }
+
+            // Ultimate fail-safe: active boosters are immune
+            if ($tracker->is_actively_boosting) {
+                continue;
+            }
+
+            try {
+                $res = $this->executeBoosterUserWipe($user, 'AUTONOMOUS_BOT');
+                $wipedUsers[] = array_merge($res, [
+                    'user_id'    => $user->id,
+                    'discord_id' => $user->discord_id,
+                    'name'       => $user->name,
+                ]);
+                $totalServersWiped += $res['servers_wiped'];
+                $totalBoltsRevoked += $res['revoked_bolts'];
+            } catch (\Throwable $e) {
+                Log::error("[BoosterAbuse] Autonomous wipe error for user #{$user->id}: " . $e->getMessage());
+            }
+        }
+
+        return response()->json([
+            'ok'                   => true,
+            'total_users_wiped'    => count($wipedUsers),
+            'total_servers_wiped'  => $totalServersWiped,
+            'total_bolts_revoked'  => $totalBoltsRevoked,
+            'wiped_users'          => $wipedUsers,
         ]);
     }
 
@@ -5165,7 +5356,7 @@ class BotApiController extends Controller
     /**
      * Helper to forcefully wipe an abusive user's VMs and revoke boost rewards.
      */
-    protected function executeBoosterUserWipe(User $user, string $adminDiscordId): array
+    public function executeBoosterUserWipe(User $user, string $adminDiscordId): array
     {
         // Ultimate Fail-Safe: Absolute immunity for active boosters
         $tracker = DB::table('booster_abuse_trackers')->where('user_id', $user->id)->first();
@@ -5262,6 +5453,7 @@ class BotApiController extends Controller
                 'status'                 => 'punished_wiped',
                 'punished_at'            => $now,
                 'punished_by_discord_id' => $adminDiscordId,
+                'is_booster_blacklisted' => true,
                 'updated_at'             => $now,
             ]);
 
@@ -5834,12 +6026,16 @@ class BotApiController extends Controller
         $this->ensureTablesExist();
 
         $request->validate([
-            'staff_discord_id'   => 'required|string|max:32',
-            'ticket_channel_id'  => 'required|string|max:64',
-            'ticket_creator_id'  => 'required|string|max:32',
+            'staff_discord_id'       => 'required|string|max:32',
+            'ticket_channel_id'      => 'required|string|max:64',
+            'ticket_creator_id'      => 'required|string|max:32',
             'resolution_type'        => 'nullable|string|in:client_confirmed,grace_inactivity',
             'claimed_by_discord_id'  => 'nullable|string|max:32',
             'audit_summary'          => 'nullable|string|max:255',
+            'ai_audit_verdict'       => 'nullable|string|in:PASS,FAIL',
+            'ai_audit_score'         => 'nullable|numeric',
+            'rating_stars'           => 'nullable|integer|min:1|max:5',
+            'ai_reasoning'           => 'nullable|string|max:1000',
         ]);
 
         $staffDiscordId      = trim((string) $request->input('staff_discord_id'));
@@ -5848,7 +6044,33 @@ class BotApiController extends Controller
         $resolutionType      = (string) ($request->input('resolution_type') ?: 'client_confirmed');
         $claimedByDiscordId  = trim((string) $request->input('claimed_by_discord_id'));
         $auditSummary        = trim((string) $request->input('audit_summary'));
-        $rewardAmount        = 25.00;
+        $aiAuditVerdict      = $request->input('ai_audit_verdict');
+        $aiAuditScore        = $request->input('ai_audit_score') !== null ? (float) $request->input('ai_audit_score') : null;
+        $ratingStars         = $request->input('rating_stars') !== null ? (int) $request->input('rating_stars') : null;
+        $aiReasoning         = $request->input('ai_reasoning') ? trim((string) $request->input('ai_reasoning')) : null;
+
+        // 0. AI Support Quality Audit Gate: Reject fake/brainwashed/unhelpful staff responses
+        if ($aiAuditVerdict === 'FAIL') {
+            return response()->json([
+                'ok'            => false,
+                'error'         => 'AI Support Quality Audit REJECTED: Staff member did not provide genuine or substantive technical support to the client.' . ($aiReasoning ? " ({$aiReasoning})" : ''),
+                'audit_verdict' => 'FAIL',
+            ], 422);
+        }
+
+        // Base reward: 25 BOLTs
+        // Star Rating Modifier: 1 star = -3, 2 star = +2, 3 star = 0, 4 star = +2, 5 star = +5
+        $rewardAmount = 25.00;
+        if ($ratingStars !== null) {
+            switch ($ratingStars) {
+                case 1: $rewardAmount = 22.00; break;
+                case 2: $rewardAmount = 27.00; break;
+                case 3: $rewardAmount = 25.00; break;
+                case 4: $rewardAmount = 27.00; break;
+                case 5: $rewardAmount = 30.00; break;
+            }
+        }
+
         $maxDailyBolts       = 300.00;
         $maxDailyTickets     = 12;
 
@@ -5956,11 +6178,16 @@ class BotApiController extends Controller
                 $claimedByDiscordId,
                 $auditSummary,
                 $dailyEarned,
-                $dailyCount
+                $dailyCount,
+                $ratingStars,
+                $aiAuditScore,
+                $aiAuditVerdict,
+                $aiReasoning
             ) {
                 DB::table('users')->where('id', $staffUser->id)->update(['credits' => $newBalance]);
 
-                $txDesc = "Staff Ticket Resolution Reward (#{$ticketChannelId} - {$resolutionType})";
+                $ratingText = $ratingStars ? " ({$ratingStars}★)" : "";
+                $txDesc = "Staff Ticket Resolution Reward (#{$ticketChannelId} - {$resolutionType}{$ratingText})";
                 if ($auditSummary) {
                     $txDesc .= " [{$auditSummary}]";
                 }
@@ -5975,10 +6202,25 @@ class BotApiController extends Controller
                     'updated_at'   => now(),
                 ]);
 
+                // Sync bolts_awarded, rating_stars, ai_audit_verdict into support_tickets table
+                try {
+                    DB::table('support_tickets')->where('ticket_channel_id', $ticketChannelId)->update([
+                        'bolts_awarded'      => $rewardAmount,
+                        'rating_stars'       => $ratingStars,
+                        'ai_audit_verdict'   => $aiAuditVerdict ?: 'PASS',
+                        'ai_audit_score'     => $aiAuditScore,
+                        'ai_audit_reasoning' => $aiReasoning,
+                        'status'             => 'closed',
+                        'closed_at'          => now(),
+                        'closed_by_discord_id' => $staffDiscordId,
+                        'updated_at'         => now(),
+                    ]);
+                } catch (\Throwable) {}
+
                 try {
                     \Convoy\Facades\Activity::event('staff:ticket-reward')
                         ->actor($staffUser)
-                        ->description("Staff <@{$staffDiscordId}> earned 25 BOLTs for resolving ticket {$ticketChannelId} ({$resolutionType})")
+                        ->description("Staff <@{$staffDiscordId}> earned {$rewardAmount} BOLTs for resolving ticket {$ticketChannelId} ({$resolutionType}{$ratingText})")
                         ->property([
                             'staff_discord_id'      => $staffDiscordId,
                             'ticket_channel_id'     => $ticketChannelId,
@@ -5987,6 +6229,9 @@ class BotApiController extends Controller
                             'claimed_by_discord_id' => $claimedByDiscordId ?: null,
                             'audit_summary'         => $auditSummary ?: null,
                             'reward_amount'         => $rewardAmount,
+                            'rating_stars'          => $ratingStars,
+                            'ai_audit_score'        => $aiAuditScore,
+                            'ai_audit_verdict'      => $aiAuditVerdict ?: 'PASS',
                             'new_balance'           => $newBalance,
                             'daily_earned'          => $dailyEarned + $rewardAmount,
                             'daily_count'           => $dailyCount + 1,
@@ -6004,14 +6249,17 @@ class BotApiController extends Controller
         }
 
         return response()->json([
-            'ok'           => true,
-            'awarded'      => $rewardAmount,
-            'new_balance'  => $newBalance,
-            'daily_earned' => round($dailyEarned + $rewardAmount, 2),
-            'daily_count'  => $dailyCount + 1,
-            'daily_cap'    => $maxDailyBolts,
-            'max_tickets'  => $maxDailyTickets,
-            'reference_id' => $referenceId,
+            'ok'               => true,
+            'awarded'          => $rewardAmount,
+            'rating_stars'     => $ratingStars,
+            'ai_audit_verdict' => $aiAuditVerdict ?: 'PASS',
+            'ai_audit_score'   => $aiAuditScore,
+            'new_balance'      => $newBalance,
+            'daily_earned'     => round($dailyEarned + $rewardAmount, 2),
+            'daily_count'      => $dailyCount + 1,
+            'daily_cap'        => $maxDailyBolts,
+            'max_tickets'      => $maxDailyTickets,
+            'reference_id'     => $referenceId,
         ]);
     }
 
@@ -6059,6 +6307,121 @@ class BotApiController extends Controller
             'lifetime_count'  => $totalCount,
             'current_balance' => round((float) ($staffUser->credits ?? 0), 2),
         ]);
+    }
+
+    /**
+     * Synchronize ticket state from EON AI Support Bot.
+     * POST /api/bot/tickets/sync
+     */
+    public function syncTicketState(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $request->validate([
+            'ticket_channel_id' => 'required|string|max:64',
+            'user_discord_id'   => 'required|string|max:32',
+            'status'            => 'required|string|in:open,needs_staff,claimed,closed',
+        ]);
+
+        $channelId = trim((string) $request->input('ticket_channel_id'));
+        $updates = [
+            'ticket_channel_id' => $channelId,
+            'user_discord_id'   => trim((string) $request->input('user_discord_id')),
+            'status'            => $request->input('status'),
+            'updated_at'        => now(),
+        ];
+
+        if ($request->has('ticket_number')) {
+            $updates['ticket_number'] = (int) $request->input('ticket_number');
+        }
+        if ($request->has('user_username')) {
+            $updates['user_username'] = trim((string) $request->input('user_username'));
+        }
+        if ($request->has('category')) {
+            $updates['category'] = trim((string) $request->input('category'));
+        }
+        if ($request->has('claimed_by_discord_id')) {
+            $updates['claimed_by_discord_id'] = $request->input('claimed_by_discord_id') ? trim((string) $request->input('claimed_by_discord_id')) : null;
+        }
+        if ($request->has('claimed_at')) {
+            $updates['claimed_at'] = $request->input('claimed_at');
+        }
+        if ($request->has('last_staff_reply_at')) {
+            $updates['last_staff_reply_at'] = $request->input('last_staff_reply_at');
+        }
+        if ($request->has('last_client_reply_at')) {
+            $updates['last_client_reply_at'] = $request->input('last_client_reply_at');
+        }
+        if ($request->has('closed_at')) {
+            $updates['closed_at'] = $request->input('closed_at');
+        }
+        if ($request->has('closed_by_discord_id')) {
+            $updates['closed_by_discord_id'] = $request->input('closed_by_discord_id') ? trim((string) $request->input('closed_by_discord_id')) : null;
+        }
+        if ($request->has('close_reason')) {
+            $updates['close_reason'] = trim((string) $request->input('close_reason'));
+        }
+        if ($request->has('ai_audit_verdict')) {
+            $updates['ai_audit_verdict'] = $request->input('ai_audit_verdict');
+        }
+        if ($request->has('ai_audit_score')) {
+            $updates['ai_audit_score'] = $request->input('ai_audit_score') !== null ? (float) $request->input('ai_audit_score') : null;
+        }
+        if ($request->has('ai_audit_reasoning')) {
+            $updates['ai_audit_reasoning'] = trim((string) $request->input('ai_audit_reasoning'));
+        }
+        if ($request->has('rating_stars')) {
+            $updates['rating_stars'] = $request->input('rating_stars') !== null ? (int) $request->input('rating_stars') : null;
+        }
+        if ($request->has('bolts_awarded')) {
+            $updates['bolts_awarded'] = (float) $request->input('bolts_awarded');
+        }
+        if ($request->has('initial_reason')) {
+            $updates['initial_reason'] = trim((string) $request->input('initial_reason'));
+        }
+
+        $existing = DB::table('support_tickets')->where('ticket_channel_id', $channelId)->first();
+        if ($existing) {
+            DB::table('support_tickets')->where('ticket_channel_id', $channelId)->update($updates);
+        } else {
+            $updates['created_at'] = now();
+            DB::table('support_tickets')->insert($updates);
+        }
+
+        return response()->json(['ok' => true, 'ticket_channel_id' => $channelId]);
+    }
+
+    /**
+     * Upload full HTML / text transcript for closed ticket.
+     * POST /api/bot/tickets/transcript
+     */
+    public function uploadTranscript(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $request->validate([
+            'ticket_channel_id' => 'required|string|max:64',
+        ]);
+
+        $channelId = trim((string) $request->input('ticket_channel_id'));
+        $htmlContent = $request->input('html_content');
+        $plainText = $request->input('plain_text');
+        $messageCount = (int) $request->input('message_count', 0);
+        $fileSize = strlen((string) $htmlContent);
+
+        DB::table('support_ticket_transcripts')->updateOrInsert(
+            ['ticket_channel_id' => $channelId],
+            [
+                'html_content'    => $htmlContent,
+                'plain_text'      => $plainText,
+                'message_count'   => $messageCount,
+                'file_size_bytes' => $fileSize,
+                'updated_at'      => now(),
+                'created_at'      => now(),
+            ]
+        );
+
+        return response()->json(['ok' => true, 'ticket_channel_id' => $channelId]);
     }
 
     /**

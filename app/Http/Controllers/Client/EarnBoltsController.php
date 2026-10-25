@@ -418,6 +418,23 @@ class EarnBoltsController extends ApiController
             ], 400);
         }
 
+        // Booster Abuse Defense: Prevent users blacklisted for unboosting or departing from claiming boost tasks
+        if (($task['category'] ?? '') === 'boosts') {
+            $isBoosterBlacklisted = \Illuminate\Support\Facades\DB::table('booster_abuse_trackers')
+                ->where(function ($q) use ($user, $discordId) {
+                    $q->where('user_id', $user->id)->orWhere('discord_id', $discordId);
+                })
+                ->where('is_booster_blacklisted', true)
+                ->exists();
+
+            if ($isBoosterBlacklisted) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Booster Blacklist: Your account is permanently restricted from claiming server boost rewards due to previous booster abuse or server departure.',
+                ], 403);
+            }
+        }
+
         $stats = $this->getUserDiscordStats($discordId);
         $currentCount = $this->getTaskCurrentCount($task['category'], $stats);
 

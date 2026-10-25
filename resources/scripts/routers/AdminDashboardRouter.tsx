@@ -182,6 +182,10 @@ export const routes: Route[] = [
                 path: 'resellers',
                 element: lazyLoad(lazy(() => import('@/components/admin/reseller/AdminResellerManagementContainer'))),
             },
+            {
+                path: 'support-hub',
+                element: lazyLoad(lazy(() => import('@/components/admin/supporthub/SupportHubContainer'))),
+            },
         ],
     },
 ]
@@ -233,6 +237,7 @@ const AdminDashboardRouter = () => {
         ...(hasPerm('view_audit_logs') ? [{ name: 'Audit Logs', path: '/admin/audit' }] : []),
         ...(hasPerm('view_maintenance') ? [{ name: 'Maintenance', path: '/admin/maintenance' }] : []),
         { name: 'Roles', path: '/admin/roles' },
+        { name: 'Support Hub', path: '/admin/support-hub' },
     ]
 
 

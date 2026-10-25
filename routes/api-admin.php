@@ -300,3 +300,21 @@ Route::prefix('/resellers')->group(function () {
     Route::post('/withdrawals/{id}/reject', [Admin\AdminResellerController::class, 'rejectWithdrawal']);
 });
 
+/*
+|--------------------------------------------------------------------------
+| Support Hub, Transcript Archive & Monitoring System Routes
+|--------------------------------------------------------------------------
+|
+| Endpoint: /api/admin/support-hub
+|
+*/
+Route::prefix('/support-hub')->group(function () {
+    Route::get('/overview', [Admin\SupportHubController::class, 'overview']);
+    Route::get('/tickets', [Admin\SupportHubController::class, 'tickets']);
+    Route::get('/tickets/{channelId}/transcript', [Admin\SupportHubController::class, 'ticketTranscript']);
+    Route::get('/staff', [Admin\SupportHubController::class, 'staff']);
+    Route::get('/monitoring', [Admin\SupportHubController::class, 'monitoring']);
+    Route::post('/actions', [Admin\SupportHubController::class, 'performAction']);
+});
+
+

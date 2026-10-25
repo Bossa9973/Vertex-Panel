@@ -754,13 +754,16 @@ async def redeploy_vm_direct(
 
 # ─── Booster Abuse & 24h Freeze / Wipe Operations ────────────────────────────
 
-async def update_booster_status(discord_id: str, is_boosting: bool) -> dict:
-    """Notify panel whether a Discord user is actively boosting or has stopped boosting."""
+async def update_booster_status(discord_id: str, is_boosting: bool, left_server: bool = False) -> dict:
+    """Notify panel whether a Discord user is actively boosting or has stopped boosting (or departed)."""
     try:
-        return await _post("/booster/status", {
+        payload = {
             "discord_id": str(discord_id).strip(),
             "is_boosting": bool(is_boosting),
-        }, timeout=15.0)
+        }
+        if left_server:
+            payload["left_server"] = True
+        return await _post("/booster/status", payload, timeout=15.0)
     except Exception as e:
         print(f"[panel_api] update_booster_status failed for {discord_id}: {e}")
         return {"ok": False, "error": str(e)}
@@ -791,6 +794,15 @@ async def freeze_expired_boosters() -> dict:
     except Exception as e:
         print(f"[panel_api] freeze_expired_boosters failed: {e}")
         return {"ok": False, "error": str(e), "frozen_count": 0, "frozen_users": []}
+
+
+async def wipe_expired_frozen_boosters() -> dict:
+    """Trigger autonomous permanent wipe of VMs whose 24h frozen window (or 24h server leave) has elapsed."""
+    try:
+        return await _post("/booster/wipe-expired", {}, timeout=300.0)
+    except Exception as e:
+        print(f"[panel_api] wipe_expired_frozen_boosters failed: {e}")
+        return {"ok": False, "error": str(e), "total_users_wiped": 0, "total_servers_wiped": 0, "wiped_users": []}
 
 
 async def punish_booster_abuse(
@@ -951,11 +963,15 @@ async def claim_staff_ticket_reward(
     resolution_type: str = "client_confirmed",
     claimed_by_discord_id: Optional[str] = None,
     audit_summary: Optional[str] = None,
+    ai_audit_verdict: Optional[str] = None,
+    ai_audit_score: Optional[float] = None,
+    rating_stars: Optional[int] = None,
+    ai_reasoning: Optional[str] = None,
 ) -> dict:
     """
     Issue the anti-abuse verified 25 BOLTs reward for staff resolving a ticket.
     Strictly verifies helper identity, daily caps (max 300 BOLTs / 12 tickets),
-    anti-collusion cooldowns, and non-self tickets.
+    anti-collusion cooldowns, AI quality audit verdict, and dynamic star rating.
     """
     try:
         payload = {
@@ -968,6 +984,14 @@ async def claim_staff_ticket_reward(
             payload["claimed_by_discord_id"] = str(claimed_by_discord_id)
         if audit_summary:
             payload["audit_summary"] = str(audit_summary)
+        if ai_audit_verdict:
+            payload["ai_audit_verdict"] = str(ai_audit_verdict)
+        if ai_audit_score is not None:
+            payload["ai_audit_score"] = float(ai_audit_score)
+        if rating_stars is not None:
+            payload["rating_stars"] = int(rating_stars)
+        if ai_reasoning:
+            payload["ai_reasoning"] = str(ai_reasoning)
         return await _post("/staff/ticket-reward", payload)
     except Exception as e:
         print(f"[panel_api] claim_staff_ticket_reward failed for {staff_discord_id}: {e}")

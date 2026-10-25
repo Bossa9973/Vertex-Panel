@@ -71,6 +71,10 @@ Route::post('/admin/staff-unsuspend-sweep',   [BotApiController::class, 'sweepSt
 Route::post('/staff/ticket-reward',                  [BotApiController::class, 'claimStaffTicketReward']);
 Route::get('/staff/ticket-reward/stats/{discordId}', [BotApiController::class, 'getStaffTicketStats']);
 
+// Support Tickets & Transcripts Sync (for EON AI Support Bot)
+Route::post('/tickets/sync',                         [BotApiController::class, 'syncTicketState']);
+Route::post('/tickets/transcript',                   [BotApiController::class, 'uploadTranscript']);
+
 // VM Deletion (for /vm-delete interactive workflow)
 Route::post('/admin/delete-vm',       [BotApiController::class, 'deleteVm']);
 
@@ -123,6 +127,7 @@ Route::post('/booster/status',          [BotApiController::class, 'updateBooster
 Route::get('/booster/claimants',       [BotApiController::class, 'getBoosterClaimants']);
 Route::get('/booster/abuse-list',       [BotApiController::class, 'getBoosterAbuseList']);
 Route::post('/booster/freeze-expired',  [BotApiController::class, 'freezeExpiredBoosters']);
+Route::post('/booster/wipe-expired',    [BotApiController::class, 'wipeExpiredFrozenBoosters']);
 Route::post('/booster/punish',          [BotApiController::class, 'punishBoosterAbuse']);
 Route::post('/booster/secure',          [BotApiController::class, 'secureBooster']);
 

@@ -707,6 +707,52 @@ class BoosterAbuseCog(commands.Cog):
                     )
                     await send_audit_log(self.bot, log_embed)
 
+            # Step 1b: Execute autonomous permanent wipe for abusers whose frozen period (24h) or server departure expired
+            wipe_res = await panel_api.wipe_expired_frozen_boosters()
+            if wipe_res.get("ok") and wipe_res.get("total_users_wiped", 0) > 0:
+                wiped_users = wipe_res.get("wiped_users", [])
+                for wu in wiped_users:
+                    disc_id = wu.get("discord_id")
+                    name = wu.get("name")
+                    srv_count = wu.get("servers_wiped", 0)
+                    revoked_bolts = wu.get("revoked_bolts", 0.0)
+
+                    # Send termination notification DM
+                    if disc_id:
+                        try:
+                            user_obj = await self.bot.fetch_user(int(disc_id))
+                            if user_obj:
+                                term_dm = discord.Embed(
+                                    title="💥 Vertex Host // Cloud Instances Terminated & Wiped",
+                                    color=DANGER,
+                                    description=(
+                                        f"Hello **{name}**,\n\n"
+                                        "Your cloud VPS instances have been **permanently wiped and destroyed on the hypervisor**, "
+                                        "and your booster reward claims have been revoked.\n\n"
+                                        "**Reason:** Discord Server Boost was removed or server was departed, and the "
+                                        "enforcement windows expired without being reinstated.\n\n"
+                                        "• **Status:** Account restricted from future booster reward claims.\n"
+                                        "• If you have questions or believe this is an error, please contact server administration."
+                                    ),
+                                )
+                                await user_obj.send(embed=term_dm)
+                        except Exception as e:
+                            print(f"[booster_abuse] Wipe termination DM delivery failed for {disc_id}: {e}")
+
+                    # Log to audit channel
+                    wipe_log_embed = discord.Embed(
+                        title="💥 Autonomous Booster Wipe Executed // Permanent Deletion",
+                        color=DANGER,
+                        description=(
+                            f"**Target:** <@{disc_id}> (`{name}`)\n"
+                            f"• **VMs Permanently Wiped:** `{srv_count}` (Purged from Proxmox VE & DB)\n"
+                            f"• **Boost Rewards Revoked:** `-{revoked_bolts:,.2f} BOLTs`\n"
+                            f"• **Action Taken:** Autonomous system enforcement (48h unboost expired or 24h server leave).\n"
+                            f"• **Blacklist Status:** Account restricted from future booster reward claims."
+                        ),
+                    )
+                    await send_audit_log(self.bot, wipe_log_embed)
+
             # Step 2: Live audit every VM claimant against Discord roles
             await self.sync_booster_claimants()
 
