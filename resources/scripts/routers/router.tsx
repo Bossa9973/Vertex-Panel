@@ -94,6 +94,13 @@ const router = createBrowserRouter([
         children: [...clientRoutes, ...adminRoutes] as RouteObject[],
     },
     {
+        path: '/device',
+        element: (() => {
+            window.location.href = window.location.pathname + window.location.search
+            return null
+        })(),
+    },
+    {
         path: '*',
         element: <NotFound full />,
     },

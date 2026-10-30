@@ -56,7 +56,9 @@ const LoginContainer = () => {
 
         try {
             await login({ email, password })
-            window.location.href = location.state?.from?.pathname || '/'
+            const queryParams = new URLSearchParams(location.search)
+            const returnTo = queryParams.get('return_to')
+            window.location.href = returnTo || location.state?.from?.pathname || '/'
         } catch (e: any) {
             console.error(e)
             setLoading(false)
