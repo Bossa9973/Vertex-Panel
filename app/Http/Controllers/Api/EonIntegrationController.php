@@ -86,14 +86,20 @@ class EonIntegrationController extends Controller
             ],
             'models'  => [
                 'free' => [
-                    'free/gpt-6-luna',
+                    'free/gemini-3.8-flash',
+                    'free/qwen-3.8-max',
+                    'free/kimi-k3',
                     'free/deepseek-v4.1-flash',
                     'free/glm-5.3-flash',
+                    'free/minimax-m3.1-flash',
                     'free/glm-5.3',
-                    'free/gemini-3.8-flash',
+                    'free/gpt-6-luna',
+                    'free/glm-5.3-flashx',
+                    'free/jev-1.13',
                 ],
                 'pro'  => [
                     'free/deepseek-v4-pro-0813',
+                    'free/muse-spark-1.3',
                 ],
             ],
         ]);
@@ -118,6 +124,8 @@ class EonIntegrationController extends Controller
             'free-deepseek-v4-pro-0813',
             'free/deepseek-v4-pro-0813',
             'deepseek/deepseek-v4-pro',
+            'free-muse-spark-1-3',
+            'free/muse-spark-1.3',
         ];
 
         if (in_array($requestedModel, $proModels, true) && ! $isPro) {
@@ -144,17 +152,38 @@ class EonIntegrationController extends Controller
 
         $payload = $request->all();
 
-        // Translate wire model slugs for upstream APInex
+        // Translate wire model slugs for upstream APInex: preserve canonical free/* slugs
         $slugMap = [
-            'free/gpt-6-luna'            => 'free-gpt-6-luna',
-            'free/deepseek-v4.1-flash'   => 'free-deepseek-v4-1-flash',
-            'free/glm-5.3-flash'         => 'free-glm-5-3-flash',
-            'free/glm-5.3'               => 'free-glm-5-3',
-            'free/gemini-3.8-flash'      => 'free-gemini-3-8-flash',
-            'free/deepseek-v4-pro-0813'  => 'free-deepseek-v4-pro-0813',
-            'openai/gpt-6-luna'          => 'free-gpt-6-luna',
-            'deepseek/deepseek-v4-flash' => 'free-deepseek-v4-1-flash',
-            'deepseek/deepseek-v4-pro'   => 'free-deepseek-v4-pro-0813',
+            'free-gemini-3-8-flash'      => 'free/gemini-3.8-flash',
+            'free-gemini-3.8-flash'      => 'free/gemini-3.8-flash',
+            'free-qwen-3-8-max'          => 'free/qwen-3.8-max',
+            'free-qwen-3.8-max'          => 'free/qwen-3.8-max',
+            'free-kimi-k3'               => 'free/kimi-k3',
+            'free-deepseek-v4-1-flash'   => 'free/deepseek-v4.1-flash',
+            'free-deepseek-v4.1-flash'   => 'free/deepseek-v4.1-flash',
+            'free-glm-5-3-flash'         => 'free/glm-5.3-flash',
+            'free-glm-5.3-flash'         => 'free/glm-5.3-flash',
+            'free-muse-spark-1-3'        => 'free/muse-spark-1.3',
+            'free-muse-spark-1.3'        => 'free/muse-spark-1.3',
+            'free-minimax-m3-1-flash'    => 'free/minimax-m3.1-flash',
+            'free-minimax-m3.1-flash'    => 'free/minimax-m3.1-flash',
+            'free-glm-5-3'               => 'free/glm-5.3',
+            'free-glm-5.3'               => 'free/glm-5.3',
+            'free-deepseek-v4-pro-0813'  => 'free/deepseek-v4-pro-0813',
+            'free-gpt-6-luna'            => 'free/gpt-6-luna',
+            'free-glm-5-3-flashx'        => 'free/glm-5.3-flashx',
+            'free-glm-5.3-flashx'        => 'free/glm-5.3-flashx',
+            'free-jev-1-13'              => 'free/jev-1.13',
+            'free-jev-1.13'              => 'free/jev-1.13',
+            'openai/gpt-6-luna'          => 'free/gpt-6-luna',
+            'deepseek/deepseek-v4-flash' => 'free/deepseek-v4.1-flash',
+            'deepseek/deepseek-v4-pro'   => 'free/deepseek-v4-pro-0813',
+            'z-ai/glm-5.3-flash'         => 'free/glm-5.3-flash',
+            'z-ai/glm-5.3'               => 'free/glm-5.3',
+            'google/gemini-3.8-flash'    => 'free/gemini-3.8-flash',
+            'qwen/qwen-3.8-max'          => 'free/qwen-3.8-max',
+            'moonshot/kimi-k3'           => 'free/kimi-k3',
+            'minimax/minimax-m3.1-flash' => 'free/minimax-m3.1-flash',
         ];
 
         if (isset($payload['model']) && isset($slugMap[$payload['model']])) {
