@@ -56,6 +56,10 @@ class RouteServiceProvider extends ServiceProvider
                 Route::middleware(['auth.session'])
                     ->group(base_path('routes/base.php'));
 
+                // EON Device Authorization Web UI
+                Route::get('/device', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'verifyDeviceView'])->name('eon.device.verify');
+                Route::post('/device/approve', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'approveDeviceCode'])->name('eon.device.approve');
+
                 Route::middleware(['auth'])->prefix('/api/client')
                     ->as('client.')
                     ->scopeBindings()
@@ -88,11 +92,19 @@ class RouteServiceProvider extends ServiceProvider
             Route::middleware(['api'])->group(function () {
                 Route::prefix('/api/eon')->group(function () {
                     Route::post('/login', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'login']);
+                    Route::post('/device/code', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'requestDeviceCode']);
+                    Route::post('/device/token', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'pollDeviceToken']);
 
                     Route::middleware(['auth:sanctum'])->group(function () {
                         Route::get('/me', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'me']);
                         Route::post('/chat/completions', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'chatCompletions']);
                     });
+                });
+
+                // RFC 8628 /api/cli/device/* compatibility routes
+                Route::prefix('/api/cli/device')->group(function () {
+                    Route::post('/code', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'requestDeviceCode']);
+                    Route::post('/token', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'pollDeviceToken']);
                 });
                 Route::middleware(['auth:sanctum', AdminAuthenticate::class])
                     ->prefix('/api/application')
