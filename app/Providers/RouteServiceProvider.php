@@ -53,12 +53,12 @@ class RouteServiceProvider extends ServiceProvider
 
                 Route::middleware('guest')->group(base_path('routes/auth.php'));
 
-                Route::middleware(['auth.session'])
-                    ->group(base_path('routes/base.php'));
-
-                // EON Device Authorization Web UI
+                // EON Device Authorization Web UI (must be registered BEFORE routes/base.php catch-all)
                 Route::get('/device', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'verifyDeviceView'])->name('eon.device.verify');
                 Route::post('/device/approve', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'approveDeviceCode'])->name('eon.device.approve');
+
+                Route::middleware(['auth.session'])
+                    ->group(base_path('routes/base.php'));
 
                 Route::middleware(['auth'])->prefix('/api/client')
                     ->as('client.')

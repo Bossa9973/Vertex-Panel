@@ -12,5 +12,4 @@ Route::get('/locales/locale.json', Base\LocaleController::class)
 Route::get('/store/{slug}', [\Convoy\Http\Controllers\Client\Reseller\PublicStorefrontController::class, 'serveHostedPage']);
 
 Route::get('/{any}', [Base\IndexController::class, 'index'])
-    ->where('any', '^(?!(\/)?(api|authorize|horizon|store)).+');
-
+    ->where('any', '^(?!(\/)?(api|authorize|horizon|store|device)).+');
