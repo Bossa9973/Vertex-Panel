@@ -160,6 +160,12 @@
         <h1>Authorize Device</h1>
         <p class="subtitle">An application is requesting access to your Vertex Cloud account for autonomous coding sessions.</p>
 
+        @if (! $user->hasVerifiedEmail())
+            <div style="background: rgba(234, 179, 8, 0.12); border: 1px solid rgba(234, 179, 8, 0.35); border-radius: 0.75rem; padding: 0.875rem 1rem; margin-bottom: 1.5rem; font-size: 0.8125rem; color: #facc15; line-height: 1.5;">
+                ⚠️ <strong>Email Unverified:</strong> Please verify your email address ({{ $user->email }}) to unlock your 10.00 BOLTs welcome credits for autonomous EON sessions.
+            </div>
+        @endif
+
         <div class="device-info-box">
             <div class="info-row">
                 <span class="info-label">Application</span>
@@ -175,7 +181,7 @@
             </div>
         </div>
 
-        <form method="POST" action="/device/approve">
+        <form method="POST" action="/device/approve" onsubmit="var btns=this.querySelectorAll('button'); setTimeout(function(){ btns.forEach(function(b){ b.disabled=true; b.style.opacity='0.6'; }); }, 50);">
             @csrf
             <div class="code-input-group">
                 <label for="user_code" class="code-label">Confirmation Code</label>

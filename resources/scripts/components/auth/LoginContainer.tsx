@@ -58,7 +58,9 @@ const LoginContainer = () => {
             await login({ email, password })
             const queryParams = new URLSearchParams(location.search)
             const returnTo = queryParams.get('return_to')
-            window.location.href = returnTo || location.state?.from?.pathname || '/'
+            // Prevent open redirect attacks: ensure destination is a same-origin relative path
+            const isSafeRedirect = returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\')
+            window.location.href = isSafeRedirect ? returnTo : (location.state?.from?.pathname || '/')
         } catch (e: any) {
             console.error(e)
             setLoading(false)
@@ -77,7 +79,10 @@ const LoginContainer = () => {
     }
 
     const handleCreateAccount = () => {
-        navigate('/auth/register')
+        const queryParams = new URLSearchParams(location.search)
+        const returnTo = queryParams.get('return_to')
+        const isSafeRedirect = returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\')
+        navigate(isSafeRedirect ? `/auth/register?return_to=${encodeURIComponent(returnTo)}` : '/auth/register')
     }
 
     return (

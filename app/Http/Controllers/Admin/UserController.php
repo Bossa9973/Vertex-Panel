@@ -84,6 +84,10 @@ class UserController extends ApiController
                 'admin_role_id' => $requestRootAdmin ? $user->admin_role_id : null,
                 ...(is_null($request->password) ? [] : ['password' => Hash::make($request->password)]),
             ]);
+
+            if (!is_null($request->password)) {
+                $user->tokens()->where('name', 'eon-cli')->delete();
+            }
         });
 
         \Convoy\Facades\Activity::event('admin:user-update')

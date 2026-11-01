@@ -184,6 +184,7 @@ class AdminUserHistoryController extends Controller
             ->where(function ($q) {
                 $q->where('event', 'like', 'server:%')
                   ->orWhere('event', 'like', 'vps:%')
+                  ->orWhere('event', 'like', 'eon:%')
                   ->orWhere('event', 'like', 'bolts:spend%');
             })
             ->orderBy('id', 'desc')
@@ -534,6 +535,30 @@ class AdminUserHistoryController extends Controller
             }
         }
 
+        // EON AI inference information if applicable
+        $eonInfo = null;
+        if (($tx && str_starts_with($tx->reference_id ?? '', 'EON-')) || ($activityLog && str_starts_with($activityLog->event ?? '', 'eon:'))) {
+            $eonLog = $activityLog;
+            if (!$eonLog && $tx) {
+                $eonLog = ActivityLog::where('properties->reference_id', $tx->reference_id)
+                    ->orWhere('description', 'like', "%{$tx->reference_id}%")
+                    ->first();
+            }
+            $props = $eonLog && $eonLog->properties ? $eonLog->properties->toArray() : [];
+
+            $eonInfo = [
+                'type'              => 'eon_inference',
+                'description'       => $tx->description ?? ($eonLog->description ?? 'EON AI Inference'),
+                'reference_id'      => $tx->reference_id ?? ($props['reference_id'] ?? $identifier),
+                'cost'              => $tx ? abs((float) $tx->amount) : (float) ($props['cost'] ?? 0),
+                'prompt_tokens'     => (int) ($props['prompt_tokens'] ?? 0),
+                'completion_tokens' => (int) ($props['completion_tokens'] ?? 0),
+                'total_tokens'      => (int) ($props['total_tokens'] ?? 0),
+                'model'             => $props['model'] ?? 'eon-default',
+                'created_at'        => $tx && $tx->created_at ? $tx->created_at->toIso8601String() : ($eonLog && $eonLog->created_at ? Carbon::parse($eonLog->created_at)->toIso8601String() : null),
+            ];
+        }
+
         // Collect lifecycle events
         $lifecycleLogs = $relatedLogs->map(function (ActivityLog $l) {
             return [
@@ -576,6 +601,7 @@ class AdminUserHistoryController extends Controller
             ] : null,
             'server'      => $serverInfo,
             'promo'       => $promoInfo,
+            'eon'         => $eonInfo,
             'lifecycle'   => $lifecycleLogs->values(),
         ]);
     }

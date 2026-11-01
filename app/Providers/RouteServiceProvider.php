@@ -55,7 +55,9 @@ class RouteServiceProvider extends ServiceProvider
 
                 // EON Device Authorization Web UI (must be registered BEFORE routes/base.php catch-all)
                 Route::get('/device', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'verifyDeviceView'])->name('eon.device.verify');
-                Route::post('/device/approve', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'approveDeviceCode'])->name('eon.device.approve');
+                Route::post('/device/approve', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'approveDeviceCode'])
+                    ->middleware(['throttle:15,1'])
+                    ->name('eon.device.approve');
 
                 Route::middleware(['auth.session'])
                     ->group(base_path('routes/base.php'));
@@ -91,9 +93,12 @@ class RouteServiceProvider extends ServiceProvider
 
             Route::middleware(['api'])->group(function () {
                 Route::prefix('/api/eon')->group(function () {
-                    Route::post('/login', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'login']);
-                    Route::post('/device/code', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'requestDeviceCode']);
-                    Route::post('/device/token', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'pollDeviceToken']);
+                    Route::post('/login', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'login'])
+                        ->middleware(['throttle:10,1']);
+                    Route::post('/device/code', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'requestDeviceCode'])
+                        ->middleware(['throttle:20,1']);
+                    Route::post('/device/token', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'pollDeviceToken'])
+                        ->middleware(['throttle:60,1']);
 
                     Route::middleware(['auth:sanctum'])->group(function () {
                         Route::get('/me', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'me']);
@@ -103,8 +108,10 @@ class RouteServiceProvider extends ServiceProvider
 
                 // RFC 8628 /api/cli/device/* compatibility routes
                 Route::prefix('/api/cli/device')->group(function () {
-                    Route::post('/code', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'requestDeviceCode']);
-                    Route::post('/token', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'pollDeviceToken']);
+                    Route::post('/code', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'requestDeviceCode'])
+                        ->middleware(['throttle:20,1']);
+                    Route::post('/token', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'pollDeviceToken'])
+                        ->middleware(['throttle:60,1']);
                 });
                 Route::middleware(['auth:sanctum', AdminAuthenticate::class])
                     ->prefix('/api/application')

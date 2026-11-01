@@ -53,7 +53,7 @@ const AdminAuditContainer = () => {
     const [logs, setLogs] = useState<AuditLogItem[]>([])
     const [stats, setStats] = useState<AuditStats | null>(null)
     const [loading, setLoading] = useState(true)
-    const [activeTab, setActiveTab] = useState<'all' | 'auth' | 'vps' | 'bolts' | 'admin'>('all')
+    const [activeTab, setActiveTab] = useState<'all' | 'auth' | 'eon' | 'vps' | 'bolts' | 'admin'>('all')
     const [search, setSearch] = useState('')
     const [filterUserId, setFilterUserId] = useState<number | null>(null)
     const [filterIp, setFilterIp] = useState<string | null>(null)
@@ -227,6 +227,16 @@ const AdminAuditContainer = () => {
                             }`}
                         >
                             🔐 Auth &amp; Security
+                        </button>
+                        <button
+                            onClick={() => setActiveTab('eon')}
+                            className={`py-2 px-4 rounded-xl font-semibold text-sm transition flex items-center gap-2 cursor-pointer ${
+                                activeTab === 'eon'
+                                    ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/30'
+                                    : 'text-gray-400 hover:text-white hover:bg-gray-800/60'
+                            }`}
+                        >
+                            🤖 EON AI Sessions
                         </button>
                         <button
                             onClick={() => setActiveTab('vps')}

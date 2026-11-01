@@ -6,6 +6,7 @@ use Convoy\Http\Controllers\Controller;
 use Convoy\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CreditsController extends Controller
@@ -67,15 +68,17 @@ class CreditsController extends Controller
         $amount = (float) $request->amount;
         $method = $request->payment_method ?? 'Admin Grant';
 
-        $user->credits = (float) ($user->credits ?? 0.00) + $amount;
-        $user->save();
+        $transaction = null;
+        DB::transaction(function () use ($user, $amount, $method, &$transaction) {
+            $user->increment('credits', $amount);
 
-        $transaction = $user->creditTransactions()->create([
-            'amount' => $amount,
-            'type' => 'topup',
-            'description' => "Admin Top-Up Grant via {$method}",
-            'reference_id' => 'PAY-' . Str::upper(Str::random(8)),
-        ]);
+            $transaction = $user->creditTransactions()->create([
+                'amount'       => $amount,
+                'type'         => 'topup',
+                'description'  => "Admin Top-Up Grant via {$method}",
+                'reference_id' => 'PAY-' . Str::upper(Str::random(8)),
+            ]);
+        });
 
         \Convoy\Facades\Activity::event('bolts:topup')
             ->property(['amount' => $amount, 'method' => $method, 'tx_id' => $transaction->reference_id])

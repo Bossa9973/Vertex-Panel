@@ -6,6 +6,7 @@ use Convoy\Http\Controllers\Controller;
 use Convoy\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdminUserBalanceController extends Controller
@@ -102,44 +103,61 @@ class AdminUserBalanceController extends Controller
         $amount = (float) $request->amount;
         $description = $request->description ?: 'Admin Credit Adjustment';
 
-        if ($action === 'add') {
-            if (($user->credits + $amount) > 8000) {
-                return response()->json([
-                    'message' => "Cannot add balance: Resulting balance would exceed the 8,000 BOLTs hard cap (Current: {$user->credits}, Adding: {$amount}).",
-                ], 422);
-            }
-            $user->credits += $amount;
-            $user->creditTransactions()->create([
-                'amount' => $amount,
-                'type' => 'topup',
-                'description' => "[Admin Deposit] {$description}",
-                'reference_id' => 'ADMIN-ADD-' . Str::upper(Str::random(6)),
-            ]);
-        } elseif ($action === 'remove') {
-            $user->credits = max(0, $user->credits - $amount);
-            $user->creditTransactions()->create([
-                'amount' => -$amount,
-                'type' => 'deduction',
-                'description' => "[Admin Deduction] {$description}",
-                'reference_id' => 'ADMIN-SUB-' . Str::upper(Str::random(6)),
-            ]);
-        } elseif ($action === 'set') {
-            if ($amount > 8000) {
-                return response()->json([
-                    'message' => "Cannot set balance: Amount ({$amount} BOLTs) exceeds the 8,000 BOLTs hard cap.",
-                ], 422);
-            }
-            $diff = $amount - $user->credits;
-            $user->credits = $amount;
-            $user->creditTransactions()->create([
-                'amount' => $diff,
-                'type' => $diff >= 0 ? 'topup' : 'deduction',
-                'description' => "[Admin Balance Override] Set balance to $" . number_format($amount, 2),
-                'reference_id' => 'ADMIN-SET-' . Str::upper(Str::random(6)),
-            ]);
-        }
+        try {
+            DB::transaction(function () use ($user, $action, $amount, $description) {
+                /** @var User $lockedUser */
+                $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
 
-        $user->save();
+                if ($action === 'add') {
+                    if (($lockedUser->credits + $amount) > 8000) {
+                        throw new \InvalidArgumentException(
+                            "Cannot add balance: Resulting balance would exceed the 8,000 BOLTs hard cap (Current: {$lockedUser->credits}, Adding: {$amount})."
+                        );
+                    }
+                    $lockedUser->increment('credits', $amount);
+                    $lockedUser->creditTransactions()->create([
+                        'amount'       => $amount,
+                        'type'         => 'topup',
+                        'description'  => "[Admin Deposit] {$description}",
+                        'reference_id' => 'ADMIN-ADD-' . Str::upper(Str::random(6)),
+                    ]);
+                    $user->credits = $lockedUser->credits;
+                } elseif ($action === 'remove') {
+                    $actualDeduction = min((float) $lockedUser->credits, $amount);
+                    $lockedUser->decrement('credits', $actualDeduction);
+                    $lockedUser->creditTransactions()->create([
+                        'amount'       => -$actualDeduction,
+                        'type'         => 'deduction',
+                        'description'  => "[Admin Deduction] {$description}",
+                        'reference_id' => 'ADMIN-SUB-' . Str::upper(Str::random(6)),
+                    ]);
+                    $user->credits = $lockedUser->credits;
+                } elseif ($action === 'set') {
+                    if ($amount > 8000) {
+                        throw new \InvalidArgumentException(
+                            "Cannot set balance: Amount ({$amount} BOLTs) exceeds the 8,000 BOLTs hard cap."
+                        );
+                    }
+                    $diff = $amount - (float) $lockedUser->credits;
+                    $lockedUser->update(['credits' => $amount]);
+                    $lockedUser->creditTransactions()->create([
+                        'amount'       => $diff,
+                        'type'         => $diff >= 0 ? 'topup' : 'deduction',
+                        'description'  => "[Admin Balance Override] Set balance to $" . number_format($amount, 2),
+                        'reference_id' => 'ADMIN-SET-' . Str::upper(Str::random(6)),
+                    ]);
+                    $user->credits = $amount;
+                }
+            });
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Failed to commit balance update: ' . $e->getMessage(),
+            ], 500);
+        }
 
         /** @var User $adminUser */
         $adminUser = $request->user();

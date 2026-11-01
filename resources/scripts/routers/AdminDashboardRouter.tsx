@@ -186,6 +186,10 @@ export const routes: Route[] = [
                 path: 'support-hub',
                 element: lazyLoad(lazy(() => import('@/components/admin/supporthub/SupportHubContainer'))),
             },
+            {
+                path: 'eon',
+                element: lazyLoad(lazy(() => import('@/components/admin/eon/AdminEonContainer'))),
+            },
         ],
     },
 ]
@@ -238,6 +242,7 @@ const AdminDashboardRouter = () => {
         ...(hasPerm('view_maintenance') ? [{ name: 'Maintenance', path: '/admin/maintenance' }] : []),
         { name: 'Roles', path: '/admin/roles' },
         { name: 'Support Hub', path: '/admin/support-hub' },
+        { name: 'EON AI Hub', path: '/admin/eon' },
     ]
 
 

@@ -24,8 +24,11 @@ class AdminAuditController extends Controller
         if ($tab === 'auth') {
             $query->where(function ($q) {
                 $q->where('event', 'like', 'auth:%')
-                  ->orWhere('event', 'user:auth%');
+                  ->orWhere('event', 'like', 'user:auth%')
+                  ->orWhere('event', 'like', 'eon:%');
             });
+        } elseif ($tab === 'eon') {
+            $query->where('event', 'like', 'eon:%');
         } elseif ($tab === 'vps') {
             $query->where(function ($q) {
                 $q->where('event', 'like', 'server:%')

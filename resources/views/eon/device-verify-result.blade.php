@@ -85,6 +85,11 @@
             <div class="icon approved">✓</div>
             <h1>Device Authorized</h1>
             <p>{{ $message }}</p>
+            @if (! empty($unverifiedWarning))
+                <div style="background: rgba(234, 179, 8, 0.12); border: 1px solid rgba(234, 179, 8, 0.35); border-radius: 0.75rem; padding: 0.875rem 1rem; margin-bottom: 1.5rem; font-size: 0.8125rem; color: #facc15; text-align: left; line-height: 1.5;">
+                    ⚠️ <strong>Welcome Credits Notice:</strong> {{ $unverifiedWarning }}
+                </div>
+            @endif
         @else
             <div class="icon denied">✕</div>
             <h1>Access Declined</h1>

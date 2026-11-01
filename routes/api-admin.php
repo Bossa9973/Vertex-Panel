@@ -317,4 +317,20 @@ Route::prefix('/support-hub')->group(function () {
     Route::post('/actions', [Admin\SupportHubController::class, 'performAction']);
 });
 
+/*
+|--------------------------------------------------------------------------
+| Admin EON AI & CLI Management Routes
+|--------------------------------------------------------------------------
+|
+| Endpoint: /api/admin/eon
+|
+*/
+Route::prefix('/eon')->group(function () {
+    Route::get('/overview', [Admin\AdminEonController::class, 'overview']);
+    Route::get('/users', [Admin\AdminEonController::class, 'users']);
+    Route::post('/users/{id}/revoke', [Admin\AdminEonController::class, 'revokeUser']);
+    Route::post('/emergency-revoke-all', [Admin\AdminEonController::class, 'emergencyRevokeAll']);
+});
+
+
 

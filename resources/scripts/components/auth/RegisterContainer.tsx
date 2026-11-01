@@ -56,7 +56,10 @@ const RegisterContainer = () => {
 
         try {
             await register(data)
-            window.location.href = '/'
+            const queryParams = new URLSearchParams(location.search)
+            const returnTo = queryParams.get('return_to')
+            const isSafeRedirect = returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\')
+            window.location.href = isSafeRedirect ? returnTo : '/'
         } catch (e) {
             console.error(e)
             clearAndAddHttpError(e as Error)
@@ -72,7 +75,7 @@ const RegisterContainer = () => {
             {/* Welcome Bonus Banner */}
             <div className='mb-4 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center gap-2.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold'>
                 <SparklesIcon className='w-5 h-5 text-emerald-500 shrink-0' />
-                <span>Instant $10.00 Welcome Bonus automatically credited to new accounts!</span>
+                <span>$10.00 Welcome Bonus automatically credited upon email verification!</span>
             </div>
 
             <SocialLoginButtons mode='register' onError={clearAndAddHttpError} />
