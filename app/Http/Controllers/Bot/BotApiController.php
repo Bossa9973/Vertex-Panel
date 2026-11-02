@@ -6029,7 +6029,7 @@ class BotApiController extends Controller
             'staff_discord_id'       => 'required|string|max:32',
             'ticket_channel_id'      => 'required|string|max:64',
             'ticket_creator_id'      => 'required|string|max:32',
-            'resolution_type'        => 'nullable|string|in:client_confirmed,grace_inactivity',
+            'resolution_type'        => 'nullable|string|in:client_confirmed,grace_inactivity,staff_closed',
             'claimed_by_discord_id'  => 'nullable|string|max:32',
             'audit_summary'          => 'nullable|string|max:255',
             'ai_audit_verdict'       => 'nullable|string|in:PASS,FAIL',
