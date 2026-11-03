@@ -209,6 +209,21 @@ class SupportHubController extends Controller
                 $lifetimeBolts = (float) $tickets->sum('bolts_awarded');
             }
 
+            $inactivityDrops = 0;
+            $takeovers = 0;
+
+            if (Schema::hasTable('support_tickets')) {
+                if (Schema::hasColumn('support_tickets', 'dropped_by_staff_id')) {
+                    $inactivityDrops = DB::table('support_tickets')
+                        ->where('dropped_by_staff_id', $discordId)
+                        ->count();
+                }
+
+                if (isset($tickets) && Schema::hasColumn('support_tickets', 'takeover_count')) {
+                    $takeovers = (int) $tickets->sum('takeover_count');
+                }
+            }
+
             // Fallback lifetime earnings from credit_transactions if available
             if ($user && Schema::hasTable('credit_transactions')) {
                 $txSum = (float) DB::table('credit_transactions')
@@ -234,19 +249,40 @@ class SupportHubController extends Controller
                 });
             }
 
-            // Dynamic 100-Point Reputation Score Calculation
-            // Star component: 40% (avg / 5 * 40; if unrated default 32)
-            $starScore = $ratedTickets->count() > 0 ? ($avgStars / 5.0) * 40.0 : 32.0;
-            // Audit component: 40% (pass_rate * 40; if 0 audits default 40)
+            // Dynamic 5-Category 100-Point Reputation Score Calculation
+            // Pillar 1: Customer Satisfaction (CSAT - 25 pts)
+            $c1Csat = (isset($ratedTickets) && $ratedTickets->count() > 0) ? ($avgStars / 5.0) * 25.0 : 20.0;
+
+            // Pillar 2: Technical Quality & AI Audit (25 pts)
             $totalAudits = $auditPasses + $auditFails;
             $passRate = $totalAudits > 0 ? ($auditPasses / (float) $totalAudits) : 1.0;
-            $auditScoreComponent = $passRate * 40.0;
-            // Experience & Reliability component: 20%
-            $reliabilityComponent = min(20.0, $closedCount * 2.0);
-            // Penalties: -25 per strike, -10 per audit failure
-            $penaltyDeductions = ($strikesCount * 25.0) + ($auditFails * 10.0);
+            $c2Audit = $passRate * 25.0;
 
-            $finalRepScore = max(0, min(100, round(($starScore + $auditScoreComponent + $reliabilityComponent) - $penaltyDeductions)));
+            // Pillar 3: Responsiveness & Retention (20 pts)
+            $c3Responsiveness = max(0.0, 20.0 - ($inactivityDrops * 3.0) - ($takeovers * 2.0));
+
+            // Pillar 4: Resolution Throughput (15 pts)
+            $c4Throughput = min(15.0, ($closedCount / 30.0) * 15.0);
+
+            // Pillar 5: Disciplinary Standing (15 pts)
+            $c5Discipline = max(0.0, 15.0 - ($strikesCount * 15.0));
+
+            if ($activeSuspension) {
+                $finalRepScore = 0;
+            } else {
+                $rawSum = $c1Csat + $c2Audit + $c3Responsiveness + $c4Throughput + $c5Discipline;
+                $finalRepScore = max(0, min(100, (int) round($rawSum)));
+            }
+
+            // Staff Ranking Tiers
+            $tier = 'probationary';
+            if ($finalRepScore >= 90) {
+                $tier = 'elite';
+            } elseif ($finalRepScore >= 75) {
+                $tier = 'senior';
+            } elseif ($finalRepScore >= 55) {
+                $tier = 'junior';
+            }
 
             $staffList[] = [
                 'discord_id'             => $discordId,
@@ -256,6 +292,16 @@ class SupportHubController extends Controller
                 'current_credits'        => (float) ($user?->credits ?? 0.00),
                 'root_admin'             => (bool) ($user?->root_admin ?? false),
                 'reputation_score'       => $finalRepScore,
+                'tier'                   => $tier,
+                'reputation_breakdown'   => [
+                    'csat'               => round($c1Csat, 1),
+                    'audit'              => round($c2Audit, 1),
+                    'responsiveness'     => round($c3Responsiveness, 1),
+                    'throughput'         => round($c4Throughput, 1),
+                    'discipline'         => round($c5Discipline, 1),
+                ],
+                'inactivity_drops'       => $inactivityDrops,
+                'takeovers'              => $takeovers,
                 'claimed_count'          => $claimedCount,
                 'closed_count'           => $closedCount,
                 'lifetime_bolts_earned'  => $lifetimeBolts,

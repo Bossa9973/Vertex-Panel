@@ -3029,11 +3029,30 @@ class BotApiController extends Controller
                     $table->text('ai_audit_reasoning')->nullable();
                     $table->tinyInteger('rating_stars')->nullable()->index();
                     $table->decimal('bolts_awarded', 8, 2)->default(0.00);
+                    $table->unsignedInteger('inactivity_drop_count')->default(0);
+                    $table->unsignedInteger('takeover_count')->default(0);
+                    $table->string('dropped_by_staff_id', 32)->nullable()->index();
                     $table->text('initial_reason')->nullable();
                     $table->timestamps();
 
                     $table->index(['status', 'created_at']);
                     $table->index(['claimed_by_discord_id', 'status']);
+                });
+            } catch (\Throwable $e) {}
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('support_tickets')) {
+            try {
+                \Illuminate\Support\Facades\Schema::table('support_tickets', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('support_tickets', 'inactivity_drop_count')) {
+                        $table->unsignedInteger('inactivity_drop_count')->default(0)->after('bolts_awarded');
+                    }
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('support_tickets', 'takeover_count')) {
+                        $table->unsignedInteger('takeover_count')->default(0)->after('inactivity_drop_count');
+                    }
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('support_tickets', 'dropped_by_staff_id')) {
+                        $table->string('dropped_by_staff_id', 32)->nullable()->after('takeover_count')->index();
+                    }
                 });
             } catch (\Throwable $e) {}
         }
@@ -6378,6 +6397,21 @@ class BotApiController extends Controller
         }
         if ($request->has('initial_reason')) {
             $updates['initial_reason'] = trim((string) $request->input('initial_reason'));
+        }
+        if ($request->has('inactivity_drop_staff_id')) {
+            $updates['dropped_by_staff_id'] = trim((string) $request->input('inactivity_drop_staff_id'));
+            $updates['inactivity_drop_count'] = DB::raw('inactivity_drop_count + 1');
+        } elseif ($request->has('dropped_by_staff_id')) {
+            $updates['dropped_by_staff_id'] = trim((string) $request->input('dropped_by_staff_id'));
+        }
+        if ($request->has('takeover_staff_id')) {
+            $updates['takeover_count'] = DB::raw('takeover_count + 1');
+        }
+        if ($request->has('inactivity_drop_count')) {
+            $updates['inactivity_drop_count'] = (int) $request->input('inactivity_drop_count');
+        }
+        if ($request->has('takeover_count')) {
+            $updates['takeover_count'] = (int) $request->input('takeover_count');
         }
 
         $existing = DB::table('support_tickets')->where('ticket_channel_id', $channelId)->first();

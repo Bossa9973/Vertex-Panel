@@ -21,6 +21,16 @@ export interface StaffRepItem {
     current_credits: number
     root_admin: boolean
     reputation_score: number
+    tier?: 'elite' | 'senior' | 'junior' | 'probationary'
+    reputation_breakdown?: {
+        csat: number
+        audit: number
+        responsiveness: number
+        throughput: number
+        discipline: number
+    }
+    inactivity_drops?: number
+    takeovers?: number
     claimed_count: number
     closed_count: number
     lifetime_bolts_earned: number
@@ -71,30 +81,30 @@ export const StaffRepTab: React.FC<StaffRepTabProps> = ({ refreshTrigger, onSele
         )
     })
 
-    const getRepBadge = (score: number) => {
-        if (score >= 90) {
+    const getRepBadge = (score: number, tier?: string) => {
+        if (tier === 'elite' || score >= 90) {
             return {
-                label: 'Elite Staff',
+                label: 'Tier 1 • Elite',
                 bg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
                 bar: 'bg-emerald-500',
             }
         }
-        if (score >= 75) {
+        if (tier === 'senior' || score >= 75) {
             return {
-                label: 'Good Standing',
+                label: 'Tier 2 • Senior',
                 bg: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
                 bar: 'bg-blue-500',
             }
         }
-        if (score >= 50) {
+        if (tier === 'junior' || score >= 55) {
             return {
-                label: 'Needs Attention',
-                bg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-                bar: 'bg-amber-500',
+                label: 'Tier 3 • Junior',
+                bg: 'bg-slate-500/10 text-slate-300 border-slate-500/30',
+                bar: 'bg-slate-400',
             }
         }
         return {
-            label: 'Critical Audit',
+            label: 'Probationary / At-Risk',
             bg: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
             bar: 'bg-rose-500',
         }
@@ -163,7 +173,7 @@ export const StaffRepTab: React.FC<StaffRepTabProps> = ({ refreshTrigger, onSele
                             </tr>
                         ) : (
                             filtered.map((s) => {
-                                const repBadge = getRepBadge(s.reputation_score)
+                                const repBadge = getRepBadge(s.reputation_score, s.tier)
                                 return (
                                     <tr key={s.discord_id} className='hover:bg-blue-500/[0.02] transition-colors'>
                                         {/* Staff Info */}
@@ -190,7 +200,7 @@ export const StaffRepTab: React.FC<StaffRepTabProps> = ({ refreshTrigger, onSele
                                             </div>
                                         </td>
 
-                                        {/* 100-pt Rep Score */}
+                                        {/* 100-pt Rep Score & 5 Pillars */}
                                         <td className='py-3.5 px-4 whitespace-nowrap'>
                                             <div className='flex items-center gap-2'>
                                                 <span className='font-mono font-bold text-base text-white'>
@@ -201,12 +211,24 @@ export const StaffRepTab: React.FC<StaffRepTabProps> = ({ refreshTrigger, onSele
                                                 </span>
                                             </div>
                                             {/* Progress bar */}
-                                            <div className='w-28 h-1.5 bg-gray-800 rounded-full mt-1.5 overflow-hidden'>
+                                            <div className='w-32 h-1.5 bg-gray-800 rounded-full mt-1.5 overflow-hidden'>
                                                 <div
                                                     className={`h-full rounded-full ${repBadge.bar}`}
                                                     style={{ width: `${s.reputation_score}%` }}
                                                 />
                                             </div>
+                                            {/* 5-Pillar Score Pills */}
+                                            {s.reputation_breakdown && (
+                                                <div className='flex items-center gap-1 mt-1.5 text-[9px] font-mono text-gray-400'>
+                                                    <span className='bg-gray-800/80 px-1 py-0.2 rounded' title='CSAT (25 pts max)'>★{s.reputation_breakdown.csat}</span>
+                                                    <span className='bg-gray-800/80 px-1 py-0.2 rounded' title='AI Audit Quality (25 pts max)'>✓{s.reputation_breakdown.audit}</span>
+                                                    <span className={`px-1 py-0.2 rounded ${(s.inactivity_drops ?? 0) > 0 ? 'bg-amber-500/20 text-amber-300' : 'bg-gray-800/80'}`} title={`Responsiveness (20 pts max): ${s.inactivity_drops ?? 0} drops, ${s.takeovers ?? 0} takeovers`}>
+                                                        ⚡{s.reputation_breakdown.responsiveness}
+                                                    </span>
+                                                    <span className='bg-gray-800/80 px-1 py-0.2 rounded' title='Resolution Throughput (15 pts max)'>📈{s.reputation_breakdown.throughput}</span>
+                                                    <span className='bg-gray-800/80 px-1 py-0.2 rounded' title='Disciplinary Standing (15 pts max)'>🛡️{s.reputation_breakdown.discipline}</span>
+                                                </div>
+                                            )}
                                         </td>
 
                                         {/* Client Star Rating */}
@@ -248,7 +270,17 @@ export const StaffRepTab: React.FC<StaffRepTabProps> = ({ refreshTrigger, onSele
                                                 {s.closed_count} Resolved
                                             </div>
                                             <div className='text-[10px] text-gray-400 font-mono mt-0.5'>
-                                                {s.claimed_count} Total Claimed
+                                                {s.claimed_count} Claimed
+                                                {(s.inactivity_drops ?? 0) > 0 && (
+                                                    <span className='text-amber-400 ml-1'>
+                                                        • {s.inactivity_drops} drop{s.inactivity_drops! > 1 ? 's' : ''}
+                                                    </span>
+                                                )}
+                                                {(s.takeovers ?? 0) > 0 && (
+                                                    <span className='text-rose-400 ml-1'>
+                                                        • {s.takeovers} takeover{s.takeovers! > 1 ? 's' : ''}
+                                                    </span>
+                                                )}
                                             </div>
                                         </td>
 
