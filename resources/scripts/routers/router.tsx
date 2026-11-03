@@ -3,7 +3,7 @@ import { routes as clientRoutes } from '@/routers/DashboardRouter'
 import { lazyLoad } from '@/routers/helpers'
 import AuthenticatedRoutes from '@/routers/middleware/AuthenticatedRoutes'
 import GuestRoutes from '@/routers/middleware/GuestRoutes'
-import { ReactNode, lazy } from 'react'
+import { ReactNode, lazy, useEffect } from 'react'
 import { Outlet, RouteObject, createBrowserRouter } from 'react-router-dom'
 
 import { NotFound } from '@/components/elements/ScreenBlock'
@@ -24,6 +24,13 @@ export interface Handle {
         to: string
         element: ReactNode
     }
+}
+
+const DeviceRedirect = () => {
+    useEffect(() => {
+        window.location.href = window.location.pathname + window.location.search
+    }, [])
+    return null
 }
 
 const router = createBrowserRouter([
@@ -95,10 +102,7 @@ const router = createBrowserRouter([
     },
     {
         path: '/device',
-        element: (() => {
-            window.location.href = window.location.pathname + window.location.search
-            return null
-        })(),
+        element: <DeviceRedirect />,
     },
     {
         path: '*',

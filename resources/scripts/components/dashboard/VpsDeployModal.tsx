@@ -388,8 +388,8 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
     // Node-filtered templates & Ubuntu 22.04 template detection for selected node
     const effectiveNodeId = selectedNodeId ?? (nodes[0]?.id ?? null)
     const nodeTemplates = templates.filter(t => t.node_id === null || t.node_id === effectiveNodeId)
-    const availableTemplates = nodeTemplates.length > 0 ? nodeTemplates : templates
-    const selectedTemplate = availableTemplates.find(t => t.id === selectedTemplateId) || availableTemplates[0] || templates[0]
+    const availableTemplates = nodeTemplates.length > 0 ? nodeTemplates : templates.filter(t => t.node_id === null)
+    const selectedTemplate = availableTemplates.find(t => t.id === selectedTemplateId) || availableTemplates[0] || null
 
     // Group templates into OS distribution families
     const osFamilies: OsFamilyGroup[] = []

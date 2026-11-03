@@ -520,10 +520,23 @@ class ServerDeployController extends Controller
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return $e->getResponse();
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            \Illuminate\Support\Facades\Log::warning("Server provisioning HTTP exception for user ID {$user->id}: " . $e->getMessage());
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Server provisioning failed due to a hypervisor error.',
+            ], $e->getStatusCode() ?: 500);
+        } catch (\Convoy\Exceptions\DisplayException $e) {
+            \Illuminate\Support\Facades\Log::warning("Server provisioning display exception for user ID {$user->id}: " . $e->getMessage());
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], $e->getStatusCode() ?: 400);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("Server provisioning failed for user ID {$user->id}: " . $e->getMessage(), ['exception' => $e]);
+            $msg = config('app.debug')
+                ? ("Server provisioning failed: " . $e->getMessage())
+                : 'Server provisioning failed due to a hypervisor error. Please try again or contact support.';
             return response()->json([
-                'message' => 'Server provisioning failed due to a hypervisor error. Please try again or contact support.',
+                'message' => $msg,
             ], 500);
         } finally {
             optional($deployLock)->release();

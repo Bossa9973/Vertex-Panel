@@ -38,9 +38,9 @@ class ServerCreationService
         )->firstOrFail() : null;
 
         if ($template) {
-            if ($template->group->node_id !== intval(Arr::get($data, 'node_id'))) {
+            if ($template->group && $template->group->node_id !== intval(Arr::get($data, 'node_id'))) {
                 throw new InvalidTemplateException(
-                    'This template is inaccessible to the specified node',
+                    "The template '{$template->name}' is inaccessible to the selected hypervisor node.",
                 );
             }
         }
@@ -113,8 +113,27 @@ class ServerCreationService
                 ])->get("https://{$node->fqdn}:{$node->port}/api2/json/nodes/{$node->cluster}/status")
                     ->throw();
             } catch (\Throwable $e) {
+                $raw = $e->getMessage();
+                $detail = "Hypervisor node '{$node->name}' is currently unreachable";
+                if (str_contains($raw, 'cURL error 60') || str_contains(strtolower($raw), 'ssl certificate')) {
+                    $detail .= " due to an SSL certificate verification failure. If using a self-signed certificate, disable TLS verification for this node in Admin Settings.";
+                } elseif (str_contains($raw, '401') || str_contains(strtolower($raw), 'authentication failed')) {
+                    $detail .= " due to invalid Proxmox API token credentials. Please verify the node's API Token ID and Secret in Admin Settings.";
+                } elseif (str_contains($raw, '403') || str_contains(strtolower($raw), 'permission denied')) {
+                    $detail .= " due to insufficient API token permissions on Proxmox VE. Ensure the token has Administrator permissions.";
+                } elseif (str_contains($raw, '500') || str_contains(strtolower($raw), 'does not exist') || str_contains(strtolower($raw), 'not found') || str_contains($raw, '404')) {
+                    $detail .= " because the Proxmox cluster/node name '{$node->cluster}' was not found. Please verify the PVE Name in Node Settings.";
+                } elseif (str_contains($raw, 'cURL error 28') || str_contains(strtolower($raw), 'timed out') || str_contains(strtolower($raw), 'connection refused') || str_contains($raw, 'cURL error 7')) {
+                    $detail .= " (connection timed out or refused on {$node->fqdn}:{$node->port}). Please check that the server is online and port {$node->port} is open.";
+                } else {
+                    $detail .= ": {$raw}";
+                }
+
+                \Illuminate\Support\Facades\Log::error("Node reachability check failed for node ID {$node->id} ({$node->name}): {$raw}", ['exception' => $e]);
+
                 throw new ServiceUnavailableHttpException(
-                    message: "Node '{$node->name}' is currently unreachable. Please try again shortly or contact support."
+                    message: $detail,
+                    previous: $e
                 );
             }
         }
