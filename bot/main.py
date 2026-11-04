@@ -387,6 +387,7 @@ async def help_cmd(interaction: discord.Interaction):
                 "`/add_balance @user amount [reason]` — Add BOLT balance directly (CEO Only)\n"
                 "`/deduct_balance @user amount [reason]` — Deduct BOLT balance directly (CEO Only)\n"
                 "`/set_balance @user amount [reason]` — Hard set user balance with confirmation (CEO Only)\n"
+                "`vdb regive-toggle` — Toggle /re-give restoration program on/off (CEO Only)\n"
             ),
             inline=False,
         )
@@ -404,6 +405,7 @@ async def help_cmd(interaction: discord.Interaction):
         embed.add_field(
             name="⚙️ Infrastructure & Operations (Admin Only)",
             value=(
+                "`/re-give @user` — Redeploy user's last deleted VPS with original specs & expiry (Staff Only)\n"
                 "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)\n"
                 "`/restore-vm @user` — Restore user VM under active redeployment program (Staff Only)\n"
                 "`/relocate @user` — Relocate user VM to another node with owner authorization\n"
@@ -3867,6 +3869,564 @@ async def restore_vm_cmd(interaction: discord.Interaction, user: Union[discord.M
     )
     overview_embed.set_footer(text="Staff Step 1: Visible only to staff • Select VM to dispatch")
     await interaction.followup.send(embed=overview_embed, view=staff_view, ephemeral=True)
+
+
+# ─── CEO Command: regive-toggle (Prefix: vdb or !) ───────────────────────────
+
+class RegiveActiveStatusView(discord.ui.View):
+    """Displayed to CEO / Owner when the /re-give toggle is currently active."""
+    def __init__(self, admin: Union[discord.Member, discord.User], rule: dict):
+        super().__init__(timeout=300)
+        self.admin = admin
+        self.rule = rule
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if not is_ceo_user(interaction.user, interaction.guild):
+            await interaction.response.send_message("❌ This administrative session is restricted to the CEO.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="🛑 Disable Re-Give Program", style=discord.ButtonStyle.danger, emoji="🛑")
+    async def btn_disable(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(view=self)
+
+        res = await panel_api.save_regive_rule(active=False, valid_duration_hours=0, admin_discord_id=str(interaction.user.id))
+        if not res.get("ok"):
+            return await interaction.followup.send(f"❌ Failed to disable program: `{res.get('error')}`", ephemeral=True)
+
+        embed = discord.Embed(
+            title="🛑 /re-give Program Deactivated",
+            description=(
+                f"The `/re-give` restoration program has been **disabled** by {interaction.user.mention}.\n\n"
+                "Staff members can no longer execute `/re-give @user` until re-enabled by the CEO."
+            ),
+            color=0xEF4444,
+            timestamp=discord.utils.utcnow()
+        )
+        embed.set_footer(text="Vertex CEO Operations • Re-Give System")
+        await interaction.edit_original_response(embed=embed, view=None)
+
+        log_embed = discord.Embed(
+            title="🛑 [Audit Log] /re-give Program Deactivated",
+            description=f"**CEO:** {interaction.user.mention} (`{interaction.user.id}`)\n**Status:** Inactive (Disabled)",
+            color=0xEF4444,
+            timestamp=discord.utils.utcnow()
+        )
+        await log_to_channel(log_embed)
+
+    @discord.ui.button(label="🔄 Refresh Status", style=discord.ButtonStyle.secondary, emoji="🔄")
+    async def btn_refresh(self, interaction: discord.Interaction, button: discord.ui.Button):
+        status = await panel_api.get_regive_rule_status()
+        rule = status.get("rule") if status.get("active") else None
+        if not rule:
+            embed = discord.Embed(
+                title="🔴 /re-give Program // Inactive",
+                description="The program is currently inactive or has expired. Run `vdb regive-toggle` or `!regive-toggle` to configure.",
+                color=0xEF4444
+            )
+            return await interaction.response.edit_message(embed=embed, view=None)
+
+        rem_sec = rule.get("remaining_seconds")
+        rem_str = f"<t:{int(time.time() + rem_sec)}:R>" if rem_sec else "Permanent (Until Disabled)"
+        embed = discord.Embed(
+            title="🟢 /re-give Program // Active Status",
+            description=(
+                "The `/re-give` restoration program is currently **ACTIVE**.\n\n"
+                f"• **Status:** `🟢 Active`\n"
+                f"• **Enabled By:** <@{rule.get('enabled_by')}>\n"
+                f"• **Valid Window:** `{rem_str}`\n\n"
+                "Staff members can execute `/re-give @user` to restore deleted virtual machines."
+            ),
+            color=0x22C55E,
+            timestamp=discord.utils.utcnow()
+        )
+        embed.set_footer(text="Vertex CEO Operations • Re-Give System")
+        await interaction.response.edit_message(embed=embed, view=self)
+
+
+class RegiveSetupWizardView(discord.ui.View):
+    """Displayed to CEO to configure and activate the /re-give toggle."""
+    def __init__(self, admin: Union[discord.Member, discord.User]):
+        super().__init__(timeout=300)
+        self.admin = admin
+        self.duration_hours = 24
+
+        options = [
+            discord.SelectOption(label="1 Hour Window", value="1", description="Valid for 1 hour"),
+            discord.SelectOption(label="6 Hours Window", value="6", description="Valid for 6 hours"),
+            discord.SelectOption(label="12 Hours Window", value="12", description="Valid for 12 hours"),
+            discord.SelectOption(label="24 Hours Window (Default)", value="24", description="Valid for 24 hours", default=True),
+            discord.SelectOption(label="48 Hours Window", value="48", description="Valid for 48 hours"),
+            discord.SelectOption(label="Permanent (Until Disabled)", value="0", description="Remains active until manually turned off"),
+        ]
+
+        self.duration_select = discord.ui.Select(
+            placeholder="Select Program Active Duration...",
+            options=options,
+            min_values=1,
+            max_values=1
+        )
+        self.duration_select.callback = self.on_duration_selected
+        self.add_item(self.duration_select)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if not is_ceo_user(interaction.user, interaction.guild):
+            await interaction.response.send_message("❌ This administrative session is restricted to the CEO.", ephemeral=True)
+            return False
+        return True
+
+    async def on_duration_selected(self, interaction: discord.Interaction):
+        self.duration_hours = int(self.duration_select.values[0])
+        for opt in self.duration_select.options:
+            opt.default = (opt.value == str(self.duration_hours))
+
+        dur_text = f"{self.duration_hours} hours" if self.duration_hours > 0 else "Permanent (Until Disabled)"
+        embed = discord.Embed(
+            title="⚙️ /re-give Program Activation Setup",
+            description=(
+                "Configure and activate the `/re-give` restoration program.\n\n"
+                f"• **Target State:** `🟢 ACTIVE`\n"
+                f"• **Selected Window:** `{dur_text}`\n\n"
+                "When enabled, staff members can execute `/re-give @user` to deploy a user's last deleted VPS "
+                "with original specifications, preserved final expiry date, and reset 72-hour activity window."
+            ),
+            color=0x3B82F6
+        )
+        embed.set_footer(text="CEO Operations • Click 'Activate Program' to confirm")
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="🚀 Activate /re-give Program", style=discord.ButtonStyle.success, emoji="🚀", row=1)
+    async def btn_activate(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(view=self)
+
+        res = await panel_api.save_regive_rule(
+            active=True,
+            valid_duration_hours=self.duration_hours,
+            admin_discord_id=str(self.admin.id)
+        )
+
+        if not res.get("ok"):
+            return await interaction.followup.send(f"❌ Failed to activate program: `{res.get('error')}`", ephemeral=True)
+
+        dur_str = f"{self.duration_hours} hours" if self.duration_hours > 0 else "Permanent (Until Disabled)"
+        now_ts = int(time.time())
+        expires_str = f"<t:{now_ts + (self.duration_hours * 3600)}:R>" if self.duration_hours > 0 else "Until Manually Disabled"
+
+        active_embed = discord.Embed(
+            title="✅ /re-give Program Activated",
+            description=(
+                "The `/re-give` restoration program has been **successfully enabled**.\n\n"
+                f"• **Active Duration:** `{dur_str}` (Expires: {expires_str})\n"
+                f"• **Authorized Operator:** {self.admin.mention}\n\n"
+                "Staff members can now use `/re-give @user` to redeploy deleted VPS instances."
+            ),
+            color=0x22C55E,
+            timestamp=discord.utils.utcnow()
+        )
+        active_embed.set_footer(text="Vertex CEO Operations • Re-Give System")
+        await interaction.edit_original_response(embed=active_embed, view=None)
+
+        log_embed = discord.Embed(
+            title="📋 [Audit Log] /re-give Program Activated",
+            description=(
+                f"**CEO:** {self.admin.mention} (`{self.admin.id}`)\n"
+                f"**Duration:** `{dur_str}`\n"
+                f"**Expires:** {expires_str}"
+            ),
+            color=0x22C55E,
+            timestamp=discord.utils.utcnow()
+        )
+        await log_to_channel(log_embed)
+
+    @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = discord.Embed(title="❌ Cancelled", description="Setup cancelled. Program remains inactive.", color=0x6B7280)
+        await interaction.response.edit_message(embed=embed, view=None)
+
+
+@bot.command(name="regive-toggle")
+async def regive_toggle_cmd(ctx: commands.Context):
+    """
+    CEO command to toggle the /re-give program on or off with interactive popup.
+    Invocation: vdb regive-toggle or !regive-toggle
+    """
+    if not is_ceo_user(ctx.author, ctx.guild):
+        return await ctx.send("❌ Access Denied. This command is restricted to the CEO.", delete_after=10)
+
+    # Fetch current status
+    status = await panel_api.get_regive_rule_status()
+    is_active = status.get("active", False)
+    rule = status.get("rule") if is_active else None
+
+    if is_active and rule:
+        rem_sec = rule.get("remaining_seconds")
+        rem_str = f"<t:{int(time.time() + rem_sec)}:R>" if rem_sec else "Permanent (Until Disabled)"
+        embed = discord.Embed(
+            title="🟢 /re-give Program // Active Status",
+            description=(
+                "The `/re-give` restoration program is currently **ACTIVE**.\n\n"
+                f"• **Status:** `🟢 Active`\n"
+                f"• **Enabled By:** <@{rule.get('enabled_by')}>\n"
+                f"• **Time Remaining:** `{rem_str}`\n\n"
+                "Staff members can currently execute `/re-give @user` to restore deleted virtual machines.\n"
+                "Click **🛑 Disable Re-Give Program** below to close the program."
+            ),
+            color=0x22C55E
+        )
+        embed.set_footer(text="Vertex CEO Operations • Re-Give System")
+        view = RegiveActiveStatusView(admin=ctx.author, rule=rule)
+        await ctx.send(embed=embed, view=view)
+    else:
+        embed = discord.Embed(
+            title="⚙️ /re-give Program Setup",
+            description=(
+                "The `/re-give` restoration program is currently **INACTIVE**.\n\n"
+                "When enabled, staff members can execute `/re-give @user` to deploy a user's last deleted VPS "
+                "with original specifications, preserved expiration date, and reset 72-hour activity window.\n\n"
+                "**Step 1:** Select how long the program should remain active from the dropdown below.\n"
+                "**Step 2:** Click **🚀 Activate /re-give Program** to enable."
+            ),
+            color=0x3B82F6
+        )
+        embed.set_footer(text="CEO Operations • Select duration & activate")
+        wizard_view = RegiveSetupWizardView(admin=ctx.author)
+        await ctx.send(embed=embed, view=wizard_view)
+
+
+# ─── Staff Command: /re-give @user (Slash Command) ───────────────────────────
+
+class StaffRegiveInteractiveView(discord.ui.View):
+    """
+    Interactive view for staff to inspect user's deleted VPS history,
+    select an archived instance, pick a destination hypervisor node,
+    and directly redeploy the VPS with preserved specs and expiry date.
+    """
+    def __init__(
+        self,
+        admin: Union[discord.Member, discord.User],
+        target_user: Union[discord.Member, discord.User],
+        archives: list[dict],
+        nodes: list[dict],
+        channel: discord.abc.Messageable
+    ):
+        super().__init__(timeout=300)
+        self.admin = admin
+        self.target_user = target_user
+        self.archives = archives
+        self.nodes = nodes
+        self.channel = channel
+        self.selected_archive: dict = archives[0] if archives else {}
+        self.selected_node_id: Optional[int] = None
+
+        # Pre-select matching node if possible, else first node
+        orig_node_id = self.selected_archive.get("node_id")
+        if orig_node_id and any(int(n.get("id")) == int(orig_node_id) for n in nodes):
+            self.selected_node_id = int(orig_node_id)
+        elif nodes:
+            self.selected_node_id = int(nodes[0].get("id"))
+
+        # 1. Archive selection dropdown (if more than 1 archive)
+        if len(archives) > 1:
+            arch_options = []
+            for idx, a in enumerate(archives[:25]):
+                name = safe_str(a.get("name") or f"Archive #{idx+1}")
+                cpu = safe_float(a.get("cpu", 1))
+                ram = safe_int(a.get("memory_mb", 1024))
+                disk = safe_int(a.get("disk_mb", 20480))
+                del_date = format_date(a.get("deleted_at"), default="Unknown date")
+                arch_options.append(discord.SelectOption(
+                    label=f"{name} ({cpu:g}vCPU / {ram}MB)"[:100],
+                    description=f"Deleted: {del_date} • {disk}MB Disk"[:100],
+                    value=str(a.get("id")),
+                    default=(idx == 0)
+                ))
+            self.arch_select = discord.ui.Select(
+                placeholder="Select Deleted VPS to Restore...",
+                options=arch_options,
+                min_values=1,
+                max_values=1,
+                row=0
+            )
+            self.arch_select.callback = self.on_archive_selected
+            self.add_item(self.arch_select)
+
+        # 2. Destination Node selection dropdown
+        if nodes:
+            node_options = []
+            for idx, n in enumerate(nodes[:25]):
+                nid = int(n.get("id"))
+                nname = safe_str(n.get("name") or f"Node #{nid}")
+                loc = safe_str(n.get("location") or n.get("location_name") or "Primary")
+                free_ips = n.get("free_ips_count")
+                ip_str = f"{free_ips} free IPs" if free_ips is not None else "Online"
+                is_def = (nid == self.selected_node_id) or (self.selected_node_id is None and idx == 0)
+                node_options.append(discord.SelectOption(
+                    label=f"{nname} ({loc})"[:100],
+                    description=f"Status: {ip_str}"[:100],
+                    value=str(nid),
+                    default=is_def
+                ))
+            self.node_select = discord.ui.Select(
+                placeholder="Select Destination Node...",
+                options=node_options,
+                min_values=1,
+                max_values=1,
+                row=1
+            )
+            self.node_select.callback = self.on_node_selected
+            self.add_item(self.node_select)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id:
+            await interaction.response.send_message("❌ This administrative session belongs to another operator.", ephemeral=True)
+            return False
+        return True
+
+    def get_selected_node(self) -> dict:
+        for n in self.nodes:
+            if int(n.get("id")) == int(self.selected_node_id):
+                return n
+        return self.nodes[0] if self.nodes else {}
+
+    def build_preview_embed(self) -> discord.Embed:
+        a = self.selected_archive or {}
+        srv_name = safe_str(a.get("name") or "VPS Instance")
+        cpu = safe_float(a.get("cpu", 1))
+        ram = safe_int(a.get("memory_mb", 1024))
+        disk = safe_int(a.get("disk_mb", 20480))
+        tier = safe_str(a.get("plan_tier", "free")).upper()
+        plan = safe_str(a.get("plan_name", "VPS Plan"))
+        del_date = format_date(a.get("deleted_at"), default="N/A")
+        orig_expiry = format_date(a.get("expires_at"), default="No Expiry")
+
+        node = self.get_selected_node()
+        node_name = safe_str(node.get("name") or "Selected Destination Node")
+        loc_name = safe_str(node.get("location") or node.get("location_name") or node_name)
+        free_ips = node.get("free_ips_count")
+        ip_info = f" • `{free_ips} free IPs available`" if free_ips is not None else ""
+
+        is_hist = a.get("is_historical_reconstructed", False)
+        hist_note = "\n*(Reconstructed from transaction logs)*" if is_hist else ""
+
+        embed = discord.Embed(
+            title=f"📦 /re-give VPS Deployment // {self.target_user.display_name}",
+            description=(
+                f"Prepare direct redeployment of previous VPS for {self.target_user.mention}.\n\n"
+                f"• **Restoring VM:** `{srv_name}`{hist_note}\n"
+                f"• **Hardware Specs:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB SSD`\n"
+                f"• **Plan / Tier:** `{plan}` (`{tier}`)\n"
+                f"• **Original Expiry Date:** `{orig_expiry}` *(Preserved strictly)*\n"
+                f"• **Inactivity Timer:** `Reset to 72 Hours` *(Fresh cycle)*\n"
+                f"• **Destination Node:** `{node_name}` (`{loc_name}`){ip_info}\n"
+                f"• **Originally Deleted:** `{del_date}`\n\n"
+                f"Click **🚀 Deploy VPS** to provision the instance directly and dispatch connection credentials via DM."
+            ),
+            color=0x22C55E
+        )
+        embed.set_footer(text="Staff Operations • Step 1: Verify & Confirm Deployment")
+        return embed
+
+    async def on_archive_selected(self, interaction: discord.Interaction):
+        selected_id = self.arch_select.values[0]
+        self.selected_archive = next((a for a in self.archives if str(a.get("id")) == selected_id), self.archives[0])
+        for opt in self.arch_select.options:
+            opt.default = (opt.value == selected_id)
+        await interaction.response.edit_message(embed=self.build_preview_embed(), view=self)
+
+    async def on_node_selected(self, interaction: discord.Interaction):
+        self.selected_node_id = int(self.node_select.values[0])
+        for opt in self.node_select.options:
+            opt.default = (opt.value == str(self.selected_node_id))
+        await interaction.response.edit_message(embed=self.build_preview_embed(), view=self)
+
+    @discord.ui.button(label="🚀 Deploy VPS", style=discord.ButtonStyle.success, emoji="🚀", row=2)
+    async def btn_deploy(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+
+        node = self.get_selected_node()
+        node_name = safe_str(node.get("name") or "Destination Node")
+
+        progress_embed = discord.Embed(
+            title="⏳ Provisioning Re-Given VPS...",
+            description=(
+                f"Connecting to hypervisor `{node_name}`...\n"
+                "• Allocating network address from pool\n"
+                "• Cloning OS distribution image\n"
+                "• Preserving expiration dates and resetting 72h activity timer\n\n"
+                "*This operation takes 15–30 seconds. Please hold on...*"
+            ),
+            color=0x3B82F6
+        )
+        await interaction.response.edit_message(embed=progress_embed, view=self)
+
+        arch = self.selected_archive
+        arch_id = arch.get("id")
+        is_hist = arch.get("is_historical_reconstructed", False)
+
+        res = await panel_api.regive_deploy_vm(
+            admin_discord_id=str(self.admin.id),
+            target_user_discord_id=str(self.target_user.id),
+            archive_id=None if is_hist else arch_id,
+            target_node_id=self.selected_node_id,
+            archive_payload=arch if is_hist else None
+        )
+
+        if not res.get("ok"):
+            err_msg = res.get("error", "Unknown error during server provisioning.")
+            fail_embed = discord.Embed(
+                title="❌ Deployment Failed",
+                description=f"Could not deploy re-given VPS: `{err_msg}`\nPlease inspect node resources and address pools.",
+                color=0xEF4444
+            )
+            return await interaction.edit_original_response(embed=fail_embed, view=None)
+
+        new_vmid = safe_str(res.get("vmid") or "N/A")
+        new_ip = safe_str(res.get("ip") or "N/A")
+        srv_name = safe_str(res.get("server_name") or arch.get("name") or "VPS Instance")
+        target_loc = safe_str(res.get("target_location") or node_name)
+        new_password = res.get("new_password")
+        expires_at = format_date(res.get("expires_at"), default="No Expiry")
+        cpu = safe_float(arch.get("cpu", 1))
+        ram = safe_int(arch.get("memory_mb", 1024))
+        disk = safe_int(arch.get("disk_mb", 20480))
+
+        done_embed = discord.Embed(
+            title="✅ Virtual Machine Re-Given & Deployed Successfully",
+            description=(
+                f"Virtual machine **{srv_name}** has been restored and deployed for {self.target_user.mention}.\n\n"
+                f"• **Destination Node:** `{node_name}` (`{target_loc}`)\n"
+                f"• **Assigned IP:** `{new_ip}`\n"
+                f"• **New VMID:** `#{new_vmid}`\n"
+                f"• **Specifications:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB Disk`\n"
+                f"• **Final Expiration:** `{expires_at}` *(Original Date Preserved)*\n"
+                f"• **Activity Cycle:** Reset (Fresh 72h window)\n\n"
+                f"Connection credentials have been securely dispatched to {self.target_user.mention} via direct message."
+            ),
+            color=0x22C55E
+        )
+        done_embed.set_footer(text="Vertex Infrastructure • Re-Give System")
+        await interaction.edit_original_response(embed=done_embed, view=None)
+
+        # Dispatch DM to target user
+        try:
+            dm_desc = (
+                f"Your virtual machine **{srv_name}** has been restored and deployed onto **{node_name}** (`{target_loc}`).\n\n"
+                f"• **IP Address:** `{new_ip}`\n"
+                f"• **VMID:** `#{new_vmid}`\n"
+                f"• **Specifications:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB Disk`\n"
+                f"• **Final Expiration Date:** `{expires_at}`\n"
+                f"• **Activity Timer:** Reset (+72 Hours Active Window)\n"
+            )
+            if new_password:
+                dm_desc += (
+                    f"\n🔑 **New OS Root Password:** ||`{new_password}`||\n"
+                    f"*(A fresh OS template was installed. Please sign in via SSH or Web Console to configure your instance)*.\n"
+                )
+
+            dm_embed = discord.Embed(
+                title="📦 Cloud VPS Restored & Deployed",
+                description=dm_desc,
+                color=0x22C55E
+            )
+            dm_embed.set_footer(text="Vertex Cloud Infrastructure • /re-give")
+            await self.target_user.send(embed=dm_embed)
+        except Exception as e:
+            print(f"[/re-give] Could not send DM to {self.target_user.id}: {e}")
+
+        # Send audit log embed
+        log_embed = discord.Embed(
+            title="📦 [Audit Log] Virtual Machine Re-Given",
+            description=(
+                f"**VM Name:** `{srv_name}`\n"
+                f"**Owner:** {self.target_user.mention} (`{self.target_user.id}`)\n"
+                f"**Staff Member:** {self.admin.mention} (`{self.admin.id}`)\n"
+                f"**Assigned IP:** `{new_ip}`\n"
+                f"**VMID:** `#{new_vmid}`\n"
+                f"**Destination Node:** `{node_name}` (`{target_loc}`)\n"
+                f"**Specifications:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB Disk`\n"
+                f"**Expiry Preserved:** `{expires_at}`\n"
+                f"**Activity Timer:** Reset to 72 hours\n"
+            ),
+            color=0x22C55E,
+            timestamp=discord.utils.utcnow()
+        )
+        log_embed.set_footer(text="Vertex Audit Logger • Re-Give Engine")
+        await log_to_channel(log_embed)
+
+    @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.secondary, row=2)
+    async def btn_cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cancel_embed = discord.Embed(
+            title="❌ Re-Give Cancelled",
+            description="Re-give operation was cancelled. No changes were made.",
+            color=0x6B7280
+        )
+        await interaction.response.edit_message(embed=cancel_embed, view=None)
+
+
+@bot.tree.command(name="re-give", description="Staff tool: Redeploy user's last deleted VPS with original specs & expiry (Staff Only)")
+@discord.app_commands.describe(user="The target user whose previous VPS to restore")
+async def regive_cmd(interaction: discord.Interaction, user: Union[discord.Member, discord.User]):
+    if not is_admin(interaction):
+        return await interaction.response.send_message("❌ Access Denied. This command is restricted to staff members.", ephemeral=True)
+
+    await interaction.response.defer(ephemeral=True)
+
+    # 1. Verify that CEO toggle is active
+    rule_status = await panel_api.get_regive_rule_status()
+    if not rule_status.get("ok") or not rule_status.get("active"):
+        return await interaction.followup.send(
+            embed=discord.Embed(
+                title="❌ /re-give Program Inactive",
+                description=(
+                    "The `/re-give` program is currently **disabled** by the CEO.\n\n"
+                    "Staff cannot restore deleted VPS instances at this time. "
+                    "The CEO must enable the program via `vdb regive-toggle` or `!regive-toggle`."
+                ),
+                color=0xEF4444
+            ),
+            ephemeral=True
+        )
+
+    # 2. Fetch deleted VPS history for this user
+    history_res = await panel_api.get_user_regive_history(str(user.id))
+    archives = history_res.get("archives") or []
+    if not archives:
+        return await interaction.followup.send(
+            embed=discord.Embed(
+                title="❌ No Deleted VPS Records Found",
+                description=f"No previous VPS deletion or termination history was found for {user.mention} (`{user.id}`).",
+                color=0xEF4444
+            ),
+            ephemeral=True
+        )
+
+    # 3. Fetch hypervisor nodes
+    nodes = await panel_api.get_relocation_nodes(include_all=True)
+    if not nodes:
+        return await interaction.followup.send(
+            embed=discord.Embed(
+                title="❌ No Nodes Available",
+                description="No hypervisor destination nodes were returned by the panel API.",
+                color=0xEF4444
+            ),
+            ephemeral=True
+        )
+
+    # 4. Display interactive staff view
+    view = StaffRegiveInteractiveView(
+        admin=interaction.user,
+        target_user=user,
+        archives=archives,
+        nodes=nodes,
+        channel=interaction.channel
+    )
+    embed = view.build_preview_embed()
+    await interaction.followup.send(embed=embed, view=view, ephemeral=True)
 
 
 # ─── Admin: /add_bolts (Interactive History Preview, Presets & Modals) ────────

@@ -2685,6 +2685,15 @@ class BotApiController extends Controller
         $deletionMethod = 'standard';
         $deletionError  = null;
 
+        // Archive server metadata before deletion for /re-give support
+        try {
+            if (class_exists(\Convoy\Models\ServerDeletionArchive::class)) {
+                \Convoy\Models\ServerDeletionArchive::archiveServer($server, $adminDiscordId, 'vm-delete');
+            }
+        } catch (\Throwable $archEx) {
+            \Illuminate\Support\Facades\Log::warning("ServerDeletionArchive creation warning in deleteVm for #{$serverId}: " . $archEx->getMessage());
+        }
+
         if ($forceWipeOnly) {
             // Explicit force wipe requested
             try {
@@ -3067,6 +3076,41 @@ class BotApiController extends Controller
                     $table->unsignedInteger('message_count')->default(0);
                     $table->unsignedInteger('file_size_bytes')->default(0);
                     $table->timestamps();
+                });
+            } catch (\Throwable $e) {}
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('server_deletion_archives')) {
+            try {
+                \Illuminate\Support\Facades\Schema::create('server_deletion_archives', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('server_id')->nullable()->index();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('discord_id', 32)->nullable()->index();
+                    $table->string('name', 191);
+                    $table->string('hostname', 191)->nullable();
+                    $table->unsignedBigInteger('vmid')->nullable();
+                    $table->unsignedBigInteger('node_id')->nullable()->index();
+                    $table->string('node_name', 191)->nullable();
+                    $table->string('template_uuid', 64)->nullable();
+                    $table->string('template_name', 191)->nullable();
+                    $table->string('plan_name', 191)->nullable();
+                    $table->string('plan_tier', 32)->default('free');
+                    $table->decimal('cpu', 5, 2)->default(1.00);
+                    $table->unsignedBigInteger('memory_bytes')->default(1073741824);
+                    $table->unsignedBigInteger('disk_bytes')->default(21474836480);
+                    $table->string('description', 255)->nullable();
+                    $table->timestamp('original_created_at')->nullable();
+                    $table->timestamp('expires_at')->nullable();
+                    $table->timestamp('activity_expires_at')->nullable();
+                    $table->timestamp('deleted_at')->useCurrent();
+                    $table->string('deleted_by_discord_id', 32)->nullable();
+                    $table->string('deletion_method', 64)->nullable();
+                    $table->json('raw_properties')->nullable();
+                    $table->timestamps();
+
+                    $table->index(['user_id', 'deleted_at']);
+                    $table->index(['discord_id', 'deleted_at']);
                 });
             } catch (\Throwable $e) {}
         }
@@ -4699,6 +4743,351 @@ class BotApiController extends Controller
             return response()->json($result);
         } catch (\Throwable $e) {
             Log::error("Direct redeployment failed for server #{$server->id}: " . $e->getMessage(), ['exception' => $e]);
+            return response()->json([
+                'ok'    => false,
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // =========================================================================
+    // RE-GIVE PROGRAM (CEO TOGGLE & STAFF /re-give RESTORATION)
+    // =========================================================================
+
+    /**
+     * Get the active /re-give toggle state set by the CEO.
+     * GET /api/bot/admin/regive-rule/status
+     */
+    public function getRegiveRuleStatus(): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $raw = DB::table('settings')->where('key', 'regive_program_status')->value('value');
+        if (!$raw) {
+            return response()->json(['ok' => true, 'active' => false]);
+        }
+
+        $rule = json_decode($raw, true);
+        if (!is_array($rule) || empty($rule['active'])) {
+            return response()->json(['ok' => true, 'active' => false]);
+        }
+
+        $validUntil = !empty($rule['valid_until']) ? Carbon::parse($rule['valid_until']) : null;
+        if ($validUntil && $validUntil->isPast()) {
+            return response()->json([
+                'ok'      => true,
+                'active'  => false,
+                'expired' => true,
+                'rule'    => $rule,
+            ]);
+        }
+
+        $rem = $validUntil ? max(0, $validUntil->diffInSeconds(Carbon::now())) : null;
+        $rule['remaining_seconds'] = $rem;
+
+        return response()->json([
+            'ok'     => true,
+            'active' => true,
+            'rule'   => $rule,
+        ]);
+    }
+
+    /**
+     * Save the /re-give toggle state (CEO only).
+     * POST /api/bot/admin/regive-rule/save
+     */
+    public function saveRegiveRule(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'active'               => 'required|boolean',
+            'valid_duration_hours' => 'nullable|integer|min:0|max:720',
+            'admin_discord_id'     => 'required|string|max:32',
+        ]);
+
+        $active        = (bool) $validated['active'];
+        $adminDiscId   = trim((string) $validated['admin_discord_id']);
+        $durationHours = (int) ($validated['valid_duration_hours'] ?? 0);
+
+        $validUntil = ($active && $durationHours > 0)
+            ? Carbon::now()->addHours($durationHours)->toIso8601String()
+            : null;
+
+        $ruleData = [
+            'active'               => $active,
+            'valid_duration_hours' => $durationHours,
+            'valid_until'          => $validUntil,
+            'enabled_by'           => $adminDiscId,
+            'updated_at'           => now()->toIso8601String(),
+        ];
+
+        DB::table('settings')->updateOrInsert(
+            ['key' => 'regive_program_status'],
+            [
+                'value'      => json_encode($ruleData),
+                'updated_at' => now(),
+            ]
+        );
+
+        return response()->json([
+            'ok'      => true,
+            'active'  => $active,
+            'message' => $active ? 'Re-give program enabled successfully.' : 'Re-give program disabled.',
+            'rule'    => $ruleData,
+        ]);
+    }
+
+    /**
+     * Fetch user's deleted VPS history (from archive table + fallback historical reconstruction).
+     * GET /api/bot/admin/regive-history/{discordId}
+     */
+    public function getUserRegiveHistory(Request $request, ?string $discordId = null): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $queryId = $discordId ?? $request->input('discord_id') ?? $request->input('query') ?? '';
+        $queryId = trim((string) $queryId);
+
+        if (preg_match('/<@!?(\d+)>/', $queryId, $matches)) {
+            $queryId = $matches[1];
+        }
+
+        if (empty($queryId)) {
+            return response()->json(['ok' => false, 'error' => 'No Discord ID or user identifier provided.'], 400);
+        }
+
+        // Locate user in panel
+        $user = User::where('discord_id', $queryId)->first();
+        if (!$user && is_numeric($queryId)) {
+            $user = User::find((int) $queryId);
+            if ($user && $user->discord_id) {
+                $queryId = $user->discord_id;
+            }
+        }
+
+        $archives = collect();
+
+        // 1. Fetch from server_deletion_archives table
+        if (class_exists(\Convoy\Models\ServerDeletionArchive::class)) {
+            $dbArchives = \Convoy\Models\ServerDeletionArchive::where(function ($q) use ($queryId, $user) {
+                $q->where('discord_id', $queryId);
+                if ($user) {
+                    $q->orWhere('user_id', $user->id);
+                }
+            })
+            ->orderBy('id', 'desc')
+            ->take(15)
+            ->get();
+
+            foreach ($dbArchives as $arch) {
+                $ramMb = $arch->memory_bytes > 100000 ? (int) round($arch->memory_bytes / (1024 * 1024)) : (int) $arch->memory_bytes;
+                $diskMb = $arch->disk_bytes > 100000 ? (int) round($arch->disk_bytes / (1024 * 1024)) : (int) $arch->disk_bytes;
+
+                $archives->push([
+                    'id'                          => $arch->id,
+                    'is_historical_reconstructed' => false,
+                    'name'                        => $arch->name,
+                    'hostname'                    => $arch->hostname,
+                    'vmid'                        => $arch->vmid,
+                    'node_id'                     => $arch->node_id,
+                    'node_name'                   => $arch->node_name ?? 'Default Node',
+                    'template_uuid'               => $arch->template_uuid,
+                    'template_name'               => $arch->template_name,
+                    'plan_name'                   => $arch->plan_name ?? 'Standard VPS',
+                    'plan_tier'                   => $arch->plan_tier ?? 'free',
+                    'cpu'                         => (float) $arch->cpu,
+                    'memory_mb'                   => $ramMb,
+                    'disk_mb'                     => $diskMb,
+                    'description'                 => $arch->description,
+                    'expires_at'                  => $arch->expires_at ? Carbon::parse($arch->expires_at)->toIso8601String() : null,
+                    'activity_expires_at'         => $arch->activity_expires_at ? Carbon::parse($arch->activity_expires_at)->toIso8601String() : null,
+                    'deleted_at'                  => $arch->deleted_at ? Carbon::parse($arch->deleted_at)->toIso8601String() : null,
+                    'deletion_method'             => $arch->deletion_method ?? 'standard',
+                ]);
+            }
+        }
+
+        // 2. Fallback: Reconstruct from Activity Logs & Transactions if no explicit archives exist or user had older servers
+        if ($user) {
+            $activeServerNames = \Convoy\Models\Server::where('user_id', $user->id)->pluck('name')->map('strtolower')->toArray();
+            $archivedNames = $archives->pluck('name')->map('strtolower')->toArray();
+
+            // Check transactions with "Deployed VPS:"
+            $txLogs = DB::table('credit_transactions')
+                ->where('user_id', $user->id)
+                ->where('description', 'like', 'Deployed VPS:%')
+                ->orderBy('id', 'desc')
+                ->take(15)
+                ->get();
+
+            foreach ($txLogs as $tx) {
+                // Format: "Deployed VPS: server_name (plan_name on node_name)"
+                if (preg_match('/Deployed VPS:\s*([^(]+)\s*\(([^)]+)\s+on\s+([^)]+)\)/i', $tx->description, $matches)) {
+                    $srvName  = trim($matches[1]);
+                    $planName = trim($matches[2]);
+                    $nodeName = trim($matches[3]);
+
+                    $srvLower = strtolower($srvName);
+                    // Skip if currently active or already in archive list
+                    if (in_array($srvLower, $activeServerNames, true) || in_array($srvLower, $archivedNames, true)) {
+                        continue;
+                    }
+
+                    // Look up plan
+                    $plan = DB::table('vps_plans')->where('name', $planName)->first();
+                    $cpu = $plan ? (float) $plan->cpu : 2.0;
+                    $ramMb = $plan ? (int) $plan->ram : 2048;
+                    $diskMb = $plan ? ((int) $plan->disk * 1024) : 20480;
+                    $tier = ($plan && $plan->price > 0) ? 'paid' : 'free';
+
+                    // Node lookup
+                    $node = Node::where('name', 'like', "%{$nodeName}%")->first();
+
+                    // Renewal or creation date for expiry
+                    $createdAt = Carbon::parse($tx->created_at);
+                    $expiresAt = $tier === 'paid' ? $createdAt->copy()->addDays(30) : $createdAt->copy()->addHours(72);
+
+                    $archives->push([
+                        'id'                          => 'hist_' . $tx->id,
+                        'is_historical_reconstructed' => true,
+                        'name'                        => $srvName,
+                        'hostname'                    => 'vps-' . Str::lower(Str::random(6)) . '.vertexnodes.net',
+                        'vmid'                        => null,
+                        'node_id'                     => $node?->id,
+                        'node_name'                   => $node?->name ?? $nodeName,
+                        'template_uuid'               => null,
+                        'template_name'               => null,
+                        'plan_name'                   => $planName,
+                        'plan_tier'                   => $tier,
+                        'cpu'                         => $cpu,
+                        'memory_mb'                   => $ramMb,
+                        'disk_mb'                     => $diskMb,
+                        'description'                 => "Plan: {$planName} | Historical restore",
+                        'expires_at'                  => $expiresAt->toIso8601String(),
+                        'activity_expires_at'         => Carbon::now()->addHours(72)->toIso8601String(),
+                        'deleted_at'                  => $createdAt->toIso8601String(),
+                        'deletion_method'             => 'historical_log',
+                    ]);
+
+                    $archivedNames[] = $srvLower;
+                }
+            }
+        }
+
+        return response()->json([
+            'ok'       => true,
+            'user'     => $user ? [
+                'id'         => $user->id,
+                'name'       => $user->name,
+                'email'      => $user->email,
+                'discord_id' => $user->discord_id,
+            ] : null,
+            'discord_id' => $queryId,
+            'archives'   => $archives->values()->all(),
+        ]);
+    }
+
+    /**
+     * Deploy the re-given VPS instance.
+     * POST /api/bot/admin/regive-deploy
+     */
+    public function regiveDeployVm(Request $request): JsonResponse
+    {
+        $this->ensureTablesExist();
+
+        $validated = $request->validate([
+            'archive_id'             => 'nullable',
+            'admin_discord_id'       => 'required|string|max:32',
+            'target_user_discord_id' => 'required|string|max:32',
+            'target_node_id'         => 'nullable|integer|exists:nodes,id',
+            'template_uuid'          => 'nullable|string',
+            'archive_payload'        => 'nullable|array',
+        ]);
+
+        // 1. Verify that CEO toggle is active
+        $raw = DB::table('settings')->where('key', 'regive_program_status')->value('value');
+        if (!$raw) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'The /re-give program is currently inactive. The CEO must enable it first.',
+            ], 400);
+        }
+        $rule = json_decode($raw, true);
+        if (!is_array($rule) || empty($rule['active'])) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'The /re-give program is currently inactive. The CEO must enable it first.',
+            ], 400);
+        }
+        $validUntil = !empty($rule['valid_until']) ? Carbon::parse($rule['valid_until']) : null;
+        if ($validUntil && $validUntil->isPast()) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'The /re-give program activation window has expired.',
+            ], 400);
+        }
+
+        // 2. Fetch archive data
+        $archiveData = null;
+        $archiveId = $validated['archive_id'] ?? null;
+        if (!empty($archiveId) && is_numeric($archiveId)) {
+            $arch = \Convoy\Models\ServerDeletionArchive::find((int) $archiveId);
+            if ($arch) {
+                $archiveData = $arch->toArray();
+            }
+        }
+        if (!$archiveData && !empty($validated['archive_payload'])) {
+            $archiveData = $validated['archive_payload'];
+            if (!empty($archiveData['memory_mb']) && empty($archiveData['memory_bytes'])) {
+                $archiveData['memory_bytes'] = (int) $archiveData['memory_mb'] * 1024 * 1024;
+            }
+            if (!empty($archiveData['disk_mb']) && empty($archiveData['disk_bytes'])) {
+                $archiveData['disk_bytes'] = (int) $archiveData['disk_mb'] * 1024 * 1024;
+            }
+        }
+
+        if (!$archiveData) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'No VPS archive record found to restore.',
+            ], 404);
+        }
+
+        // Target user
+        $targetDiscId = trim((string) $validated['target_user_discord_id']);
+        $adminDiscId  = trim((string) $validated['admin_discord_id']);
+        $archiveData['discord_id'] = $targetDiscId;
+
+        // Resolve target node
+        $targetNodeId = $validated['target_node_id'] ?? ($archiveData['node_id'] ?? null);
+        $targetNode = null;
+        if ($targetNodeId) {
+            $targetNode = Node::find($targetNodeId);
+        }
+        if (!$targetNode) {
+            $targetNode = Node::first();
+        }
+        if (!$targetNode) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'No available destination node found on the panel.',
+            ], 500);
+        }
+
+        try {
+            /** @var \Convoy\Services\Servers\ServerRegiveService $regiveService */
+            $regiveService = app(\Convoy\Services\Servers\ServerRegiveService::class);
+            $result = $regiveService->handle(
+                $archiveData,
+                $targetNode,
+                $adminDiscId,
+                $validated['template_uuid'] ?? null
+            );
+
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            Log::error("ServerRegiveService failed: " . $e->getMessage(), ['exception' => $e]);
             return response()->json([
                 'ok'    => false,
                 'error' => $e->getMessage(),

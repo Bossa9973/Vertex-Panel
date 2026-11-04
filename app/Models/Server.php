@@ -245,6 +245,14 @@ class Server extends Model
     protected static function booted(): void
     {
         static::deleting(function (Server $server) {
+            try {
+                if (class_exists(\Convoy\Models\ServerDeletionArchive::class)) {
+                    \Convoy\Models\ServerDeletionArchive::archiveServer($server, null, 'model_deleting');
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Server model auto-archive failed for #{$server->id}: " . $e->getMessage());
+            }
+
             $server->addresses()->update(['server_id' => null]);
         });
     }

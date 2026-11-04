@@ -752,6 +752,72 @@ async def redeploy_vm_direct(
         return {"ok": False, "error": str(e)}
 
 
+# ─── Re-Give Program Operations (CEO Toggle & Staff /re-give) ────────────────
+
+async def get_regive_rule_status() -> dict:
+    """Fetch current status of the /re-give toggle set by CEO."""
+    try:
+        return await _get("/admin/regive-rule/status", timeout=10.0)
+    except Exception as e:
+        print(f"[panel_api] get_regive_rule_status failed: {e}")
+        return {"ok": False, "error": str(e), "active": False}
+
+
+async def save_regive_rule(
+    active: bool,
+    valid_duration_hours: int,
+    admin_discord_id: str
+) -> dict:
+    """Save /re-give program toggle status (CEO Only)."""
+    try:
+        return await _post("/admin/regive-rule/save", {
+            "active": bool(active),
+            "valid_duration_hours": int(valid_duration_hours),
+            "admin_discord_id": str(admin_discord_id).strip(),
+        }, timeout=15.0)
+    except Exception as e:
+        print(f"[panel_api] save_regive_rule failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def get_user_regive_history(discord_id: str) -> dict:
+    """Fetch deleted VPS archives for a user for /re-give."""
+    try:
+        return await _get(f"/admin/regive-history/{discord_id}", timeout=15.0)
+    except Exception as e:
+        print(f"[panel_api] get_user_regive_history failed for {discord_id}: {e}")
+        return {"ok": False, "error": str(e), "archives": []}
+
+
+async def regive_deploy_vm(
+    admin_discord_id: str,
+    target_user_discord_id: str,
+    archive_id: Any = None,
+    target_node_id: Optional[int] = None,
+    template_uuid: Optional[str] = None,
+    archive_payload: Optional[dict] = None
+) -> dict:
+    """Deploy a previously deleted/purged VPS for a user."""
+    try:
+        payload = {
+            "admin_discord_id": str(admin_discord_id).strip(),
+            "target_user_discord_id": str(target_user_discord_id).strip(),
+        }
+        if archive_id is not None:
+            payload["archive_id"] = archive_id
+        if target_node_id is not None:
+            payload["target_node_id"] = int(target_node_id)
+        if template_uuid:
+            payload["template_uuid"] = str(template_uuid).strip()
+        if archive_payload:
+            payload["archive_payload"] = archive_payload
+
+        return await _post("/admin/regive-deploy", payload, timeout=180.0)
+    except Exception as e:
+        print(f"[panel_api] regive_deploy_vm failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
 # ─── Booster Abuse & 24h Freeze / Wipe Operations ────────────────────────────
 
 async def update_booster_status(discord_id: str, is_boosting: bool, left_server: bool = False) -> dict:

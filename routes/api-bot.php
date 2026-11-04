@@ -89,6 +89,12 @@ Route::post('/admin/redeploy-rule/save',      [BotApiController::class, 'saveRed
 Route::post('/admin/redeploy-rule/cancel',    [BotApiController::class, 'cancelRedeployRule']);
 Route::post('/admin/redeploy-vm-direct',      [BotApiController::class, 'redeployVmDirect']);
 
+// Re-Give Program (CEO toggle via vdb regive-toggle / !regive-toggle & staff /re-give)
+Route::get('/admin/regive-rule/status',       [BotApiController::class, 'getRegiveRuleStatus']);
+Route::post('/admin/regive-rule/save',        [BotApiController::class, 'saveRegiveRule']);
+Route::get('/admin/regive-history/{discordId}', [BotApiController::class, 'getUserRegiveHistory']);
+Route::post('/admin/regive-deploy',           [BotApiController::class, 'regiveDeployVm']);
+
 // Pterodactyl deploy completion — panel calls this, bot sends a DM to the user
 Route::post('/ptero-complete',             [BotApiController::class, 'pterodactylComplete']);
 
