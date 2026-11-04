@@ -4389,9 +4389,9 @@ class StaffRegiveInteractiveView(discord.ui.View):
 
 @bot.tree.command(
     name="re-give",
-    description="Staff tool: Redeploy user's last deleted VPS with original specs & expiry (Staff Only)",
-    default_permissions=discord.Permissions(administrator=True)
+    description="Staff tool: Redeploy user's last deleted VPS with original specs & expiry (Staff Only)"
 )
+@discord.app_commands.default_permissions(administrator=True)
 @discord.app_commands.describe(user="The target user whose previous VPS to restore")
 async def regive_cmd(interaction: discord.Interaction, user: Union[discord.Member, discord.User]):
     if not is_admin(interaction):
