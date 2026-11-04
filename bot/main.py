@@ -597,6 +597,37 @@ def format_date(dt_val, default: str = "N/A") -> str:
     s = str(dt_val).strip()
     return s[:10] if len(s) >= 10 else (s or default)
 
+def format_discord_timestamp(dt_val, style: str = "f", default: str = "N/A", relative: bool = True) -> str:
+    """Format an ISO date string or numeric timestamp as a Discord dynamic timestamp <t:epoch:style> (<t:epoch:R>)."""
+    if not dt_val:
+        return default
+    epoch = None
+    if isinstance(dt_val, (int, float)):
+        epoch = int(dt_val)
+    elif isinstance(dt_val, str):
+        s = dt_val.strip()
+        if not s or s.lower() in ("n/a", "none", "null", "unknown", "no expiry"):
+            return default
+        try:
+            s_clean = s.replace("Z", "+00:00")
+            dt = datetime.fromisoformat(s_clean)
+            epoch = int(dt.timestamp())
+        except Exception:
+            try:
+                dt = datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S")
+                epoch = int(dt.timestamp())
+            except Exception:
+                try:
+                    dt = datetime.strptime(s[:10], "%Y-%m-%d")
+                    epoch = int(dt.timestamp())
+                except Exception:
+                    return s
+    if epoch is not None and epoch > 0:
+        if relative and style in ("f", "F", "d", "D"):
+            return f"<t:{epoch}:{style}> (<t:{epoch}:R>)"
+        return f"<t:{epoch}:{style}>"
+    return str(dt_val) or default
+
 def truncate_text(text: str, max_len: int = 60) -> str:
     s = safe_str(text).strip()
     if len(s) > max_len:
@@ -4135,18 +4166,26 @@ class StaffRegiveInteractiveView(discord.ui.View):
                 cpu = safe_float(a.get("cpu", 1))
                 ram = safe_int(a.get("memory_mb", 1024))
                 disk = safe_int(a.get("disk_mb", 20480))
-                del_date = format_date(a.get("deleted_at"), default="Unknown date")
+                
+                deploy_date = format_date(a.get("deployed_at") or a.get("created_at"), default="")
+                del_date = format_date(a.get("deleted_at"), default="")
+                exp_date = format_date(a.get("expires_at"), default="")
 
                 badge = a.get("status_badge", "deleted")
                 if badge == "missing_unlinked":
                     tag = "🔴 [Missing]"
-                    desc = f"Not on Dash • {cpu:g}vCPU / {ram}MB / {disk}MB"
+                    date_part = f"Deployed: {deploy_date}" if deploy_date else "Not on Dash"
+                    if exp_date:
+                        date_part += f" • Exp: {exp_date}"
+                    desc = f"{date_part} • {cpu:g}C/{ram}M"
                 elif badge == "redeploy_interrupted":
                     tag = "⚠️ [Interrupted]"
-                    desc = f"Redeploy Failed • {cpu:g}vCPU / {ram}MB"
+                    date_part = f"Failed Redeploy • Exp: {exp_date}" if exp_date else "Failed Redeploy"
+                    desc = f"{date_part} • {cpu:g}C/{ram}M"
                 else:
                     tag = "📦 [Deleted]"
-                    desc = f"Deleted: {del_date} • {disk}MB Disk"
+                    date_part = f"Deleted: {del_date}" if del_date else (f"Exp: {exp_date}" if exp_date else "Deleted")
+                    desc = f"{date_part} • {cpu:g}C/{ram}M"
 
                 arch_options.append(discord.SelectOption(
                     label=f"{tag} {name}"[:100],
@@ -4205,13 +4244,22 @@ class StaffRegiveInteractiveView(discord.ui.View):
     def build_preview_embed(self) -> discord.Embed:
         a = self.selected_archive or {}
         srv_name = safe_str(a.get("name") or "VPS Instance")
+        vmid = a.get("vmid")
+        vmid_str = f" `(VMID: #{vmid})`" if vmid else ""
         cpu = safe_float(a.get("cpu", 1))
         ram = safe_int(a.get("memory_mb", 1024))
         disk = safe_int(a.get("disk_mb", 20480))
+        disk_str = f"{disk / 1024:.1f}".rstrip('0').rstrip('.') + " GB SSD" if disk >= 1024 else f"{disk} MB SSD"
         tier = safe_str(a.get("plan_tier", "free")).upper()
         plan = safe_str(a.get("plan_name", "VPS Plan"))
-        del_date = format_date(a.get("deleted_at"), default="N/A")
-        orig_expiry = format_date(a.get("expires_at"), default="No Expiry")
+        tmpl_name = safe_str(a.get("template_name") or "Auto-match on target node")
+        orig_node = safe_str(a.get("node_name") or "Previous Node")
+
+        deploy_ts = format_discord_timestamp(a.get("deployed_at") or a.get("created_at"), style="f", default=None)
+        del_ts = format_discord_timestamp(a.get("deleted_at"), style="f", default=None)
+        expiry_ts = format_discord_timestamp(a.get("expires_at"), style="f", default="30 Days / Permanent")
+        renew_ts = format_discord_timestamp(a.get("last_renewed_at"), style="f", default=None)
+        renew_count = safe_int(a.get("renewal_count", 0))
 
         node = self.get_selected_node()
         node_name = safe_str(node.get("name") or "Selected Destination Node")
@@ -4219,31 +4267,50 @@ class StaffRegiveInteractiveView(discord.ui.View):
         free_ips = node.get("free_ips_count")
         ip_info = f" • `{free_ips} free IPs available`" if free_ips is not None else ""
 
-        is_hist = a.get("is_historical_reconstructed", False)
         badge = a.get("status_badge", "deleted")
         if badge == "missing_unlinked":
-            status_text = "🔴 **MISSING FROM DASHBOARD** *(Disappeared without deletion record)*"
+            status_text = "🔴 **MISSING FROM DASHBOARD** *(Disappeared without formal deletion record)*"
             color_accent = 0xEF4444
         elif badge == "redeploy_interrupted":
-            status_text = "⚠️ **REDEPLOYMENT INTERRUPTED** *(Failed during prior migration)*"
+            status_text = "⚠️ **REDEPLOYMENT INTERRUPTED** *(Failed during prior migration/redeploy)*"
             color_accent = 0xF59E0B
         else:
-            status_text = f"📦 **DELETED** *(Removed on {del_date})*"
+            status_text = "📦 **DELETED**"
+            if del_ts:
+                status_text += f" *(Removed on {del_ts})*"
             color_accent = 0x22C55E
+
+        lines = [
+            f"Prepare direct redeployment of previous VPS for {self.target_user.mention}.\n",
+            f"• **Restoring VM:** `{srv_name}`{vmid_str}",
+            f"• **Current Status:** {status_text}",
+            f"• **Hardware Specs:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk_str}`",
+            f"• **Plan & Tier:** `{plan}` (`{tier}`)",
+            f"• **OS Template:** `{tmpl_name}`",
+            f"• **Original Node:** `{orig_node}`",
+        ]
+
+        if deploy_ts:
+            lines.append(f"• **Originally Deployed:** {deploy_ts}")
+        if badge == "missing_unlinked" and del_ts:
+            lines.append(f"• **Disappeared / Last Seen:** {del_ts}")
+        elif badge != "missing_unlinked" and del_ts and "Removed on" not in status_text:
+            lines.append(f"• **Deleted On:** {del_ts}")
+
+        if renew_count > 0:
+            renew_detail = f"• **Last Renewal:** {renew_ts} `({renew_count} renewal{'s' if renew_count != 1 else ''})`" if renew_ts else f"• **Renewals Recorded:** `{renew_count}`"
+            lines.append(renew_detail)
+
+        lines.extend([
+            f"• **Preserved Expiry Date:** {expiry_ts} *(Preserved strictly)*",
+            f"• **Inactivity Timer:** `Reset to 72 Hours` *(Fresh cycle)*",
+            f"• **Destination Node:** `{node_name}` (`{loc_name}`){ip_info}\n",
+            f"Click **🚀 Deploy VPS** to provision the instance directly and dispatch connection credentials via DM."
+        ])
 
         embed = discord.Embed(
             title=f"📦 /re-give VPS Deployment // {self.target_user.display_name}",
-            description=(
-                f"Prepare direct redeployment of previous VPS for {self.target_user.mention}.\n\n"
-                f"• **Restoring VM:** `{srv_name}`\n"
-                f"• **Current Status:** {status_text}\n"
-                f"• **Hardware Specs:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB SSD`\n"
-                f"• **Plan / Tier:** `{plan}` (`{tier}`)\n"
-                f"• **Original Expiry Date:** `{orig_expiry}` *(Preserved strictly)*\n"
-                f"• **Inactivity Timer:** `Reset to 72 Hours` *(Fresh cycle)*\n"
-                f"• **Destination Node:** `{node_name}` (`{loc_name}`){ip_info}\n\n"
-                f"Click **🚀 Deploy VPS** to provision the instance directly and dispatch connection credentials via DM."
-            ),
+            description="\n".join(lines),
             color=color_accent
         )
         embed.set_footer(text="Staff Operations • Step 1: Verify & Confirm Deployment")
@@ -4309,7 +4376,7 @@ class StaffRegiveInteractiveView(discord.ui.View):
         srv_name = safe_str(res.get("server_name") or arch.get("name") or "VPS Instance")
         target_loc = safe_str(res.get("target_location") or node_name)
         new_password = res.get("new_password")
-        expires_at = format_date(res.get("expires_at"), default="No Expiry")
+        expires_at = format_discord_timestamp(res.get("expires_at"), style="f", default="30 Days / Preserved")
         cpu = safe_float(arch.get("cpu", 1))
         ram = safe_int(arch.get("memory_mb", 1024))
         disk = safe_int(arch.get("disk_mb", 20480))

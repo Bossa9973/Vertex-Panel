@@ -61,10 +61,16 @@ class ServerRegiveService
         $description = $archiveData['description'] ?? ("Plan: " . ($archiveData['plan_name'] ?? 'VPS') . " | Re-given by <@{$adminDiscordId}>");
 
         // 3. Resolve expiration dates
-        // Final expiry date is kept as it was
+        // If the preserved expiry is still in the future, strictly keep it.
+        // If it already expired in the past or was null, grant a fresh cycle so it is not immediately purged by cron.
         $expiresAt = null;
         if (!empty($archiveData['expires_at'])) {
-            $expiresAt = Carbon::parse($archiveData['expires_at']);
+            $parsed = Carbon::parse($archiveData['expires_at']);
+            if ($parsed->isFuture()) {
+                $expiresAt = $parsed;
+            } else {
+                $expiresAt = Carbon::now()->addDays(30);
+            }
         } else {
             $expiresAt = Carbon::now()->addDays(30);
         }

@@ -4907,15 +4907,18 @@ class BotApiController extends Controller
                     'memory_mb'                   => $ramMb,
                     'disk_mb'                     => $diskMb,
                     'description'                 => $arch->description,
+                    'deployed_at'                 => $arch->original_created_at ? Carbon::parse($arch->original_created_at)->toIso8601String() : ($arch->created_at ? Carbon::parse($arch->created_at)->toIso8601String() : null),
+                    'deleted_at'                  => $arch->deleted_at ? Carbon::parse($arch->deleted_at)->toIso8601String() : null,
+                    'last_renewed_at'             => null,
+                    'renewal_count'               => 0,
                     'expires_at'                  => $arch->expires_at ? Carbon::parse($arch->expires_at)->toIso8601String() : null,
                     'activity_expires_at'         => $arch->activity_expires_at ? Carbon::parse($arch->activity_expires_at)->toIso8601String() : null,
-                    'deleted_at'                  => $arch->deleted_at ? Carbon::parse($arch->deleted_at)->toIso8601String() : null,
                     'deletion_method'             => $method,
                 ]);
             }
         }
 
-        // 2. Comprehensive Diff Engine: Reconcile all deployments vs dashboard servers
+        // 2. Comprehensive Reconciliation & Diff Engine: Capture all missing/unlinked, deleted, or redeploy-interrupted servers
         if ($user) {
             $activeServerNames = \Convoy\Models\Server::where('user_id', $user->id)
                 ->pluck('name')
@@ -4923,139 +4926,259 @@ class BotApiController extends Controller
                 ->toArray();
             $archivedNames = $archives->pluck('name')->map('strtolower')->toArray();
 
-            // All transactions for this user
+            // Pull all credit transactions
             $allUserTx = DB::table('credit_transactions')
                 ->where('user_id', $user->id)
                 ->orderBy('id', 'desc')
                 ->get();
 
-            $deployTx = $allUserTx->filter(function ($t) {
-                return str_starts_with($t->description ?? '', 'Deployed VPS:');
-            });
-
-            // Map renewals by server name: "Renewed VPS Instance: {name} (+30 Days)"
-            $renewalCountByServer = [];
+            // Track renewals by lowercase server name
+            $renewalInfoByServer = [];
             foreach ($allUserTx as $tx) {
-                if (preg_match('/Renewed VPS (?:Instance|server) [\'"]?([^\'"\s+]+)/i', $tx->description ?? '', $rm)) {
+                $desc = $tx->description ?? '';
+                if (preg_match('/(?:Renewed VPS (?:Instance|server)|renewing VPS server)\s*[\'"]?([^\'"\s+]+)/i', $desc, $rm)) {
                     $rname = strtolower(trim($rm[1]));
-                    $renewalCountByServer[$rname] = ($renewalCountByServer[$rname] ?? 0) + 1;
+                    if (!isset($renewalInfoByServer[$rname])) {
+                        $renewalInfoByServer[$rname] = [
+                            'count'        => 0,
+                            'last_renewed' => Carbon::parse($tx->created_at),
+                        ];
+                    }
+                    $renewalInfoByServer[$rname]['count']++;
                 }
             }
 
-            foreach ($deployTx as $tx) {
-                // Format: "Deployed VPS: server_name (plan_name on node_name)"
-                if (preg_match('/Deployed VPS:\s*([^(]+)\s*\(([^)]+)\s+on\s+([^)]+)\)/i', $tx->description, $matches)) {
+            // Pull activity logs for server lifecycle events
+            $userLogs = DB::table('activity_logs')
+                ->where('actor_id', $user->id)
+                ->where(function ($q) {
+                    $q->where('event', 'like', 'server:%')
+                      ->orWhere('event', 'like', 'bolts:spend%');
+                })
+                ->orderBy('id', 'desc')
+                ->take(100)
+                ->get();
+
+            foreach ($userLogs as $log) {
+                if ($log->event === 'server:renew' || $log->event === 'bolts:spend-renew') {
+                    $props = is_string($log->properties) ? json_decode($log->properties, true) : (array) $log->properties;
+                    $sName = $props['server_name'] ?? null;
+                    if (!$sName && preg_match('/(?:Renewed VPS server|renewing VPS server)\s*[\'"]?([^\'",]+)/i', $log->description ?? '', $rm)) {
+                        $sName = trim($rm[1]);
+                    }
+                    if ($sName) {
+                        $rname = strtolower($sName);
+                        if (!isset($renewalInfoByServer[$rname])) {
+                            $renewalInfoByServer[$rname] = [
+                                'count'        => 0,
+                                'last_renewed' => Carbon::parse($log->timestamp ?? now()),
+                            ];
+                        }
+                        $renewalInfoByServer[$rname]['count']++;
+                    }
+                }
+            }
+
+            // Update any formal archives with renewal information
+            $archives->transform(function ($item) use ($renewalInfoByServer) {
+                $srvLower = strtolower($item['name']);
+                if (isset($renewalInfoByServer[$srvLower])) {
+                    $item['renewal_count'] = $renewalInfoByServer[$srvLower]['count'];
+                    $item['last_renewed_at'] = $renewalInfoByServer[$srvLower]['last_renewed']->toIso8601String();
+                }
+                return $item;
+            });
+
+            // Gather candidate profiles
+            $candidates = [];
+
+            // A. Inspect credit_transactions for deployments
+            foreach ($allUserTx as $tx) {
+                $desc = $tx->description ?? '';
+                if (preg_match('/Deployed VPS:\s*([^(]+)\s*\(([^)]+)\s+on\s+([^)]+)\)/i', $desc, $matches)) {
                     $srvName  = trim($matches[1]);
                     $planName = trim($matches[2]);
                     $nodeName = trim($matches[3]);
-
-                    $srvLower = strtolower($srvName);
-                    // Skip if currently active on the dashboard
-                    if (in_array($srvLower, $activeServerNames, true)) {
-                        continue;
-                    }
-                    // Skip if already captured in formal archives
-                    if (in_array($srvLower, $archivedNames, true)) {
-                        continue;
-                    }
-
-                    // Look up plan
-                    $plan = DB::table('vps_plans')->where('name', $planName)->first();
-                    $cpu = $plan ? (float) $plan->cpu : 2.0;
-                    $ramMb = $plan ? (int) $plan->ram : 2048;
-                    $diskMb = $plan ? ((int) $plan->disk * 1024) : 20480;
-                    $tier = ($plan && $plan->price > 0) ? 'paid' : 'free';
-
-                    // Node lookup
-                    $node = Node::where('name', 'like', "%{$nodeName}%")->first();
-
-                    // Calculate original expiry with any renewals factored in
-                    $createdAt = Carbon::parse($tx->created_at);
-                    $renewals = $renewalCountByServer[$srvLower] ?? 0;
-                    $expiresAt = ($tier === 'paid')
-                        ? $createdAt->copy()->addDays(30 * (1 + $renewals))
-                        : $createdAt->copy()->addHours(72);
-
-                    $archives->push([
-                        'id'                          => 'missing_' . $tx->id,
-                        'is_historical_reconstructed' => true,
-                        'status_badge'                => 'missing_unlinked',
-                        'name'                        => $srvName,
-                        'hostname'                    => 'vps-' . Str::lower(Str::random(6)) . '.vertexnodes.net',
-                        'vmid'                        => null,
-                        'node_id'                     => $node?->id,
-                        'node_name'                   => $node?->name ?? $nodeName,
-                        'template_uuid'               => null,
-                        'template_name'               => null,
-                        'plan_name'                   => $planName,
-                        'plan_tier'                   => $tier,
-                        'cpu'                         => $cpu,
-                        'memory_mb'                   => $ramMb,
-                        'disk_mb'                     => $diskMb,
-                        'description'                 => "Plan: {$planName} | Missing from Dashboard",
-                        'expires_at'                  => $expiresAt->toIso8601String(),
-                        'activity_expires_at'         => Carbon::now()->addHours(72)->toIso8601String(),
-                        'deleted_at'                  => $createdAt->toIso8601String(),
-                        'deletion_method'             => 'missing_unlinked',
-                    ]);
-
-                    $archivedNames[] = $srvLower;
-                }
-            }
-
-            // Also check Activity Logs for any server:create that might have bypassed credit transactions
-            $createLogs = DB::table('activity_logs')
-                ->where('actor_id', $user->id)
-                ->where('event', 'like', 'server:create%')
-                ->orderBy('id', 'desc')
-                ->take(15)
-                ->get();
-
-            foreach ($createLogs as $clog) {
-                if (preg_match('/Deployed VPS server [\'"]?([^\'",]+)[\'"]?\s*\((?:Plan:\s*([^,]+),\s*Cost:\s*[^,]+,\s*Node:\s*([^)]+))\)/i', $clog->description ?? '', $cm)) {
-                    $srvName  = trim($cm[1]);
-                    $planName = trim($cm[2]);
-                    $nodeName = trim($cm[3]);
                     $srvLower = strtolower($srvName);
 
                     if (in_array($srvLower, $activeServerNames, true) || in_array($srvLower, $archivedNames, true)) {
                         continue;
                     }
 
-                    $plan = DB::table('vps_plans')->where('name', $planName)->first();
-                    $cpu = $plan ? (float) $plan->cpu : 2.0;
-                    $ramMb = $plan ? (int) $plan->ram : 2048;
-                    $diskMb = $plan ? ((int) $plan->disk * 1024) : 20480;
-                    $tier = ($plan && $plan->price > 0) ? 'paid' : 'free';
-                    $node = Node::where('name', 'like', "%{$nodeName}%")->first();
-                    $createdAt = Carbon::parse($clog->timestamp ?? now());
-                    $expiresAt = ($tier === 'paid') ? $createdAt->copy()->addDays(30) : $createdAt->copy()->addHours(72);
-
-                    $archives->push([
-                        'id'                          => 'missing_log_' . $clog->id,
-                        'is_historical_reconstructed' => true,
-                        'status_badge'                => 'missing_unlinked',
-                        'name'                        => $srvName,
-                        'hostname'                    => 'vps-' . Str::lower(Str::random(6)) . '.vertexnodes.net',
-                        'vmid'                        => null,
-                        'node_id'                     => $node?->id,
-                        'node_name'                   => $node?->name ?? $nodeName,
-                        'template_uuid'               => null,
-                        'template_name'               => null,
-                        'plan_name'                   => $planName,
-                        'plan_tier'                   => $tier,
-                        'cpu'                         => $cpu,
-                        'memory_mb'                   => $ramMb,
-                        'disk_mb'                     => $diskMb,
-                        'description'                 => "Plan: {$planName} | Missing from Dashboard",
-                        'expires_at'                  => $expiresAt->toIso8601String(),
-                        'activity_expires_at'         => Carbon::now()->addHours(72)->toIso8601String(),
-                        'deleted_at'                  => $createdAt->toIso8601String(),
-                        'deletion_method'             => 'missing_unlinked',
-                    ]);
-
-                    $archivedNames[] = $srvLower;
+                    if (!isset($candidates[$srvLower])) {
+                        $candidates[$srvLower] = [
+                            'name'          => $srvName,
+                            'plan_name'     => $planName,
+                            'node_name'     => $nodeName,
+                            'deployed_at'   => Carbon::parse($tx->created_at),
+                            'template_name' => null,
+                            'vmid'          => null,
+                            'deleted_at'    => null,
+                            'status_badge'  => 'missing_unlinked',
+                            'tx_id'         => $tx->id,
+                        ];
+                    }
                 }
+            }
+
+            // B. Inspect activity_logs for create/delete/purge/redeploy
+            foreach ($userLogs as $log) {
+                $props = is_string($log->properties) ? json_decode($log->properties, true) : (array) $log->properties;
+                $logTs = Carbon::parse($log->timestamp ?? now());
+
+                if ($log->event === 'server:create' || str_contains($log->description ?? '', 'Deployed VPS server')) {
+                    $srvName = $props['server_name'] ?? null;
+                    $planName = $props['plan_name'] ?? null;
+                    $nodeName = $props['node_name'] ?? null;
+                    $osTemplate = $props['os_template'] ?? null;
+                    $vmid = $props['vmid'] ?? null;
+
+                    if (!$srvName && preg_match('/Deployed VPS server [\'"]?([^\'",]+)[\'"]?\s*\((?:Plan:\s*([^,]+),\s*Cost:\s*[^,]+,\s*Node:\s*([^)]+))\)/i', $log->description ?? '', $cm)) {
+                        $srvName  = trim($cm[1]);
+                        $planName = $planName ?: trim($cm[2]);
+                        $nodeName = $nodeName ?: trim($cm[3]);
+                    }
+
+                    if ($srvName) {
+                        $srvLower = strtolower($srvName);
+                        if (in_array($srvLower, $activeServerNames, true) || in_array($srvLower, $archivedNames, true)) {
+                            continue;
+                        }
+
+                        if (!isset($candidates[$srvLower])) {
+                            $candidates[$srvLower] = [
+                                'name'          => $srvName,
+                                'plan_name'     => $planName,
+                                'node_name'     => $nodeName,
+                                'deployed_at'   => $logTs,
+                                'template_name' => $osTemplate,
+                                'vmid'          => $vmid,
+                                'deleted_at'    => null,
+                                'status_badge'  => 'missing_unlinked',
+                                'log_id'        => $log->id,
+                            ];
+                        } else {
+                            if (empty($candidates[$srvLower]['template_name']) && $osTemplate) {
+                                $candidates[$srvLower]['template_name'] = $osTemplate;
+                            }
+                            if (empty($candidates[$srvLower]['vmid']) && $vmid) {
+                                $candidates[$srvLower]['vmid'] = $vmid;
+                            }
+                        }
+                    }
+                }
+
+                if ($log->event === 'server:delete' || $log->event === 'server:activity-purged') {
+                    $srvName = $props['server_name'] ?? null;
+                    if (!$srvName && preg_match('/(?:Deleted|purged) VPS (?:server )?[\'"]?([^\'",]+)/i', $log->description ?? '', $dm)) {
+                        $srvName = trim($dm[1]);
+                    }
+                    if ($srvName) {
+                        $srvLower = strtolower($srvName);
+                        if (isset($candidates[$srvLower])) {
+                            $candidates[$srvLower]['deleted_at'] = $logTs;
+                            $candidates[$srvLower]['status_badge'] = 'deleted';
+                            if (!empty($props['vmid'])) {
+                                $candidates[$srvLower]['vmid'] = $props['vmid'];
+                            }
+                        }
+                    }
+                }
+
+                if ($log->event === 'server:direct-redeploy') {
+                    if (preg_match('/Directly redeployed VPS [\'"]?([^\'",]+)/i', $log->description ?? '', $dm)) {
+                        $srvName = trim($dm[1]);
+                        $srvLower = strtolower($srvName);
+                        if (isset($candidates[$srvLower])) {
+                            $candidates[$srvLower]['status_badge'] = 'redeploy_interrupted';
+                            if (empty($candidates[$srvLower]['deleted_at'])) {
+                                $candidates[$srvLower]['deleted_at'] = $logTs;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // C. Inspect server_relocations for failed or interrupted moves
+            if (Schema::hasTable('server_relocations')) {
+                $relocations = DB::table('server_relocations')
+                    ->where('user_id', $user->id)
+                    ->orderBy('id', 'desc')
+                    ->get();
+
+                foreach ($relocations as $rel) {
+                    if (!empty($rel->server_name)) {
+                        $srvLower = strtolower(trim($rel->server_name));
+                        if (isset($candidates[$srvLower])) {
+                            if ($rel->status !== 'completed' || $rel->error) {
+                                $candidates[$srvLower]['status_badge'] = 'redeploy_interrupted';
+                            }
+                            if (!empty($rel->old_expires_at)) {
+                                $candidates[$srvLower]['preserved_expires_at'] = Carbon::parse($rel->old_expires_at);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // D. Push reconciled candidate records into archives collection
+            foreach ($candidates as $srvLower => $cand) {
+                $planName = $cand['plan_name'] ?? 'Standard VPS';
+                $plan = DB::table('vps_plans')->where('name', $planName)->first();
+                $cpu = $plan ? (float) $plan->cpu : 2.0;
+                $ramMb = $plan ? (int) $plan->ram : 2048;
+                $diskMb = $plan ? ((int) $plan->disk * 1024) : 20480;
+                $tier = ($plan && $plan->price > 0) ? 'paid' : 'free';
+
+                $nodeName = $cand['node_name'] ?? 'Default Node';
+                $node = Node::where('name', 'like', "%{$nodeName}%")->first();
+
+                $deployedAt = $cand['deployed_at'] ?? Carbon::now()->subDays(1);
+                $renewals = $renewalInfoByServer[$srvLower]['count'] ?? 0;
+                $lastRenewedAt = isset($renewalInfoByServer[$srvLower]) ? $renewalInfoByServer[$srvLower]['last_renewed'] : null;
+
+                if (!empty($cand['preserved_expires_at'])) {
+                    $expiresAt = $cand['preserved_expires_at'];
+                } else {
+                    $expiresAt = ($tier === 'paid')
+                        ? $deployedAt->copy()->addDays(30 * (1 + $renewals))
+                        : $deployedAt->copy()->addHours(72);
+                }
+
+                $badge = $cand['status_badge'] ?? 'missing_unlinked';
+                $descBadge = match ($badge) {
+                    'missing_unlinked'    => 'Missing from Dashboard',
+                    'redeploy_interrupted' => 'Redeploy Interrupted',
+                    default               => 'Historical Deletion'
+                };
+
+                $archives->push([
+                    'id'                          => 'missing_' . ($cand['tx_id'] ?? ($cand['log_id'] ?? Str::random(8))),
+                    'is_historical_reconstructed' => true,
+                    'status_badge'                => $badge,
+                    'name'                        => $cand['name'],
+                    'hostname'                    => 'vps-' . Str::lower(Str::random(6)) . '.vertexnodes.net',
+                    'vmid'                        => $cand['vmid'],
+                    'node_id'                     => $node?->id,
+                    'node_name'                   => $node?->name ?? $nodeName,
+                    'template_uuid'               => null,
+                    'template_name'               => $cand['template_name'],
+                    'plan_name'                   => $planName,
+                    'plan_tier'                   => $tier,
+                    'cpu'                         => $cpu,
+                    'memory_mb'                   => $ramMb,
+                    'disk_mb'                     => $diskMb,
+                    'description'                 => "Plan: {$planName} | {$descBadge}",
+                    'deployed_at'                 => $deployedAt->toIso8601String(),
+                    'deleted_at'                  => $cand['deleted_at'] ? $cand['deleted_at']->toIso8601String() : null,
+                    'last_renewed_at'             => $lastRenewedAt ? $lastRenewedAt->toIso8601String() : null,
+                    'renewal_count'               => $renewals,
+                    'expires_at'                  => $expiresAt->toIso8601String(),
+                    'activity_expires_at'         => Carbon::now()->addHours(72)->toIso8601String(),
+                    'deletion_method'             => $badge,
+                ]);
+
+                $archivedNames[] = $srvLower;
             }
         }
 
