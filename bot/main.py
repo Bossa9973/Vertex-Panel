@@ -387,7 +387,6 @@ async def help_cmd(interaction: discord.Interaction):
                 "`/add_balance @user amount [reason]` — Add BOLT balance directly (CEO Only)\n"
                 "`/deduct_balance @user amount [reason]` — Deduct BOLT balance directly (CEO Only)\n"
                 "`/set_balance @user amount [reason]` — Hard set user balance with confirmation (CEO Only)\n"
-                "`vdb regive-toggle` — Toggle /re-give restoration program on/off (CEO Only)\n"
             ),
             inline=False,
         )
@@ -405,7 +404,6 @@ async def help_cmd(interaction: discord.Interaction):
         embed.add_field(
             name="⚙️ Infrastructure & Operations (Admin Only)",
             value=(
-                "`/re-give @user` — Redeploy user's last deleted VPS with original specs & expiry (Staff Only)\n"
                 "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)\n"
                 "`/restore-vm @user` — Restore user VM under active redeployment program (Staff Only)\n"
                 "`/relocate @user` — Relocate user VM to another node with owner authorization\n"
@@ -4055,7 +4053,7 @@ async def regive_toggle_cmd(ctx: commands.Context):
     Invocation: vdb regive-toggle or !regive-toggle
     """
     if not is_ceo_user(ctx.author, ctx.guild):
-        return await ctx.send("❌ Access Denied. This command is restricted to the CEO.", delete_after=10)
+        return await ctx.send("❌ Access Denied.", delete_after=5)
 
     # Fetch current status
     status = await panel_api.get_regive_rule_status()
@@ -4138,14 +4136,26 @@ class StaffRegiveInteractiveView(discord.ui.View):
                 ram = safe_int(a.get("memory_mb", 1024))
                 disk = safe_int(a.get("disk_mb", 20480))
                 del_date = format_date(a.get("deleted_at"), default="Unknown date")
+
+                badge = a.get("status_badge", "deleted")
+                if badge == "missing_unlinked":
+                    tag = "🔴 [Missing]"
+                    desc = f"Not on Dash • {cpu:g}vCPU / {ram}MB / {disk}MB"
+                elif badge == "redeploy_interrupted":
+                    tag = "⚠️ [Interrupted]"
+                    desc = f"Redeploy Failed • {cpu:g}vCPU / {ram}MB"
+                else:
+                    tag = "📦 [Deleted]"
+                    desc = f"Deleted: {del_date} • {disk}MB Disk"
+
                 arch_options.append(discord.SelectOption(
-                    label=f"{name} ({cpu:g}vCPU / {ram}MB)"[:100],
-                    description=f"Deleted: {del_date} • {disk}MB Disk"[:100],
+                    label=f"{tag} {name}"[:100],
+                    description=desc[:100],
                     value=str(a.get("id")),
                     default=(idx == 0)
                 ))
             self.arch_select = discord.ui.Select(
-                placeholder="Select Deleted VPS to Restore...",
+                placeholder="Select Deleted or Missing VPS to Restore...",
                 options=arch_options,
                 min_values=1,
                 max_values=1,
@@ -4210,22 +4220,31 @@ class StaffRegiveInteractiveView(discord.ui.View):
         ip_info = f" • `{free_ips} free IPs available`" if free_ips is not None else ""
 
         is_hist = a.get("is_historical_reconstructed", False)
-        hist_note = "\n*(Reconstructed from transaction logs)*" if is_hist else ""
+        badge = a.get("status_badge", "deleted")
+        if badge == "missing_unlinked":
+            status_text = "🔴 **MISSING FROM DASHBOARD** *(Disappeared without deletion record)*"
+            color_accent = 0xEF4444
+        elif badge == "redeploy_interrupted":
+            status_text = "⚠️ **REDEPLOYMENT INTERRUPTED** *(Failed during prior migration)*"
+            color_accent = 0xF59E0B
+        else:
+            status_text = f"📦 **DELETED** *(Removed on {del_date})*"
+            color_accent = 0x22C55E
 
         embed = discord.Embed(
             title=f"📦 /re-give VPS Deployment // {self.target_user.display_name}",
             description=(
                 f"Prepare direct redeployment of previous VPS for {self.target_user.mention}.\n\n"
-                f"• **Restoring VM:** `{srv_name}`{hist_note}\n"
+                f"• **Restoring VM:** `{srv_name}`\n"
+                f"• **Current Status:** {status_text}\n"
                 f"• **Hardware Specs:** `{cpu:g} vCPU | {ram:,} MB RAM | {disk:,} MB SSD`\n"
                 f"• **Plan / Tier:** `{plan}` (`{tier}`)\n"
                 f"• **Original Expiry Date:** `{orig_expiry}` *(Preserved strictly)*\n"
                 f"• **Inactivity Timer:** `Reset to 72 Hours` *(Fresh cycle)*\n"
-                f"• **Destination Node:** `{node_name}` (`{loc_name}`){ip_info}\n"
-                f"• **Originally Deleted:** `{del_date}`\n\n"
+                f"• **Destination Node:** `{node_name}` (`{loc_name}`){ip_info}\n\n"
                 f"Click **🚀 Deploy VPS** to provision the instance directly and dispatch connection credentials via DM."
             ),
-            color=0x22C55E
+            color=color_accent
         )
         embed.set_footer(text="Staff Operations • Step 1: Verify & Confirm Deployment")
         return embed
@@ -4266,7 +4285,7 @@ class StaffRegiveInteractiveView(discord.ui.View):
 
         arch = self.selected_archive
         arch_id = arch.get("id")
-        is_hist = arch.get("is_historical_reconstructed", False)
+        is_hist = arch.get("is_historical_reconstructed", False) or not isinstance(arch_id, int)
 
         res = await panel_api.regive_deploy_vm(
             admin_discord_id=str(self.admin.id),
@@ -4368,11 +4387,15 @@ class StaffRegiveInteractiveView(discord.ui.View):
         await interaction.response.edit_message(embed=cancel_embed, view=None)
 
 
-@bot.tree.command(name="re-give", description="Staff tool: Redeploy user's last deleted VPS with original specs & expiry (Staff Only)")
+@bot.tree.command(
+    name="re-give",
+    description="Staff tool: Redeploy user's last deleted VPS with original specs & expiry (Staff Only)",
+    default_permissions=discord.Permissions(administrator=True)
+)
 @discord.app_commands.describe(user="The target user whose previous VPS to restore")
 async def regive_cmd(interaction: discord.Interaction, user: Union[discord.Member, discord.User]):
     if not is_admin(interaction):
-        return await interaction.response.send_message("❌ Access Denied. This command is restricted to staff members.", ephemeral=True)
+        return await interaction.response.send_message("❌ Access Denied.", ephemeral=True)
 
     await interaction.response.defer(ephemeral=True)
 
@@ -4381,12 +4404,8 @@ async def regive_cmd(interaction: discord.Interaction, user: Union[discord.Membe
     if not rule_status.get("ok") or not rule_status.get("active"):
         return await interaction.followup.send(
             embed=discord.Embed(
-                title="❌ /re-give Program Inactive",
-                description=(
-                    "The `/re-give` program is currently **disabled** by the CEO.\n\n"
-                    "Staff cannot restore deleted VPS instances at this time. "
-                    "The CEO must enable the program via `vdb regive-toggle` or `!regive-toggle`."
-                ),
+                title="❌ Service Unavailable",
+                description="This service is currently unavailable.",
                 color=0xEF4444
             ),
             ephemeral=True
@@ -4427,6 +4446,43 @@ async def regive_cmd(interaction: discord.Interaction, user: Union[discord.Membe
     )
     embed = view.build_preview_embed()
     await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+
+
+@bot.command(name="re-give")
+async def regive_prefix_cmd(ctx: commands.Context, user: Optional[discord.Member] = None):
+    """Internal command: vdb re-give @user or !re-give @user"""
+    if not is_admin_member(ctx.author, ctx.guild):
+        return await ctx.send("❌ Access Denied.", delete_after=5)
+
+    if not user:
+        return await ctx.send("❌ Usage: `vdb re-give @user` or `!re-give @user`", delete_after=10)
+
+    # 1. Verify that CEO toggle is active
+    rule_status = await panel_api.get_regive_rule_status()
+    if not rule_status.get("ok") or not rule_status.get("active"):
+        return await ctx.send("❌ This service is currently unavailable.", delete_after=10)
+
+    # 2. Fetch deleted VPS history for this user
+    history_res = await panel_api.get_user_regive_history(str(user.id))
+    archives = history_res.get("archives") or []
+    if not archives:
+        return await ctx.send(f"❌ No previous VPS deletion records found for {user.mention}.", delete_after=10)
+
+    # 3. Fetch hypervisor nodes
+    nodes = await panel_api.get_relocation_nodes(include_all=True)
+    if not nodes:
+        return await ctx.send("❌ No hypervisor nodes available.", delete_after=10)
+
+    # 4. Display interactive staff view
+    view = StaffRegiveInteractiveView(
+        admin=ctx.author,
+        target_user=user,
+        archives=archives,
+        nodes=nodes,
+        channel=ctx.channel
+    )
+    embed = view.build_preview_embed()
+    await ctx.send(embed=embed, view=view)
 
 
 # ─── Admin: /add_bolts (Interactive History Preview, Presets & Modals) ────────

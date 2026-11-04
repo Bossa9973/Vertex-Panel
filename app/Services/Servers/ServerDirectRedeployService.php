@@ -106,13 +106,13 @@ class ServerDirectRedeployService
 
         $assignedAddressIds = $freeAddress ? [$freeAddress->id] : [];
 
-        // 3. Immediately detach old IP allocations and delete the old server DB record
-        // Proxmox API deletion is skipped because the source node is offline/dead
+        // 3. Immediately create a safety archive snapshot before provisioning
         try {
-            $oldServer->addresses()->update(['server_id' => null]);
-            $oldServer->delete();
-        } catch (\Throwable $e) {
-            Log::warning("Direct redeploy old server DB delete warning for server #{$oldId}: " . $e->getMessage());
+            if (class_exists(\Convoy\Models\ServerDeletionArchive::class)) {
+                \Convoy\Models\ServerDeletionArchive::archiveServer($oldServer, $adminDiscordId, 'redeploy_snapshot');
+            }
+        } catch (\Throwable $archEx) {
+            Log::warning("Direct redeploy archive snapshot warning for server #{$oldId}: " . $archEx->getMessage());
         }
 
         // 4. Provision fresh VM on target node
@@ -143,6 +143,14 @@ class ServerDirectRedeployService
         try {
             /** @var Server $newServer */
             $newServer = $this->creationService->handle($serverData);
+
+            // Detach old allocations and remove old server only AFTER new server is confirmed created
+            try {
+                $oldServer->addresses()->update(['server_id' => null]);
+                $oldServer->delete();
+            } catch (\Throwable $delEx) {
+                Log::warning("Direct redeploy old server DB delete warning for server #{$oldId}: " . $delEx->getMessage());
+            }
 
             // Apply calculated expiry and tier
             $newServer->expires_at  = $newExpiresAt;

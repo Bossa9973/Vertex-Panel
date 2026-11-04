@@ -4877,16 +4877,23 @@ class BotApiController extends Controller
                 }
             })
             ->orderBy('id', 'desc')
-            ->take(15)
+            ->take(20)
             ->get();
 
             foreach ($dbArchives as $arch) {
                 $ramMb = $arch->memory_bytes > 100000 ? (int) round($arch->memory_bytes / (1024 * 1024)) : (int) $arch->memory_bytes;
                 $diskMb = $arch->disk_bytes > 100000 ? (int) round($arch->disk_bytes / (1024 * 1024)) : (int) $arch->disk_bytes;
 
+                $method = $arch->deletion_method ?? 'standard';
+                $badge = 'deleted';
+                if ($method === 'redeploy_snapshot') {
+                    $badge = 'redeploy_interrupted';
+                }
+
                 $archives->push([
                     'id'                          => $arch->id,
                     'is_historical_reconstructed' => false,
+                    'status_badge'                => $badge,
                     'name'                        => $arch->name,
                     'hostname'                    => $arch->hostname,
                     'vmid'                        => $arch->vmid,
@@ -4903,25 +4910,39 @@ class BotApiController extends Controller
                     'expires_at'                  => $arch->expires_at ? Carbon::parse($arch->expires_at)->toIso8601String() : null,
                     'activity_expires_at'         => $arch->activity_expires_at ? Carbon::parse($arch->activity_expires_at)->toIso8601String() : null,
                     'deleted_at'                  => $arch->deleted_at ? Carbon::parse($arch->deleted_at)->toIso8601String() : null,
-                    'deletion_method'             => $arch->deletion_method ?? 'standard',
+                    'deletion_method'             => $method,
                 ]);
             }
         }
 
-        // 2. Fallback: Reconstruct from Activity Logs & Transactions if no explicit archives exist or user had older servers
+        // 2. Comprehensive Diff Engine: Reconcile all deployments vs dashboard servers
         if ($user) {
-            $activeServerNames = \Convoy\Models\Server::where('user_id', $user->id)->pluck('name')->map('strtolower')->toArray();
+            $activeServerNames = \Convoy\Models\Server::where('user_id', $user->id)
+                ->pluck('name')
+                ->map('strtolower')
+                ->toArray();
             $archivedNames = $archives->pluck('name')->map('strtolower')->toArray();
 
-            // Check transactions with "Deployed VPS:"
-            $txLogs = DB::table('credit_transactions')
+            // All transactions for this user
+            $allUserTx = DB::table('credit_transactions')
                 ->where('user_id', $user->id)
-                ->where('description', 'like', 'Deployed VPS:%')
                 ->orderBy('id', 'desc')
-                ->take(15)
                 ->get();
 
-            foreach ($txLogs as $tx) {
+            $deployTx = $allUserTx->filter(function ($t) {
+                return str_starts_with($t->description ?? '', 'Deployed VPS:');
+            });
+
+            // Map renewals by server name: "Renewed VPS Instance: {name} (+30 Days)"
+            $renewalCountByServer = [];
+            foreach ($allUserTx as $tx) {
+                if (preg_match('/Renewed VPS (?:Instance|server) [\'"]?([^\'"\s+]+)/i', $tx->description ?? '', $rm)) {
+                    $rname = strtolower(trim($rm[1]));
+                    $renewalCountByServer[$rname] = ($renewalCountByServer[$rname] ?? 0) + 1;
+                }
+            }
+
+            foreach ($deployTx as $tx) {
                 // Format: "Deployed VPS: server_name (plan_name on node_name)"
                 if (preg_match('/Deployed VPS:\s*([^(]+)\s*\(([^)]+)\s+on\s+([^)]+)\)/i', $tx->description, $matches)) {
                     $srvName  = trim($matches[1]);
@@ -4929,8 +4950,12 @@ class BotApiController extends Controller
                     $nodeName = trim($matches[3]);
 
                     $srvLower = strtolower($srvName);
-                    // Skip if currently active or already in archive list
-                    if (in_array($srvLower, $activeServerNames, true) || in_array($srvLower, $archivedNames, true)) {
+                    // Skip if currently active on the dashboard
+                    if (in_array($srvLower, $activeServerNames, true)) {
+                        continue;
+                    }
+                    // Skip if already captured in formal archives
+                    if (in_array($srvLower, $archivedNames, true)) {
                         continue;
                     }
 
@@ -4944,13 +4969,17 @@ class BotApiController extends Controller
                     // Node lookup
                     $node = Node::where('name', 'like', "%{$nodeName}%")->first();
 
-                    // Renewal or creation date for expiry
+                    // Calculate original expiry with any renewals factored in
                     $createdAt = Carbon::parse($tx->created_at);
-                    $expiresAt = $tier === 'paid' ? $createdAt->copy()->addDays(30) : $createdAt->copy()->addHours(72);
+                    $renewals = $renewalCountByServer[$srvLower] ?? 0;
+                    $expiresAt = ($tier === 'paid')
+                        ? $createdAt->copy()->addDays(30 * (1 + $renewals))
+                        : $createdAt->copy()->addHours(72);
 
                     $archives->push([
-                        'id'                          => 'hist_' . $tx->id,
+                        'id'                          => 'missing_' . $tx->id,
                         'is_historical_reconstructed' => true,
+                        'status_badge'                => 'missing_unlinked',
                         'name'                        => $srvName,
                         'hostname'                    => 'vps-' . Str::lower(Str::random(6)) . '.vertexnodes.net',
                         'vmid'                        => null,
@@ -4963,17 +4992,80 @@ class BotApiController extends Controller
                         'cpu'                         => $cpu,
                         'memory_mb'                   => $ramMb,
                         'disk_mb'                     => $diskMb,
-                        'description'                 => "Plan: {$planName} | Historical restore",
+                        'description'                 => "Plan: {$planName} | Missing from Dashboard",
                         'expires_at'                  => $expiresAt->toIso8601String(),
                         'activity_expires_at'         => Carbon::now()->addHours(72)->toIso8601String(),
                         'deleted_at'                  => $createdAt->toIso8601String(),
-                        'deletion_method'             => 'historical_log',
+                        'deletion_method'             => 'missing_unlinked',
+                    ]);
+
+                    $archivedNames[] = $srvLower;
+                }
+            }
+
+            // Also check Activity Logs for any server:create that might have bypassed credit transactions
+            $createLogs = DB::table('activity_logs')
+                ->where('actor_id', $user->id)
+                ->where('event', 'like', 'server:create%')
+                ->orderBy('id', 'desc')
+                ->take(15)
+                ->get();
+
+            foreach ($createLogs as $clog) {
+                if (preg_match('/Deployed VPS server [\'"]?([^\'",]+)[\'"]?\s*\((?:Plan:\s*([^,]+),\s*Cost:\s*[^,]+,\s*Node:\s*([^)]+))\)/i', $clog->description ?? '', $cm)) {
+                    $srvName  = trim($cm[1]);
+                    $planName = trim($cm[2]);
+                    $nodeName = trim($cm[3]);
+                    $srvLower = strtolower($srvName);
+
+                    if (in_array($srvLower, $activeServerNames, true) || in_array($srvLower, $archivedNames, true)) {
+                        continue;
+                    }
+
+                    $plan = DB::table('vps_plans')->where('name', $planName)->first();
+                    $cpu = $plan ? (float) $plan->cpu : 2.0;
+                    $ramMb = $plan ? (int) $plan->ram : 2048;
+                    $diskMb = $plan ? ((int) $plan->disk * 1024) : 20480;
+                    $tier = ($plan && $plan->price > 0) ? 'paid' : 'free';
+                    $node = Node::where('name', 'like', "%{$nodeName}%")->first();
+                    $createdAt = Carbon::parse($clog->timestamp ?? now());
+                    $expiresAt = ($tier === 'paid') ? $createdAt->copy()->addDays(30) : $createdAt->copy()->addHours(72);
+
+                    $archives->push([
+                        'id'                          => 'missing_log_' . $clog->id,
+                        'is_historical_reconstructed' => true,
+                        'status_badge'                => 'missing_unlinked',
+                        'name'                        => $srvName,
+                        'hostname'                    => 'vps-' . Str::lower(Str::random(6)) . '.vertexnodes.net',
+                        'vmid'                        => null,
+                        'node_id'                     => $node?->id,
+                        'node_name'                   => $node?->name ?? $nodeName,
+                        'template_uuid'               => null,
+                        'template_name'               => null,
+                        'plan_name'                   => $planName,
+                        'plan_tier'                   => $tier,
+                        'cpu'                         => $cpu,
+                        'memory_mb'                   => $ramMb,
+                        'disk_mb'                     => $diskMb,
+                        'description'                 => "Plan: {$planName} | Missing from Dashboard",
+                        'expires_at'                  => $expiresAt->toIso8601String(),
+                        'activity_expires_at'         => Carbon::now()->addHours(72)->toIso8601String(),
+                        'deleted_at'                  => $createdAt->toIso8601String(),
+                        'deletion_method'             => 'missing_unlinked',
                     ]);
 
                     $archivedNames[] = $srvLower;
                 }
             }
         }
+
+        // Sort so missing/unlinked and redeploy-interrupted are surfaced at top
+        $sortedArchives = $archives->sortBy(function ($item) {
+            $badge = $item['status_badge'] ?? 'deleted';
+            if ($badge === 'missing_unlinked') return 0;
+            if ($badge === 'redeploy_interrupted') return 1;
+            return 2;
+        })->values();
 
         return response()->json([
             'ok'       => true,
@@ -4984,7 +5076,7 @@ class BotApiController extends Controller
                 'discord_id' => $user->discord_id,
             ] : null,
             'discord_id' => $queryId,
-            'archives'   => $archives->values()->all(),
+            'archives'   => $sortedArchives->all(),
         ]);
     }
 
@@ -5010,21 +5102,21 @@ class BotApiController extends Controller
         if (!$raw) {
             return response()->json([
                 'ok'    => false,
-                'error' => 'The /re-give program is currently inactive. The CEO must enable it first.',
+                'error' => 'This operation is currently disabled.',
             ], 400);
         }
         $rule = json_decode($raw, true);
         if (!is_array($rule) || empty($rule['active'])) {
             return response()->json([
                 'ok'    => false,
-                'error' => 'The /re-give program is currently inactive. The CEO must enable it first.',
+                'error' => 'This operation is currently disabled.',
             ], 400);
         }
         $validUntil = !empty($rule['valid_until']) ? Carbon::parse($rule['valid_until']) : null;
         if ($validUntil && $validUntil->isPast()) {
             return response()->json([
                 'ok'    => false,
-                'error' => 'The /re-give program activation window has expired.',
+                'error' => 'This operation is currently disabled.',
             ], 400);
         }
 
