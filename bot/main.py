@@ -243,6 +243,21 @@ async def pterodactyl_dm_task():
         except Exception as e:
             print(f"[ptero_dm] Error sending DM to {discord_id}: {e}")
 
+        # Dispatch indexed deployment event to DEPLOYMENTS_CHANNEL_ID
+        try:
+            await indexed_logger.log_deployment(
+                bot=bot,
+                discord_id=discord_id,
+                panel_fqdn=str(item.get("panel_fqdn", "")),
+                admin_email=str(item.get("admin_email", "N/A")),
+                wings_fqdn=str(item.get("wings_fqdn", "N/A")),
+                deploy_id=str(item.get("deploy_id", queue_id)),
+                status=status,
+                error_msg=item.get("error")
+            )
+        except Exception as log_err:
+            print(f"[ptero_dm] Failed to send deploy log: {log_err}")
+
         # Always mark as sent to avoid re-delivery (even if DM failed)
         await panel_api.mark_pterodactyl_dm_sent(queue_id)
 

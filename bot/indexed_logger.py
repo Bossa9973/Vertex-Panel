@@ -60,18 +60,20 @@ async def log_bolt_grant(
     dm_status: str = "Delivered",
     log_id: Optional[str] = None
 ) -> bool:
-    """Dispatch verified promo code generation to STAFF_REWARDS_CHANNEL_ID."""
+    """Dispatch verified promo code generation to REWARD_DISTRIBUTION_CHANNEL_ID (fallback: STAFF_REWARDS_CHANNEL_ID)."""
     if not log_id:
-        log_id = generate_log_id("BOLT_GRANT")
+        log_id = generate_log_id("REWARD_DIST")
 
-    channel_id = get_channel_id("STAFF_REWARDS_CHANNEL_ID", "DISCORD_LOG_CHANNEL_ID")
+    channel_id = get_channel_id("REWARD_DISTRIBUTION_CHANNEL_ID", "STAFF_REWARDS_CHANNEL_ID")
+    if not channel_id:
+        channel_id = get_channel_id("DISCORD_LOG_CHANNEL_ID")
 
     embed = discord.Embed(
-        title=f"⚡ [BOLT_GRANT] [{log_id}] Verified Promo Code Issued",
+        title=f"⚡ [REWARD_DIST] [{log_id}] Verified Promo Code Issued",
         color=0x22C55E,
         timestamp=discord.utils.utcnow()
     )
-    embed.add_field(name="🏷️ Log Index", value=f"`{log_id}` • `[BOLT_GRANT]`", inline=True)
+    embed.add_field(name="🏷️ Log Index", value=f"`{log_id}` • `[REWARD_DIST]`", inline=True)
     embed.add_field(name="👤 Administrator", value=f"{admin.mention} (`{admin.id}`)", inline=True)
     embed.add_field(name="🎯 Recipient", value=f"{target.mention} (`{target.id}`)", inline=True)
     embed.add_field(name="⚡ Amount Granted", value=f"**⚡ {amount:,.0f} BOLTs**", inline=True)
@@ -81,8 +83,47 @@ async def log_bolt_grant(
     embed.add_field(name="🔗 Proof / Ticket", value=f"`{proof_ref}`", inline=True)
     embed.add_field(name="🎟️ Promo Code", value=f"`{code}`", inline=True)
     embed.add_field(name="📬 Delivery", value=f"`{dm_status}`", inline=True)
-    embed.set_footer(text=f"Vertex Admin Audit Ledger • {log_id}")
+    embed.set_footer(text=f"Vertex Reward Distribution Ledger • {log_id}")
 
+    return await _send_to_channel(bot, channel_id, embed)
+
+async def log_deployment(
+    bot: discord.Client,
+    discord_id: str,
+    panel_fqdn: str,
+    admin_email: str,
+    wings_fqdn: str,
+    deploy_id: str,
+    status: str = "complete",
+    error_msg: Optional[str] = None,
+    log_id: Optional[str] = None
+) -> bool:
+    """Dispatch server / pterodactyl deployment log to DEPLOYMENTS_CHANNEL_ID."""
+    if not log_id:
+        log_id = generate_log_id("DEPLOY")
+
+    channel_id = get_channel_id("DEPLOYMENTS_CHANNEL_ID", "DISCORD_LOG_CHANNEL_ID")
+    is_success = status == "complete"
+    color = 0x5865F2 if is_success else 0xEF4444
+
+    embed = discord.Embed(
+        title=f"{'🚀' if is_success else '❌'} [DEPLOY] [{log_id}] VPS Deployment {status.capitalize()}",
+        description=f"Automated deployment event for user `<@{discord_id}>` (`{discord_id}`).",
+        color=color,
+        timestamp=discord.utils.utcnow()
+    )
+    embed.add_field(name="🏷️ Log Index", value=f"`{log_id}` • `[DEPLOY]`", inline=True)
+    embed.add_field(name="👤 Recipient", value=f"<@{discord_id}> (`{discord_id}`)", inline=True)
+    embed.add_field(name="🆔 Deploy ID", value=f"`{deploy_id}`", inline=True)
+
+    if is_success:
+        embed.add_field(name="🌐 Panel URL", value=f"https://{panel_fqdn}", inline=False)
+        embed.add_field(name="📧 Admin Email", value=f"`{admin_email}`", inline=True)
+        embed.add_field(name="⚡ Wings FQDN", value=f"`{wings_fqdn}`", inline=True)
+    else:
+        embed.add_field(name="❌ Error Details", value=f"```{str(error_msg)[:500]}```", inline=False)
+
+    embed.set_footer(text=f"Vertex Deployments Sentinel • {log_id}")
     return await _send_to_channel(bot, channel_id, embed)
 
 async def log_staff_slip(
