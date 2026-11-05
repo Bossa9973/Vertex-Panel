@@ -10,9 +10,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 import panel_api
-
-# CEO and executive permission set
-CEO_USER_IDS = {1276619530310778891}
+from security_alerts import is_ceo_or_server_owner
 
 PURPLE_EMBED = 0x8B5CF6
 GREEN_EMBED = 0x10B981
@@ -21,17 +19,8 @@ RED_EMBED = 0xEF4444
 
 
 def is_ceo_or_owner(user: Union[discord.Member, discord.User], guild: Optional[discord.Guild] = None) -> bool:
-    """Check if user is the CEO, Server Owner, or has an executive Owner/CEO/Founder role."""
-    if user.id in CEO_USER_IDS:
-        return True
-    if guild and user.id == guild.owner_id:
-        return True
-    if isinstance(user, discord.Member):
-        for role in getattr(user, "roles", []):
-            role_name = getattr(role, "name", "").strip().lower()
-            if any(title in role_name for title in ["ceo", "owner", "founder", "head admin"]):
-                return True
-    return False
+    """Check if user is the CEO or Server Owner via centralized security alerts helper."""
+    return is_ceo_or_server_owner(user, guild)
 
 
 def parse_duration_string(duration_str: str) -> Optional[int]:

@@ -17,6 +17,7 @@ from security_alerts import (
     is_ceo_or_server_owner,
     is_admin_or_staff,
 )
+import indexed_logger
 
 load_dotenv()
 
@@ -4798,6 +4799,35 @@ class AddBoltsInteractiveFlow:
         flow = self
         embed = self.build_confirmation_embed()
 
+        class GrantJustificationModal(discord.ui.Modal, title="⚡ Verify BOLT Grant Justification"):
+            justification = discord.ui.TextInput(
+                label="Reason & Justification (Required)",
+                style=discord.TextStyle.paragraph,
+                placeholder="Explain why this user qualifies for these BOLTs (min 15 characters)...",
+                required=True,
+                min_length=15,
+                max_length=500
+            )
+            proof_ref = discord.ui.TextInput(
+                label="Proof Link or Ticket Reference",
+                style=discord.TextStyle.short,
+                placeholder="e.g. ticket-0123, Discord message link, invite screenshot...",
+                required=True,
+                min_length=3,
+                max_length=150
+            )
+
+            def __init__(self, parent_flow):
+                super().__init__()
+                self.parent_flow = parent_flow
+
+            async def on_submit(self, modal_interaction: discord.Interaction):
+                await self.parent_flow.execute_generation_with_proof(
+                    modal_interaction,
+                    justification=str(self.justification.value).strip(),
+                    proof_ref=str(self.proof_ref.value).strip()
+                )
+
         class ConfirmView(discord.ui.View):
             def __init__(self):
                 super().__init__(timeout=180)
@@ -4805,9 +4835,9 @@ class AddBoltsInteractiveFlow:
             async def interaction_check(self, i: discord.Interaction) -> bool:
                 return i.user.id == flow.admin.id
 
-            @discord.ui.button(label="⚡ Issue Single-Use Promo Code", style=discord.ButtonStyle.success, emoji="⚡")
+            @discord.ui.button(label="⚡ Enter Justification & Issue Code", style=discord.ButtonStyle.success, emoji="⚡")
             async def on_confirm(self, i: discord.Interaction, btn: discord.ui.Button):
-                await flow.execute_generation(i)
+                await i.response.send_modal(GrantJustificationModal(flow))
 
             @discord.ui.button(label="↩️ Change Selection", style=discord.ButtonStyle.secondary, emoji="↩️")
             async def on_back(self, i: discord.Interaction, btn: discord.ui.Button):
@@ -4824,14 +4854,34 @@ class AddBoltsInteractiveFlow:
 
         await interaction.response.edit_message(embed=embed, view=ConfirmView())
 
-    async def execute_generation(self, interaction: discord.Interaction):
+    async def execute_generation_with_proof(self, interaction: discord.Interaction, justification: str = "", proof_ref: str = ""):
         if not interaction.response.is_done():
             await interaction.response.defer(ephemeral=True)
 
+        amount = safe_float(self.selected_amount or 3000)
+        reason = self.selected_reason or "Verified Dashboard Grant"
+        item = self.selected_item or {}
+        is_plan = self.selected_type == "plan"
+        req_text = item.get("specs_text") if is_plan else (item.get("requirement") or "Verified Task Milestone")
+        log_id = indexed_logger.generate_log_id("BOLT_GRANT")
+
+        # 1. Zero-Tolerance Self-Grant and Admin-to-Admin Grant Gate
         if (self.target_user.id == interaction.user.id or is_admin_member(self.target_user, interaction.guild)) and not check_is_ceo(interaction):
             is_self = bool(self.target_user.id == interaction.user.id)
-            amount = safe_float(self.selected_amount or 3000)
-            reason = self.selected_reason or "Verified Dashboard Grant"
+            slip_type = "SELF_GRANT_ATTEMPT" if is_self else "ADMIN_TO_ADMIN_GRANT_ATTEMPT"
+            details = f"Attempted to issue {amount:,.0f} BOLT promo code to {'self' if is_self else f'fellow administrator {self.target_user.mention}'}."
+
+            await indexed_logger.log_staff_slip(
+                bot=bot,
+                admin=interaction.user,
+                slip_type=slip_type,
+                details=details,
+                target=self.target_user,
+                attempted_amount=amount,
+                severity="CRITICAL",
+                log_id=log_id
+            )
+
             await dm_owner_security_alert(
                 bot_instance=bot,
                 title="🚨 SECURITY ALERT: Admin Attempted BOLT Self-Grant" if is_self else "🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin BOLT Grant",
@@ -4841,7 +4891,7 @@ class AddBoltsInteractiveFlow:
                     f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
                     f"• **Amount:** `⚡ {amount:,.0f} BOLTs`\n"
                     f"• **Reason Specified:** `{reason}`\n"
-                    f"• **Action Taken:** Execution blocked immediately."
+                    f"• **Action Taken:** Execution blocked immediately. Staff Slip logged to Abuse channel."
                 ),
                 fields=[
                     ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
@@ -4852,23 +4902,64 @@ class AddBoltsInteractiveFlow:
             )
             err_embed = discord.Embed(
                 title="🛑 Security Violation Blocked",
-                description="Staff members are strictly prohibited from generating promo codes for themselves or other administrators. The Server Owner has been notified via Direct Message.",
+                description="Staff members are strictly prohibited from generating promo codes for themselves or other administrators. This violation has been dispatched to the Executive Abuse Channel and Server Owner.",
                 color=0xEF4444
             )
             return await interaction.followup.send(embed=err_embed, ephemeral=True)
 
-        amount = safe_float(self.selected_amount or 3000)
-        reason = self.selected_reason or "Verified Dashboard Grant"
-        item = self.selected_item or {}
-        is_plan = self.selected_type == "plan"
-        req_text = item.get("specs_text") if is_plan else (item.get("requirement") or "Verified Task Milestone")
+        # 2. Heavier Enforcement on Staff Slips: Minimum Justification Length (>= 15 chars) and Proof
+        if len(justification.strip()) < 15 or len(proof_ref.strip()) < 3:
+            slip_type = "UNJUSTIFIED_BOLT_GRANT"
+            details = f"Staff member attempted to grant {amount:,.0f} BOLTs without sufficient justification or proof link (justification: '{justification[:50]}...', proof: '{proof_ref}')."
+
+            await indexed_logger.log_staff_slip(
+                bot=bot,
+                admin=interaction.user,
+                slip_type=slip_type,
+                details=details,
+                target=self.target_user,
+                attempted_amount=amount,
+                severity="HIGH",
+                log_id=log_id
+            )
+
+            await dm_owner_security_alert(
+                bot_instance=bot,
+                title="⚠️ [STAFF_SLIP] Unjustified BOLT Grant Blocked",
+                description=(
+                    f"**Staff member {interaction.user.mention} (`{interaction.user.id}`) attempted to generate a {amount:,.0f} BOLT promo code without valid justification or proof!**\n\n"
+                    f"• **Recipient:** {self.target_user.mention} (`{self.target_user.id}`)\n"
+                    f"• **Item:** `{reason}`\n"
+                    f"• **Entered Justification:** `{justification or 'None'}`\n"
+                    f"• **Entered Proof:** `{proof_ref or 'None'}`\n"
+                    f"• **Action Taken:** Blocked. Dispatched to Staff Abuse channel."
+                ),
+                fields=[
+                    ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
+                    ("Target", f"{self.target_user.mention} (`{self.target_user.id}`)", True),
+                    ("Amount", f"⚡ {amount:,.0f} BOLTs", True),
+                ],
+                guild=interaction.guild,
+            )
+
+            err_embed = discord.Embed(
+                title="🛑 Grant Blocked: Insufficient Justification / Proof",
+                description=(
+                    "**Zero-Tolerance Enforcement:** All BOLT distributions require substantive justification (min 15 chars) and verified proof/ticket reference.\n\n"
+                    "• This incident has been logged to the **Staff Abuse Channel** (`STAFF_ABUSE_CHANNEL_ID`).\n"
+                    "• The Executive leadership has been notified via Direct Message."
+                ),
+                color=0xEF4444
+            )
+            return await interaction.followup.send(embed=err_embed, ephemeral=True)
 
         try:
+            full_reason = f"{reason} | Justification: {justification} | Proof: {proof_ref}"
             code = await panel_api.generate_promo_code(
                 discord_id=str(self.target_user.id),
                 amount=amount,
                 admin_discord_id=str(self.admin.id),
-                reason=reason
+                reason=full_reason[:250]
             )
 
             dm_sent = False
@@ -4898,7 +4989,7 @@ class AddBoltsInteractiveFlow:
                 dm_sent = False
 
             confirm_embed = discord.Embed(
-                title="✅ Verified Promo Code Generated & Logged!",
+                title=f"✅ [{log_id}] Verified Promo Code Generated & Logged!",
                 description=f"A new **{amount:,.0f} BOLT** promo code has been successfully generated and recorded in the database.",
                 color=0x22C55E
             )
@@ -4906,40 +4997,33 @@ class AddBoltsInteractiveFlow:
             confirm_embed.add_field(name="Recipient", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
             confirm_embed.add_field(name="Amount", value=f"**⚡ {amount:,.0f} BOLTs**", inline=True)
             confirm_embed.add_field(name="Grant Item", value=f"`{reason}`", inline=True)
-            confirm_embed.add_field(name="Details / Specs", value=f"```{req_text}```", inline=False)
+            confirm_embed.add_field(name="Proof Reference", value=f"`{proof_ref}`", inline=True)
+            confirm_embed.add_field(name="Logged Justification", value=f"```{justification}```", inline=False)
             confirm_embed.add_field(name="Logged Admin", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
             confirm_embed.add_field(name="Timestamp", value=f"<t:{int(time.time())}:F>", inline=True)
             confirm_embed.add_field(name="DM Status", value="✅ Code sent via Direct Message." if dm_sent else "⚠️ Recipient DMs are closed. Please deliver code manually.", inline=True)
-            confirm_embed.set_footer(text="Vertex Admin Control Panel | Anti-Abuse Verified")
+            confirm_embed.set_footer(text=f"Vertex Admin Control Panel • {log_id}")
 
-            if interaction.response.is_done():
-                await interaction.followup.send(embed=confirm_embed, ephemeral=True)
-            else:
-                await interaction.response.edit_message(embed=confirm_embed, view=None)
+            await interaction.followup.send(embed=confirm_embed, ephemeral=True)
 
-            # Dispatch to audit log channel
-            log_embed = discord.Embed(
-                title="⚡ [Audit Log] Verified Bolt Promo Code Generated",
-                color=0x22C55E,
-                timestamp=discord.utils.utcnow()
+            # Dispatch structured indexed log to STAFF_REWARDS_CHANNEL_ID
+            await indexed_logger.log_bolt_grant(
+                bot=bot,
+                admin=self.admin,
+                target=self.target_user,
+                amount=amount,
+                reason=reason,
+                justification=justification,
+                proof_ref=proof_ref,
+                code=code,
+                category="VPS Plan" if is_plan else "Community Task",
+                dm_status="Delivered via DM" if dm_sent else "DMs Closed (Manual)",
+                log_id=log_id
             )
-            log_embed.add_field(name="Administrator", value=f"{self.admin.mention} (`{self.admin.id}`)", inline=True)
-            log_embed.add_field(name="Recipient", value=f"{self.target_user.mention} (`{self.target_user.id}`)", inline=True)
-            log_embed.add_field(name="Amount Granted", value=f"**⚡ {amount:,.0f} BOLTs**", inline=True)
-            log_embed.add_field(name="Category", value="🖥️ VPS Plan" if is_plan else "🎯 Community Task", inline=True)
-            log_embed.add_field(name="Reason", value=f"`{reason}`", inline=True)
-            log_embed.add_field(name="Specs / Requirements", value=f"```{req_text}```", inline=False)
-            log_embed.add_field(name="Code", value=f"`{code}`", inline=True)
-            log_embed.add_field(name="DM Status", value="Delivered" if dm_sent else "DMs Closed", inline=True)
-            log_embed.set_footer(text="Vertex Admin Audit Logger | Checksum Verified")
-            await log_to_channel(log_embed)
 
         except Exception as e:
             err_embed = discord.Embed(title="❌ Promo Generation Failed", description=f"Error: {e}", color=0xEF4444)
-            if interaction.response.is_done():
-                await interaction.followup.send(embed=err_embed, ephemeral=True)
-            else:
-                await interaction.response.edit_message(embed=err_embed, view=None)
+            await interaction.followup.send(embed=err_embed, ephemeral=True)
 
 
 @bot.tree.command(name="add_bolts", description="Issue verified Bolt rewards with automated anti-abuse eligibility audit (Admin Only)")

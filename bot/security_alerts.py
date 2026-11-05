@@ -24,6 +24,14 @@ def get_owner_and_ceo_ids(
     """Collect all known CEO and Server Owner Discord user IDs."""
     ids = set(PRIMARY_CEO_IDS)
 
+    # 1. Check CEO_USER_IDS (comma-separated)
+    env_ceo_ids = os.getenv("CEO_USER_IDS", "").strip()
+    if env_ceo_ids:
+        for piece in env_ceo_ids.split(","):
+            p = piece.strip()
+            if p.isdigit():
+                ids.add(int(p))
+
     env_ceo = os.getenv("CEO_DISCORD_ID", "").strip()
     if env_ceo and env_ceo.isdigit():
         ids.add(int(env_ceo))
@@ -45,10 +53,19 @@ def is_ceo_or_server_owner(
 ) -> bool:
     """
     Strictly verify if the user is the Server Owner or CEO.
-    Normal staff and head administrators return False.
+    Checks PRIMARY_CEO_IDS, CEO_USER_IDS, CEO_DISCORD_ID, guild owner,
+    configured CEO_ROLE_ID, and role name matches.
     """
     if user.id in PRIMARY_CEO_IDS:
         return True
+
+    # 1. Comma-separated CEO_USER_IDS
+    env_ceo_ids = os.getenv("CEO_USER_IDS", "").strip()
+    if env_ceo_ids:
+        for piece in env_ceo_ids.split(","):
+            p = piece.strip()
+            if p.isdigit() and int(p) == user.id:
+                return True
 
     env_ceo = os.getenv("CEO_DISCORD_ID", "").strip()
     if env_ceo and str(user.id) == env_ceo:
@@ -57,8 +74,14 @@ def is_ceo_or_server_owner(
     if guild and user.id == guild.owner_id:
         return True
 
-    if isinstance(user, discord.Member):
-        for role in getattr(user, "roles", []):
+    # 2. Check CEO_ROLE_ID and member roles
+    ceo_role_id = int(os.getenv("CEO_ROLE_ID", "0") or "0")
+
+    roles = getattr(user, "roles", [])
+    if roles:
+        for role in roles:
+            if ceo_role_id and getattr(role, "id", None) == ceo_role_id:
+                return True
             role_name = getattr(role, "name", "").strip().lower()
             if any(term in role_name for term in ["ceo", "server owner", "founder"]):
                 return True
