@@ -9,6 +9,7 @@ import time
 import datetime
 import html
 import io
+import re
 from dotenv import load_dotenv
 import panel_api
 from cogs.panel import StatsView
@@ -4570,6 +4571,74 @@ async def regive_prefix_cmd(ctx: commands.Context, user: Optional[discord.Member
 
 # ─── Admin: /add_bolts (Interactive History Preview, Presets & Modals) ────────
 
+def validate_grant_reasons(justification: str, proof_ref: str) -> tuple[bool, str]:
+    """
+    Substantive natural-language validation for BOLT distributions.
+    Eliminates gibberish, keyboard mashing, repeated characters, laugh text, and placeholder submissions.
+    """
+    j = (justification or "").strip()
+    p = (proof_ref or "").strip()
+
+    # 1. Length bounds
+    if len(j) < 15:
+        return False, "Justification is too short (minimum 15 characters required)."
+    if len(j) > 500:
+        return False, "Justification exceeds 500 characters."
+    if len(p) < 4:
+        return False, "Proof reference is too short (minimum 4 characters required)."
+
+    # 2. Repeated character spam (e.g. 'aaaa', 'jjjj', 'wwww', '....')
+    if re.search(r'(.)\1{3,}', j):
+        return False, "Detected keyboard mashing or repeated character spam in justification."
+    if re.search(r'(.)\1{3,}', p):
+        return False, "Detected keyboard mashing or repeated character spam in proof reference."
+
+    # 3. Repetitive laugh / placeholder text (e.g. 'eheh', 'hehe', 'haha', 'asdf')
+    laugh_pattern = r'^(?:(?:ehe|heh|haha|jaj|lol|asdf|qwer|zxcv|xyz|test)\w*){2,}$'
+    if re.search(laugh_pattern, p, re.IGNORECASE) or re.search(r'^(ehe|heh|haha|jaja|asdf|xyz)+', p, re.IGNORECASE):
+        return False, "Proof reference cannot be laugh text or placeholder spam (e.g. eheh/hehe/asdf)."
+    if re.search(laugh_pattern, j, re.IGNORECASE) or re.search(r'^(ehe|heh|haha|jaja|asdf|xyz)+', j, re.IGNORECASE):
+        return False, "Justification cannot be laugh text or placeholder spam (e.g. eheh/hehe/asdf)."
+
+    # 4. Word count & uniqueness
+    words = [w for w in re.split(r'\s+', j) if w]
+    if len(words) < 3:
+        return False, f"Justification must contain at least 3 distinct words explaining the reason (found {len(words)})."
+    unique_words = set(w.lower() for w in words)
+    if len(unique_words) < 2:
+        return False, "Justification contains repeated words without meaningful explanation."
+
+    # 5. Natural language & keyboard mash heuristic
+    gibberish_words = 0
+    for w in words:
+        clean_w = re.sub(r'[^a-zA-Z]', '', w).lower()
+        if len(clean_w) >= 6:
+            # Check for excessive consonant clusters without vowels
+            if re.search(r'[bcdfghjklmnpqrstvwxyz]{5,}', clean_w):
+                if not re.search(r'(length|strength|catch|switch|watch)', clean_w):
+                    gibberish_words += 1
+                    continue
+            vowels = len(re.findall(r'[aeiouy]', clean_w))
+            ratio = vowels / len(clean_w)
+            if ratio < 0.18 or ratio > 0.82:
+                gibberish_words += 1
+
+    if gibberish_words > 0 and gibberish_words >= max(1, len(words) * 0.4):
+        return False, "Detected non-natural text / keyboard mash in justification. Please provide a clear, genuine explanation."
+
+    # 6. Proof reference substantive check
+    is_url = bool(re.search(r'https?://[^\s]+', p, re.IGNORECASE))
+    is_ticket = bool(re.search(r'^(?:ticket|tkt|#)[-_ ]*[a-zA-Z0-9_-]+$', p, re.IGNORECASE))
+    is_snowflake = bool(re.search(r'^\d{17,20}$', p))
+    proof_words = [w for w in re.split(r'\s+', p) if w]
+    has_substantive_desc = len(proof_words) >= 2 and not re.search(r'[bcdfghjklmnpqrstvwxyz]{5,}', p.lower())
+
+    if not (is_url or is_ticket or is_snowflake or has_substantive_desc):
+        return False, "Proof must be a valid Discord/image URL, ticket ID (e.g. ticket-0123), message ID, or substantive explanation (min 2 words)."
+
+    return True, "Valid"
+
+
 class AddBoltsInteractiveFlow:
     """
     Manages the verified, anti-abuse workflow for generating promo codes.
@@ -4725,10 +4794,11 @@ class AddBoltsInteractiveFlow:
                 for t in flow.tasks[:12]:
                     amt = safe_float(t.get("amount", 0))
                     req = t.get("requirement") or "Community Task"
-                    status_prefix = "✅ " if t.get("eligible") else ("🚫 " if t.get("already_claimed") else "")
+                    status_prefix = "✅ " if t.get("eligible") else ("🚫 " if t.get("already_claimed") else "⏳ ")
+                    status_tag = "ELIGIBLE" if t.get("eligible") else ("CLAIMED" if t.get("already_claimed") else "INELIGIBLE")
                     options.append(discord.SelectOption(
                         label=f"[Task] {status_prefix}{t.get('title', 'Task')} (⚡ {amt:,.0f} BOLTs)"[:100],
-                        description=f"{req}"[:100],
+                        description=f"[{status_tag}] {req}"[:100],
                         value=f"task_{t.get('key', t.get('title'))}",
                         emoji="🎁" if "Invite" in t.get('title', '') else ("🚀" if "Boost" in t.get('title', '') else "💬")
                     ))
@@ -4766,6 +4836,15 @@ class AddBoltsInteractiveFlow:
                     task_key = val[5:]
                     task = next((t for t in flow.tasks if str(t.get("key")) == task_key or str(t.get("title")) == task_key), None)
                     if task:
+                        if not task.get("eligible"):
+                            status_reason = "already claimed" if task.get("already_claimed") else "requirements not satisfied"
+                            if not check_is_ceo(i):
+                                return await i.response.send_message(
+                                    f"🛑 **Cannot Select Milestone // {task.get('title')}**\n\n"
+                                    f"Target user is ineligible ({status_reason}): `{task.get('requirement', 'Requirements not satisfied')}`.\n\n"
+                                    f"Staff members can only issue rewards for tasks marked with ✅ **Eligible**.",
+                                    ephemeral=True
+                                )
                         flow.selected_item = task
                         flow.selected_type = "task"
                         flow.selected_amount = safe_float(task.get("amount", 0))
@@ -4818,7 +4897,7 @@ class AddBoltsInteractiveFlow:
             justification = discord.ui.TextInput(
                 label="Reason & Justification (Required)",
                 style=discord.TextStyle.paragraph,
-                placeholder="Explain why this user qualifies for these BOLTs (min 15 characters)...",
+                placeholder="Explain why this user qualifies (min 15 chars, 3+ genuine words, no spam/mash)...",
                 required=True,
                 min_length=15,
                 max_length=500
@@ -4826,9 +4905,9 @@ class AddBoltsInteractiveFlow:
             proof_ref = discord.ui.TextInput(
                 label="Proof Link or Ticket Reference",
                 style=discord.TextStyle.short,
-                placeholder="e.g. ticket-0123, Discord message link, invite screenshot...",
+                placeholder="e.g. ticket-0123, Discord message link, message ID, or substantive explanation...",
                 required=True,
-                min_length=3,
+                min_length=4,
                 max_length=150
             )
 
@@ -4879,12 +4958,31 @@ class AddBoltsInteractiveFlow:
         is_plan = self.selected_type == "plan"
         req_text = item.get("specs_text") if is_plan else (item.get("requirement") or "Verified Task Milestone")
         log_id = indexed_logger.generate_log_id("BOLT_GRANT")
+        is_ceo = check_is_ceo(interaction)
 
-        # 1. Zero-Tolerance Self-Grant and Admin-to-Admin Grant Gate
-        if (self.target_user.id == interaction.user.id or is_admin_member(self.target_user, interaction.guild)) and not check_is_ceo(interaction):
-            is_self = bool(self.target_user.id == interaction.user.id)
-            slip_type = "SELF_GRANT_ATTEMPT" if is_self else "ADMIN_TO_ADMIN_GRANT_ATTEMPT"
-            details = f"Attempted to issue {amount:,.0f} BOLT promo code to {'self' if is_self else f'fellow administrator {self.target_user.mention}'}."
+        # 1. Zero-Tolerance Self-Grant, Admin-to-Admin Grant, and Suspected Alt Gate
+        is_self = bool(self.target_user.id == interaction.user.id)
+        is_target_admin = is_admin_member(self.target_user, interaction.guild)
+
+        target_name_lower = (self.target_user.name + " " + (getattr(self.target_user, "display_name", "") or "")).lower()
+        admin_name_clean = re.sub(r'[^a-zA-Z0-9]', '', self.admin.name.lower())
+        is_suspected_alt = (
+            not is_ceo
+            and len(admin_name_clean) >= 3
+            and admin_name_clean in target_name_lower
+            and any(term in target_name_lower for term in ["alt", "test", "bot", "second", "2nd"])
+        )
+
+        if (is_self or is_target_admin or is_suspected_alt) and not is_ceo:
+            if is_self:
+                slip_type = "SELF_GRANT_ATTEMPT"
+                details = f"Staff member attempted to issue {amount:,.0f} BOLT promo code to themselves."
+            elif is_suspected_alt:
+                slip_type = "ALT_ACCOUNT_GRANT_ATTEMPT"
+                details = f"Staff member attempted to issue {amount:,.0f} BOLT promo code to suspected personal alt account {self.target_user.mention} (`{self.target_user.name}`)."
+            else:
+                slip_type = "ADMIN_TO_ADMIN_GRANT_ATTEMPT"
+                details = f"Staff member attempted to issue {amount:,.0f} BOLT promo code to fellow administrator {self.target_user.mention}."
 
             await indexed_logger.log_staff_slip(
                 bot=bot,
@@ -4899,9 +4997,10 @@ class AddBoltsInteractiveFlow:
 
             await dm_owner_security_alert(
                 bot_instance=bot,
-                title="🚨 SECURITY ALERT: Admin Attempted BOLT Self-Grant" if is_self else "🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin BOLT Grant",
+                title=f"🚨 SECURITY ALERT: Admin {slip_type.replace('_', ' ').title()}",
                 description=(
-                    f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to generate a {amount:,.0f} BOLT promo code for {'themselves' if is_self else f'fellow administrator {self.target_user.mention}'}!**\n\n"
+                    f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) was BLOCKED from generating a {amount:,.0f} BOLT promo code!**\n\n"
+                    f"• **Violation:** {details}\n"
                     f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct'}\n"
                     f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
                     f"• **Amount:** `⚡ {amount:,.0f} BOLTs`\n"
@@ -4910,59 +5009,141 @@ class AddBoltsInteractiveFlow:
                 ),
                 fields=[
                     ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                    ("Target", f"{self.target_user.mention} (`{self.target_user.id}`)" + (" [SELF]" if is_self else " [ADMIN]"), True),
+                    ("Target", f"{self.target_user.mention} (`{self.target_user.id}`)", True),
                     ("Amount", f"⚡ {amount:,.0f} BOLTs", True),
                 ],
                 guild=interaction.guild,
             )
             err_embed = discord.Embed(
                 title="🛑 Security Violation Blocked",
-                description="Staff members are strictly prohibited from generating promo codes for themselves or other administrators. This violation has been dispatched to the Executive Abuse Channel and Server Owner.",
+                description="Staff members are strictly prohibited from generating promo codes for themselves, personal alts, or other administrators. This violation has been dispatched to the Executive Abuse Channel and Server Owner.",
                 color=0xEF4444
             )
             return await interaction.followup.send(embed=err_embed, ephemeral=True)
 
-        # 2. Heavier Enforcement on Staff Slips: Minimum Justification Length (>= 15 chars) and Proof
-        if len(justification.strip()) < 15 or len(proof_ref.strip()) < 3:
-            slip_type = "UNJUSTIFIED_BOLT_GRANT"
-            details = f"Staff member attempted to grant {amount:,.0f} BOLTs without sufficient justification or proof link (justification: '{justification[:50]}...', proof: '{proof_ref}')."
+        # 2. Task Milestone Eligibility & Already Claimed Gate
+        if not is_plan:
+            already_claimed = bool(item.get("already_claimed"))
+            is_eligible = bool(item.get("eligible"))
 
-            await indexed_logger.log_staff_slip(
-                bot=bot,
-                admin=interaction.user,
-                slip_type=slip_type,
-                details=details,
-                target=self.target_user,
-                attempted_amount=amount,
-                severity="HIGH",
-                log_id=log_id
-            )
+            # Live Discord Guild Boost check if category is boosts
+            if item.get("category") == "boosts" and interaction.guild:
+                target_member = interaction.guild.get_member(self.target_user.id)
+                if not target_member or not target_member.premium_since:
+                    is_eligible = False
 
-            await dm_owner_security_alert(
-                bot_instance=bot,
-                title="⚠️ [STAFF_SLIP] Unjustified BOLT Grant Blocked",
-                description=(
-                    f"**Staff member {interaction.user.mention} (`{interaction.user.id}`) attempted to generate a {amount:,.0f} BOLT promo code without valid justification or proof!**\n\n"
-                    f"• **Recipient:** {self.target_user.mention} (`{self.target_user.id}`)\n"
-                    f"• **Item:** `{reason}`\n"
-                    f"• **Entered Justification:** `{justification or 'None'}`\n"
-                    f"• **Entered Proof:** `{proof_ref or 'None'}`\n"
-                    f"• **Action Taken:** Blocked. Dispatched to Staff Abuse channel."
-                ),
-                fields=[
-                    ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                    ("Target", f"{self.target_user.mention} (`{self.target_user.id}`)", True),
-                    ("Amount", f"⚡ {amount:,.0f} BOLTs", True),
-                ],
-                guild=interaction.guild,
-            )
+            if already_claimed:
+                if not is_ceo:
+                    slip_type = "DUPLICATE_TASK_CLAIM_ATTEMPT"
+                    details = f"Staff member attempted to grant already claimed task milestone '{item.get('title')}' ({amount:,.0f} BOLTs) to {self.target_user.mention}."
+                    await indexed_logger.log_staff_slip(
+                        bot=bot,
+                        admin=interaction.user,
+                        slip_type=slip_type,
+                        details=details,
+                        target=self.target_user,
+                        attempted_amount=amount,
+                        severity="HIGH",
+                        log_id=log_id
+                    )
+                    await dm_owner_security_alert(
+                        bot_instance=bot,
+                        title="⚠️ [STAFF_SLIP] Duplicate Task Milestone Claim Attempt Blocked",
+                        description=(
+                            f"**Staff member {interaction.user.mention} (`{interaction.user.id}`) attempted to grant an ALREADY CLAIMED milestone to {self.target_user.mention}!**\n\n"
+                            f"• **Milestone:** `{item.get('title')}`\n"
+                            f"• **Amount:** `⚡ {amount:,.0f} BOLTs`\n"
+                            f"• **Action Taken:** Blocked. Dispatched to Staff Abuse channel."
+                        ),
+                        guild=interaction.guild,
+                    )
+                err_embed = discord.Embed(
+                    title="🛑 Milestone Already Claimed",
+                    description=f"Target user **{self.target_user.mention}** has already claimed the **{item.get('title')}** reward.\nDuplicate rewards for the same milestone cannot be issued.",
+                    color=0xEF4444
+                )
+                return await interaction.followup.send(embed=err_embed, ephemeral=True)
+
+            if not is_eligible:
+                if not is_ceo:
+                    slip_type = "INELIGIBLE_TASK_GRANT_ATTEMPT"
+                    details = f"Staff member attempted to grant unearned milestone '{item.get('title')}' ({amount:,.0f} BOLTs) to {self.target_user.mention}. Requirement: '{req_text}'."
+                    await indexed_logger.log_staff_slip(
+                        bot=bot,
+                        admin=interaction.user,
+                        slip_type=slip_type,
+                        details=details,
+                        target=self.target_user,
+                        attempted_amount=amount,
+                        severity="HIGH",
+                        log_id=log_id
+                    )
+                    await dm_owner_security_alert(
+                        bot_instance=bot,
+                        title="⚠️ [STAFF_SLIP] Ineligible Task Milestone Grant Blocked",
+                        description=(
+                            f"**Staff member {interaction.user.mention} (`{interaction.user.id}`) attempted to grant an UNEARNED milestone to {self.target_user.mention}!**\n\n"
+                            f"• **Milestone:** `{item.get('title')}`\n"
+                            f"• **Requirement:** `{req_text}`\n"
+                            f"• **Amount:** `⚡ {amount:,.0f} BOLTs`\n"
+                            f"• **Action Taken:** Blocked. Dispatched to Staff Abuse channel."
+                        ),
+                        guild=interaction.guild,
+                    )
+                err_embed = discord.Embed(
+                    title="🛑 User Ineligible for Milestone",
+                    description=(
+                        f"Target user **{self.target_user.mention}** does not meet the verified requirements for **{item.get('title')}**.\n\n"
+                        f"• **Requirement:** `{req_text}`\n"
+                        f"• Community tasks can only be issued to users who meet all milestone criteria."
+                    ),
+                    color=0xEF4444
+                )
+                return await interaction.followup.send(embed=err_embed, ephemeral=True)
+
+        # 3. Substantive Justification & Proof Validator (Applies to ALL users including CEO)
+        is_valid_reason, reason_err = validate_grant_reasons(justification, proof_ref)
+        if not is_valid_reason:
+            if not is_ceo:
+                slip_type = "UNJUSTIFIED_BOLT_GRANT"
+                details = f"Staff member attempted to grant {amount:,.0f} BOLTs with invalid justification or proof: {reason_err} (justification: '{justification[:50]}...', proof: '{proof_ref[:50]}')."
+                await indexed_logger.log_staff_slip(
+                    bot=bot,
+                    admin=interaction.user,
+                    slip_type=slip_type,
+                    details=details,
+                    target=self.target_user,
+                    attempted_amount=amount,
+                    severity="HIGH",
+                    log_id=log_id
+                )
+                await dm_owner_security_alert(
+                    bot_instance=bot,
+                    title="⚠️ [STAFF_SLIP] Unjustified BOLT Grant Blocked",
+                    description=(
+                        f"**Staff member {interaction.user.mention} (`{interaction.user.id}`) attempted to generate a {amount:,.0f} BOLT promo code without valid justification or proof!**\n\n"
+                        f"• **Recipient:** {self.target_user.mention} (`{self.target_user.id}`)\n"
+                        f"• **Item:** `{reason}`\n"
+                        f"• **Validation Error:** `{reason_err}`\n"
+                        f"• **Entered Justification:** `{justification or 'None'}`\n"
+                        f"• **Entered Proof:** `{proof_ref or 'None'}`\n"
+                        f"• **Action Taken:** Blocked. Dispatched to Staff Abuse channel."
+                    ),
+                    fields=[
+                        ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
+                        ("Target", f"{self.target_user.mention} (`{self.target_user.id}`)", True),
+                        ("Amount", f"⚡ {amount:,.0f} BOLTs", True),
+                    ],
+                    guild=interaction.guild,
+                )
 
             err_embed = discord.Embed(
-                title="🛑 Grant Blocked: Insufficient Justification / Proof",
+                title="🛑 Grant Blocked: Invalid Justification / Proof",
                 description=(
-                    "**Zero-Tolerance Enforcement:** All BOLT distributions require substantive justification (min 15 chars) and verified proof/ticket reference.\n\n"
-                    "• This incident has been logged to the **Staff Abuse Channel** (`STAFF_ABUSE_CHANNEL_ID`).\n"
-                    "• The Executive leadership has been notified via Direct Message."
+                    f"**Validation Rejected:** {reason_err}\n\n"
+                    "• **Requirement:** Explanation must contain at least 3 distinct words (no keyboard mash or placeholder laugh text).\n"
+                    "• **Proof:** Must be a valid Discord message/image URL, ticket ID (e.g. `ticket-104`), message ID, or substantive reference.\n"
+                    + ("• This incident has been logged to the **Staff Abuse Channel** (`STAFF_ABUSE_CHANNEL_ID`)." if not is_ceo else "")
                 ),
                 color=0xEF4444
             )
@@ -5046,31 +5227,47 @@ async def add_bolts(interaction: discord.Interaction, user: Union[discord.Member
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
 
-    if user.id == interaction.user.id and not check_is_ceo(interaction):
+    is_ceo = check_is_ceo(interaction)
+    target_name_lower = (user.name + " " + (getattr(user, "display_name", "") or "")).lower()
+    admin_name_clean = re.sub(r'[^a-zA-Z0-9]', '', interaction.user.name.lower())
+    is_suspected_alt = (
+        not is_ceo
+        and len(admin_name_clean) >= 3
+        and admin_name_clean in target_name_lower
+        and any(term in target_name_lower for term in ["alt", "test", "bot", "second", "2nd"])
+    )
+
+    if (user.id == interaction.user.id or is_suspected_alt) and not is_ceo:
+        is_self = bool(user.id == interaction.user.id)
+        alert_title = "🚨 SECURITY ALERT: Admin Attempted BOLT Self-Grant" if is_self else "🚨 SECURITY ALERT: Admin Attempted Alt-Account BOLT Grant"
+        err_msg = (
+            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
+            "Staff members are strictly prohibited from issuing BOLTs to themselves.\n"
+            "Staff must earn BOLTs legitimately by handling and resolving client support tickets.\n"
+            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**"
+            if is_self else
+            "🛑 **ACCESS DENIED // SUSPECTED ALT ACCOUNT DETECTED**\n\n"
+            "Staff members are strictly prohibited from issuing BOLTs to suspected personal alt accounts.\n"
+            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**"
+        )
         await dm_owner_security_alert(
             bot_instance=bot,
-            title="🚨 SECURITY ALERT: Admin Attempted BOLT Self-Grant",
+            title=alert_title,
             description=(
-                f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to grant BOLTs to themselves using `/add_bolts`!**\n\n"
+                f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to grant BOLTs to {'themselves' if is_self else f'suspected personal alt {user.mention} (`{user.name}`)'} using `/add_bolts`!**\n\n"
                 f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct Command'}\n"
                 f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
-                f"• **Violation:** Staff members are strictly prohibited from issuing BOLTs to themselves.\n"
+                f"• **Violation:** Staff members are strictly prohibited from issuing BOLTs to personal accounts.\n"
                 f"• **Action Taken:** Execution blocked immediately."
             ),
             fields=[
                 ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                ("Target User", f"{user.mention} (`{user.id}`) [SELF-GRANT]", True),
+                ("Target User", f"{user.mention} (`{user.id}`)" + (" [SELF-GRANT]" if is_self else " [ALT-ACCOUNT]"), True),
                 ("Guild", f"{interaction.guild.name if interaction.guild else 'Unknown'}", True),
             ],
             guild=interaction.guild,
         )
-        return await interaction.response.send_message(
-            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
-            "Staff members are strictly prohibited from issuing BOLTs to themselves.\n"
-            "Staff must earn BOLTs legitimately by handling and resolving client support tickets.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
-            ephemeral=True
-        )
+        return await interaction.response.send_message(err_msg, ephemeral=True)
 
     if is_admin_member(user, interaction.guild) and not check_is_ceo(interaction):
         await dm_owner_security_alert(
@@ -5215,6 +5412,21 @@ async def add_balance(
     log_embed.set_footer(text="Vertex Admin Audit Logger")
     await log_to_channel(log_embed)
 
+    # Indexed reward/balance distribution log
+    try:
+        await indexed_logger.log_balance_adjustment(
+            bot=bot,
+            admin=interaction.user,
+            target=user,
+            action="ADD",
+            amount=added_amt,
+            old_balance=old_bal,
+            new_balance=new_bal,
+            reason=reason or "Admin Credit Grant"
+        )
+    except Exception as log_err:
+        print(f"[add_balance] Indexed log error: {log_err}")
+
 
 # ─── Admin: /deduct_balance (CEO Only) ─────────────────────────────────────────
 
@@ -5315,6 +5527,21 @@ async def deduct_balance(
     log_embed.add_field(name="Reason", value=f"`{reason or 'Admin Credit Deduction'}`", inline=True)
     log_embed.set_footer(text="Vertex Admin Audit Logger")
     await log_to_channel(log_embed)
+
+    # Indexed reward/balance distribution log
+    try:
+        await indexed_logger.log_balance_adjustment(
+            bot=bot,
+            admin=interaction.user,
+            target=user,
+            action="DEDUCT",
+            amount=deducted_amt,
+            old_balance=old_bal,
+            new_balance=new_bal,
+            reason=reason or "Admin Credit Deduction"
+        )
+    except Exception as log_err:
+        print(f"[deduct_balance] Indexed log error: {log_err}")
 
 
 # ─── Admin: /set_balance (Hard Set Flow with Sequential Warnings) ─────────────

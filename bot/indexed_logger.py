@@ -87,6 +87,44 @@ async def log_bolt_grant(
 
     return await _send_to_channel(bot, channel_id, embed)
 
+async def log_balance_adjustment(
+    bot: discord.Client,
+    admin: discord.User | discord.Member,
+    target: discord.User | discord.Member,
+    action: str,  # "ADD" or "DEDUCT"
+    amount: float,
+    old_balance: float,
+    new_balance: float,
+    reason: str,
+    log_id: Optional[str] = None
+) -> bool:
+    """Dispatch manual balance modification to REWARD_DISTRIBUTION_CHANNEL_ID."""
+    if not log_id:
+        log_id = generate_log_id("BALANCE_ADJUST")
+
+    channel_id = get_channel_id("REWARD_DISTRIBUTION_CHANNEL_ID", "STAFF_REWARDS_CHANNEL_ID")
+    if not channel_id:
+        channel_id = get_channel_id("DISCORD_LOG_CHANNEL_ID")
+
+    is_add = action.upper() == "ADD"
+    color = 0x22C55E if is_add else 0xF59E0B
+    action_text = f"+⚡ {amount:,.2f} BOLTs Credited" if is_add else f"-⚡ {amount:,.2f} BOLTs Deducted"
+
+    embed = discord.Embed(
+        title=f"⚡ [BALANCE_ADJUST] [{log_id}] Manual Balance {action.capitalize()}",
+        color=color,
+        timestamp=discord.utils.utcnow()
+    )
+    embed.add_field(name="🏷️ Log Index", value=f"`{log_id}` • `[BALANCE_ADJUST]`", inline=True)
+    embed.add_field(name="👤 Executive Admin", value=f"{admin.mention} (`{admin.id}`)", inline=True)
+    embed.add_field(name="🎯 Recipient", value=f"{target.mention} (`{target.id}`)", inline=True)
+    embed.add_field(name="⚡ Modification", value=f"**{action_text}**", inline=True)
+    embed.add_field(name="📊 Balance Shift", value=f"`{old_balance:,.2f}` ➔ `⚡ {new_balance:,.2f}`", inline=True)
+    embed.add_field(name="📋 Reason Specified", value=f"`{reason}`", inline=True)
+    embed.set_footer(text=f"Vertex Executive Balance Ledger • {log_id}")
+
+    return await _send_to_channel(bot, channel_id, embed)
+
 async def log_deployment(
     bot: discord.Client,
     discord_id: str,
