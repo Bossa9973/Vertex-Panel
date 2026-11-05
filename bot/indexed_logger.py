@@ -106,9 +106,16 @@ async def log_balance_adjustment(
     if not channel_id:
         channel_id = get_channel_id("DISCORD_LOG_CHANNEL_ID")
 
-    is_add = action.upper() == "ADD"
-    color = 0x22C55E if is_add else 0xF59E0B
-    action_text = f"+⚡ {amount:,.2f} BOLTs Credited" if is_add else f"-⚡ {amount:,.2f} BOLTs Deducted"
+    act = action.upper()
+    if act == "ADD":
+        color = 0x22C55E
+        action_text = f"+⚡ {amount:,.2f} BOLTs Credited"
+    elif act == "DEDUCT":
+        color = 0xF59E0B
+        action_text = f"-⚡ {amount:,.2f} BOLTs Deducted"
+    else:
+        color = 0x8B5CF6
+        action_text = f"⚡ Hard Overwrite to {amount:,.2f} BOLTs"
 
     embed = discord.Embed(
         title=f"⚡ [BALANCE_ADJUST] [{log_id}] Manual Balance {action.capitalize()}",

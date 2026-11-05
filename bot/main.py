@@ -397,39 +397,34 @@ async def help_cmd(interaction: discord.Interaction):
     embed = discord.Embed(title="🚀 Vertex Helper | Command Center", color=0x5865F2)
     if is_admin(interaction) and check_is_ceo(interaction):
         embed.add_field(
-            name="👑 Executive & Disciplinary Commands (CEO Only)",
+            name="👑 Executive & Balance Operations (CEO Only)",
             value=(
                 "`/staff-strike @staff <strike> <reason>` — Zero-tolerance staff disciplinary enforcement (CEO Only)\n"
                 "`/staff-audit [@staff]` — Audit staff strike history and issued rewards (CEO Only)\n"
+                "`/add_bolts @user` — Issue verified Bolt rewards with live eligibility audit (CEO Only)\n"
                 "`/add_balance @user amount [reason]` — Add BOLT balance directly (CEO Only)\n"
                 "`/deduct_balance @user amount [reason]` — Deduct BOLT balance directly (CEO Only)\n"
                 "`/set_balance @user amount [reason]` — Hard set user balance with confirmation (CEO Only)\n"
+                "`/revoke_promo [@user]` — Revoke active promo codes (CEO Only)\n"
+                "`/add_invites @user amount` — Manually add invites (CEO Only)\n"
+                "`/add_messages @user amount` — Manually add messages (CEO Only)\n"
+                "`/reset_user_stats @user` — Reset stats for a user (CEO Only)\n"
+                "`/reset_all_stats` — Global wipe of ALL stats (CEO Only)\n"
+                "`/2x <action>` — Launch, inspect, or stop 2X Multiplier events (CEO Only)"
             ),
             inline=False,
         )
     if is_admin(interaction):
         embed.add_field(
-            name="🛡️ Staff & Reward Distribution (Admin Only)",
+            name="🛡️ Staff & Infrastructure Operations (Admin Only)",
             value=(
-                "`/add_bolts @user` — Verified reward distributor with live eligibility audit (Admin Only)\n"
                 "`/userinfo @user` — View full user balance, spending & servers (Admin Only)\n"
                 "`/txinfo <ref_id>` — Universal transaction inspector (Admin Only)\n"
-                "`/revoke_promo [@user]` — Revoke active promo codes (Admin Only)"
-            ),
-            inline=False,
-        )
-        embed.add_field(
-            name="⚙️ Infrastructure & Operations (Admin Only)",
-            value=(
-                "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)\n"
                 "`/restore-vm @user` — Restore user VM under active redeployment program (Staff Only)\n"
                 "`/relocate @user` — Relocate user VM to another node with owner authorization\n"
                 "`/vm-delete @user` — Staff VM deletion workflow with verification (Admin Only)\n"
                 "`/set_log_channel #channel` — Set admin action & redemption audit channel (Admin Only)\n"
-                "`/add_invites @user amount` — Manually add invites\n"
-                "`/add_messages @user amount` — Manually add messages\n"
-                "`/reset_user_stats @user` — Wipe a user's stats\n"
-                "`/reset_all_stats` — Wipe stats for EVERYONE"
+                "`vdb vm-global-redeploy` — Global VM redeployment rule setup (Head Admin / Owner)"
             ),
             inline=False,
         )
@@ -4873,10 +4868,10 @@ class AddBoltsInteractiveFlow:
         return OverviewView()
 
     async def start(self, interaction: discord.Interaction):
-        if is_admin_member(self.target_user, interaction.guild) and not check_is_ceo(interaction):
+        if not check_is_ceo(interaction):
             embed = discord.Embed(
-                title="🛑 Admin-to-Admin Credit Blocked",
-                description="Staff members are strictly prohibited from issuing BOLTs/credits to other administrators. Only the CEO / Server Owner can alter administrator balances.",
+                title="🛑 CEO Authorization Required",
+                description="Issuing BOLT promo codes (`/add_bolts`) is strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.",
                 color=0xEF4444
             )
             return await interaction.followup.send(embed=embed, ephemeral=True)
@@ -4959,6 +4954,14 @@ class AddBoltsInteractiveFlow:
         req_text = item.get("specs_text") if is_plan else (item.get("requirement") or "Verified Task Milestone")
         log_id = indexed_logger.generate_log_id("BOLT_GRANT")
         is_ceo = check_is_ceo(interaction)
+
+        if not is_ceo:
+            err_embed = discord.Embed(
+                title="🛑 CEO Authorization Required",
+                description="Issuing BOLT promo codes (`/add_bolts`) is strictly restricted to the **CEO / Server Owner**.",
+                color=0xEF4444
+            )
+            return await interaction.followup.send(embed=err_embed, ephemeral=True)
 
         # 1. Zero-Tolerance Self-Grant, Admin-to-Admin Grant, and Suspected Alt Gate
         is_self = bool(self.target_user.id == interaction.user.id)
@@ -5222,76 +5225,48 @@ class AddBoltsInteractiveFlow:
             await interaction.followup.send(embed=err_embed, ephemeral=True)
 
 
-@bot.tree.command(name="add_bolts", description="Issue verified Bolt rewards with automated anti-abuse eligibility audit (Admin Only)")
+@bot.tree.command(name="add_bolts", description="Issue verified Bolt rewards with automated anti-abuse eligibility audit (CEO Only)")
 async def add_bolts(interaction: discord.Interaction, user: Union[discord.Member, discord.User]):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
 
-    is_ceo = check_is_ceo(interaction)
-    target_name_lower = (user.name + " " + (getattr(user, "display_name", "") or "")).lower()
-    admin_name_clean = re.sub(r'[^a-zA-Z0-9]', '', interaction.user.name.lower())
-    is_suspected_alt = (
-        not is_ceo
-        and len(admin_name_clean) >= 3
-        and admin_name_clean in target_name_lower
-        and any(term in target_name_lower for term in ["alt", "test", "bot", "second", "2nd"])
-    )
+    if not check_is_ceo(interaction):
+        log_id = indexed_logger.generate_log_id("STAFF_SLIP")
+        slip_type = "UNAUTHORIZED_BOLT_COMMAND_ATTEMPT"
+        details = f"Staff member {interaction.user.mention} (`{interaction.user.id}`) attempted to execute CEO-restricted command `/add_bolts` targeting {user.mention} (`{user.id}`)."
 
-    if (user.id == interaction.user.id or is_suspected_alt) and not is_ceo:
-        is_self = bool(user.id == interaction.user.id)
-        alert_title = "🚨 SECURITY ALERT: Admin Attempted BOLT Self-Grant" if is_self else "🚨 SECURITY ALERT: Admin Attempted Alt-Account BOLT Grant"
-        err_msg = (
-            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
-            "Staff members are strictly prohibited from issuing BOLTs to themselves.\n"
-            "Staff must earn BOLTs legitimately by handling and resolving client support tickets.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**"
-            if is_self else
-            "🛑 **ACCESS DENIED // SUSPECTED ALT ACCOUNT DETECTED**\n\n"
-            "Staff members are strictly prohibited from issuing BOLTs to suspected personal alt accounts.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**"
+        await indexed_logger.log_staff_slip(
+            bot=bot,
+            admin=interaction.user,
+            slip_type=slip_type,
+            details=details,
+            target=user,
+            severity="CRITICAL",
+            log_id=log_id
         )
+
         await dm_owner_security_alert(
             bot_instance=bot,
-            title=alert_title,
+            title="🚨 SECURITY ALERT: Unauthorized /add_bolts Command Attempt",
             description=(
-                f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to grant BOLTs to {'themselves' if is_self else f'suspected personal alt {user.mention} (`{user.name}`)'} using `/add_bolts`!**\n\n"
+                f"**Staff member {interaction.user.mention} (`{interaction.user.id}`) attempted to execute `/add_bolts` targeting {user.mention} (`{user.id}`)!**\n\n"
                 f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct Command'}\n"
                 f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
-                f"• **Violation:** Staff members are strictly prohibited from issuing BOLTs to personal accounts.\n"
-                f"• **Action Taken:** Execution blocked immediately."
+                f"• **Violation:** BOLT reward generation is strictly restricted to the CEO / Server Owner.\n"
+                f"• **Action Taken:** Execution blocked immediately. Staff Slip logged to Abuse channel."
             ),
             fields=[
                 ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                ("Target User", f"{user.mention} (`{user.id}`)" + (" [SELF-GRANT]" if is_self else " [ALT-ACCOUNT]"), True),
-                ("Guild", f"{interaction.guild.name if interaction.guild else 'Unknown'}", True),
-            ],
-            guild=interaction.guild,
-        )
-        return await interaction.response.send_message(err_msg, ephemeral=True)
-
-    if is_admin_member(user, interaction.guild) and not check_is_ceo(interaction):
-        await dm_owner_security_alert(
-            bot_instance=bot,
-            title="🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin BOLT Grant",
-            description=(
-                f"**Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to grant BOLTs to fellow administrator {user.mention} (`{user.id}`) using `/add_bolts`!**\n\n"
-                f"• **Channel:** {interaction.channel.mention if interaction.channel else 'Direct Command'}\n"
-                f"• **Guild:** {interaction.guild.name if interaction.guild else 'Unknown'}\n"
-                f"• **Violation:** Administrators are strictly prohibited from granting credits/BOLTs to other administrators.\n"
-                f"• **Action Taken:** Execution blocked immediately."
-            ),
-            fields=[
-                ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                ("Target Admin", f"{user.mention} (`{user.id}`)", True),
+                ("Target User", f"{user.mention} (`{user.id}`)", True),
                 ("Guild", f"{interaction.guild.name if interaction.guild else 'Unknown'}", True),
             ],
             guild=interaction.guild,
         )
         return await interaction.response.send_message(
-            "🛑 **ACCESS DENIED // ADMIN-TO-ADMIN CREDIT FORBIDDEN**\n\n"
-            "Staff members are strictly prohibited from granting BOLTs/credits to other administrators.\n"
-            "Only the **CEO / Server Owner** is authorized to manage administrator balances.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Generating and distributing BOLT promo codes (`/add_bolts`) is strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
+            "• Staff members are not authorized to issue BOLTs or create promotional vouchers.\n"
+            "• This unauthorized execution attempt has been logged and dispatched to the Server Owner.",
             ephemeral=True
         )
 
@@ -5333,6 +5308,17 @@ async def add_balance(
         is_self = bool(user.id == interaction.user.id)
         is_target_admin = is_admin_member(user, interaction.guild)
         v_title = "🚨 SECURITY ALERT: Admin Attempted Balance Self-Grant" if is_self else ("🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin Balance Grant" if is_target_admin else "🚨 SECURITY ALERT: Unauthorized Balance Add Attempt")
+        log_id = indexed_logger.generate_log_id("STAFF_SLIP")
+        await indexed_logger.log_staff_slip(
+            bot=bot,
+            admin=interaction.user,
+            slip_type="UNAUTHORIZED_BALANCE_ADD_ATTEMPT",
+            details=f"Staff member attempted to manually add {amount:,.2f} BOLTs to {user.mention}.",
+            target=user,
+            attempted_amount=amount,
+            severity="CRITICAL",
+            log_id=log_id
+        )
         await dm_owner_security_alert(
             bot_instance=bot,
             title=v_title,
@@ -5353,7 +5339,7 @@ async def add_balance(
         return await interaction.response.send_message(
             "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
             "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
-            "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
+            "• Staff members are strictly prohibited from modifying user balances.\n"
             "• Any unauthorized attempt to tamper with user balances will trigger immediate administrative action and account suspension.\n"
             "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
             ephemeral=True
@@ -5449,6 +5435,17 @@ async def deduct_balance(
         is_self = bool(user.id == interaction.user.id)
         is_target_admin = is_admin_member(user, interaction.guild)
         v_title = "🚨 SECURITY ALERT: Unauthorized Balance Deduction Attempt"
+        log_id = indexed_logger.generate_log_id("STAFF_SLIP")
+        await indexed_logger.log_staff_slip(
+            bot=bot,
+            admin=interaction.user,
+            slip_type="UNAUTHORIZED_BALANCE_DEDUCT_ATTEMPT",
+            details=f"Staff member attempted to deduct {amount:,.2f} BOLTs from {user.mention}.",
+            target=user,
+            attempted_amount=amount,
+            severity="CRITICAL",
+            log_id=log_id
+        )
         await dm_owner_security_alert(
             bot_instance=bot,
             title=v_title,
@@ -5469,7 +5466,7 @@ async def deduct_balance(
         return await interaction.response.send_message(
             "🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\n"
             "Direct manual balance modification commands (`/add_balance`, `/deduct_balance`, `/set_balance`) are strictly restricted to the **CEO / Server Owner** to eliminate staff abuse.\n\n"
-            "• Staff members must use `/add_bolts` which verifies user eligibility (invites/boosts) with zero tolerance for manipulation.\n"
+            "• Staff members are strictly prohibited from modifying user balances.\n"
             "• Any unauthorized attempt to tamper with user balances will trigger immediate administrative action and account suspension.\n"
             "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
             ephemeral=True
@@ -5751,6 +5748,21 @@ class HardSetBalanceFlow:
         log_embed.set_footer(text="Vertex Admin Security & Audit Logger")
         await log_to_channel(log_embed)
 
+        # Indexed reward/balance distribution log
+        try:
+            await indexed_logger.log_balance_adjustment(
+                bot=bot,
+                admin=self.admin,
+                target=self.target_user,
+                action="SET",
+                amount=self.target_amount,
+                old_balance=old_bal,
+                new_balance=new_bal,
+                reason=self.reason
+            )
+        except Exception as log_err:
+            print(f"[set_balance] Indexed log error: {log_err}")
+
 
 # ─── Admin: /set_balance (CEO Only) ───────────────────────────────────────────
 
@@ -5773,6 +5785,17 @@ async def set_balance(
         is_self = bool(user.id == interaction.user.id)
         is_target_admin = is_admin_member(user, interaction.guild)
         v_title = "🚨 SECURITY ALERT: Admin Attempted Balance Self-Override" if is_self else ("🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin Balance Override" if is_target_admin else "🚨 SECURITY ALERT: Unauthorized Balance Override Attempt")
+        log_id = indexed_logger.generate_log_id("STAFF_SLIP")
+        await indexed_logger.log_staff_slip(
+            bot=bot,
+            admin=interaction.user,
+            slip_type="UNAUTHORIZED_BALANCE_SET_ATTEMPT",
+            details=f"Staff member attempted to hard set {user.mention}'s balance to {amount:,.2f} BOLTs.",
+            target=user,
+            attempted_amount=amount,
+            severity="CRITICAL",
+            log_id=log_id
+        )
         await dm_owner_security_alert(
             bot_instance=bot,
             title=v_title,
@@ -6071,7 +6094,7 @@ class RevokePromoInteractiveFlow:
         await log_to_channel(log_embed)
 
 
-@bot.tree.command(name="revoke_promo", description="Revoke an active promo code generated for a user (Admin Only)")
+@bot.tree.command(name="revoke_promo", description="Revoke an active promo code generated for a user (CEO Only)")
 @discord.app_commands.describe(
     user="Optional target user to inspect promo codes for"
 )
@@ -6082,15 +6105,22 @@ async def revoke_promo(
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied. This command is restricted to administrators.", ephemeral=True)
 
+    if not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Revoking active promo codes (`/revoke_promo`) is strictly restricted to the **CEO / Server Owner**.",
+            ephemeral=True
+        )
+
     flow = RevokePromoInteractiveFlow(admin=interaction.user, target_user=user)
     await flow.start(interaction)
 
 
-# ─── Admin: /balance (Command Group) ──────────────────────────────────────────
+# ─── Executive: /balance (Command Group - CEO Only) ───────────────────────────
 
-balance_group = discord.app_commands.Group(name="balance", description="Manage user balances and credits (Admin Only)")
+balance_group = discord.app_commands.Group(name="balance", description="Manage user balances and credits (CEO Only)")
 
-@balance_group.command(name="add", description="Add BOLTs / balance to a user account (Admin Only)")
+@balance_group.command(name="add", description="Add BOLTs / balance to a user account (CEO Only)")
 @discord.app_commands.describe(
     user="The target user to grant balance to",
     amount="Amount of BOLTs to add",
@@ -6102,9 +6132,11 @@ async def balance_add(
     amount: float,
     reason: Optional[str] = "Admin Credit Grant"
 ):
+    if not is_admin(interaction) or not check_is_ceo(interaction):
+        return await interaction.response.send_message("🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\nDirect manual balance modification commands are strictly restricted to the **CEO / Server Owner**.", ephemeral=True)
     await add_balance.callback(interaction, user=user, amount=amount, reason=reason)
 
-@balance_group.command(name="deduct", description="Deduct BOLTs / balance from a user account (Admin Only)")
+@balance_group.command(name="deduct", description="Deduct BOLTs / balance from a user account (CEO Only)")
 @discord.app_commands.describe(
     user="The target user to deduct balance from",
     amount="Amount of BOLTs to deduct",
@@ -6116,9 +6148,11 @@ async def balance_deduct(
     amount: float,
     reason: Optional[str] = "Admin Credit Deduction"
 ):
+    if not is_admin(interaction) or not check_is_ceo(interaction):
+        return await interaction.response.send_message("🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\nDirect manual balance modification commands are strictly restricted to the **CEO / Server Owner**.", ephemeral=True)
     await deduct_balance.callback(interaction, user=user, amount=amount, reason=reason)
 
-@balance_group.command(name="set", description="Hard set a user's balance with safety warnings (Admin Only)")
+@balance_group.command(name="set", description="Hard set a user's balance with safety warnings (CEO Only)")
 @discord.app_commands.describe(
     user="The target user to overwrite balance for",
     amount="Target hard balance amount (BOLTs)",
@@ -6130,51 +6164,46 @@ async def balance_set(
     amount: float,
     reason: Optional[str] = "Staff Hard Ledger Override"
 ):
+    if not is_admin(interaction) or not check_is_ceo(interaction):
+        return await interaction.response.send_message("🛑 **ACCESS DENIED // CEO AUTHORIZATION REQUIRED**\n\nDirect manual balance modification commands are strictly restricted to the **CEO / Server Owner**.", ephemeral=True)
     await set_balance.callback(interaction, user=user, amount=amount, reason=reason)
 
 bot.tree.add_command(balance_group)
 
 
-# ─── Admin: /add_messages ─────────────────────────────────────────────────────
+# ─── Executive: /add_messages (CEO Only) ──────────────────────────────────────
 
-@bot.tree.command(name="add_messages", description="Add messages to a user (Admin Only)")
+@bot.tree.command(name="add_messages", description="Add messages to a user (CEO Only)")
 async def add_messages(interaction: discord.Interaction, user: Union[discord.Member, discord.User], amount: int):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied", ephemeral=True)
-    if user.id == interaction.user.id and not check_is_ceo(interaction):
+    if not check_is_ceo(interaction):
+        slip_type = "UNAUTHORIZED_STAT_MODIFICATION"
+        details = f"Staff member attempted to add {amount:,} messages to {user.mention} using `/add_messages`."
+        log_id = indexed_logger.generate_log_id("STAFF_SLIP")
+        await indexed_logger.log_staff_slip(
+            bot=bot,
+            admin=interaction.user,
+            slip_type=slip_type,
+            details=details,
+            target=user,
+            severity="HIGH",
+            log_id=log_id
+        )
         await dm_owner_security_alert(
             bot_instance=bot,
-            title="🚨 SECURITY ALERT: Admin Attempted Message Self-Grant",
-            description=f"Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to add {amount:,} messages to themselves using `/add_messages`.",
+            title="🚨 SECURITY ALERT: Unauthorized /add_messages Attempt",
+            description=f"Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to add {amount:,} messages to {user.mention} (`{user.id}`) using `/add_messages`.",
             fields=[
                 ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                ("Target User", f"{user.mention} (`{user.id}`) [SELF]", True),
+                ("Target User", f"{user.mention} (`{user.id}`)", True),
                 ("Amount", f"+{amount:,} messages", True),
             ],
             guild=interaction.guild,
         )
         return await interaction.response.send_message(
-            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
-            "Staff members cannot add messages to their own account.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
-            ephemeral=True
-        )
-    if is_admin_member(user, interaction.guild) and not check_is_ceo(interaction):
-        await dm_owner_security_alert(
-            bot_instance=bot,
-            title="🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin Message Grant",
-            description=f"Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to add {amount:,} messages to fellow administrator {user.mention} (`{user.id}`) using `/add_messages`.",
-            fields=[
-                ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                ("Target Admin", f"{user.mention} (`{user.id}`)", True),
-                ("Amount", f"+{amount:,} messages", True),
-            ],
-            guild=interaction.guild,
-        )
-        return await interaction.response.send_message(
-            "🛑 **ACCESS DENIED // ADMIN-TO-ADMIN STAT FORBIDDEN**\n\n"
-            "Staff members cannot add messages to another administrator's account.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Modifying user message statistics (`/add_messages`) is strictly restricted to the **CEO / Server Owner**.",
             ephemeral=True
         )
     try:
@@ -6194,46 +6223,39 @@ async def add_messages(interaction: discord.Interaction, user: Union[discord.Mem
     except Exception as e:
         await interaction.response.send_message(f"❌ Error: {e}", ephemeral=True)
 
-# ─── Admin: /add_invites ──────────────────────────────────────────────────────
+# ─── Executive: /add_invites (CEO Only) ───────────────────────────────────────
 
-@bot.tree.command(name="add_invites", description="Add invites to a user (Admin Only)")
+@bot.tree.command(name="add_invites", description="Add invites to a user (CEO Only)")
 async def add_invites(interaction: discord.Interaction, user: Union[discord.Member, discord.User], amount: int):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied", ephemeral=True)
-    if user.id == interaction.user.id and not check_is_ceo(interaction):
+    if not check_is_ceo(interaction):
+        slip_type = "UNAUTHORIZED_STAT_MODIFICATION"
+        details = f"Staff member attempted to add {amount:,} invites to {user.mention} using `/add_invites`."
+        log_id = indexed_logger.generate_log_id("STAFF_SLIP")
+        await indexed_logger.log_staff_slip(
+            bot=bot,
+            admin=interaction.user,
+            slip_type=slip_type,
+            details=details,
+            target=user,
+            severity="HIGH",
+            log_id=log_id
+        )
         await dm_owner_security_alert(
             bot_instance=bot,
-            title="🚨 SECURITY ALERT: Admin Attempted Invite Self-Grant",
-            description=f"Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to add {amount:,} invites to themselves using `/add_invites`.",
+            title="🚨 SECURITY ALERT: Unauthorized /add_invites Attempt",
+            description=f"Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to add {amount:,} invites to {user.mention} (`{user.id}`) using `/add_invites`.",
             fields=[
                 ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                ("Target User", f"{user.mention} (`{user.id}`) [SELF]", True),
+                ("Target User", f"{user.mention} (`{user.id}`)", True),
                 ("Amount", f"+{amount:,} invites", True),
             ],
             guild=interaction.guild,
         )
         return await interaction.response.send_message(
-            "🛑 **ACCESS DENIED // SELF-GRANT FORBIDDEN**\n\n"
-            "Staff members cannot add invites to their own account.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
-            ephemeral=True
-        )
-    if is_admin_member(user, interaction.guild) and not check_is_ceo(interaction):
-        await dm_owner_security_alert(
-            bot_instance=bot,
-            title="🚨 SECURITY ALERT: Admin Attempted Admin-to-Admin Invite Grant",
-            description=f"Administrator {interaction.user.mention} (`{interaction.user.id}`) attempted to add {amount:,} invites to fellow administrator {user.mention} (`{user.id}`) using `/add_invites`.",
-            fields=[
-                ("Acting Admin", f"{interaction.user.mention} (`{interaction.user.id}`)", True),
-                ("Target Admin", f"{user.mention} (`{user.id}`)", True),
-                ("Amount", f"+{amount:,} invites", True),
-            ],
-            guild=interaction.guild,
-        )
-        return await interaction.response.send_message(
-            "🛑 **ACCESS DENIED // ADMIN-TO-ADMIN STAT FORBIDDEN**\n\n"
-            "Staff members cannot add invites to another administrator's account.\n"
-            "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Modifying user invite statistics (`/add_invites`) is strictly restricted to the **CEO / Server Owner**.",
             ephemeral=True
         )
     try:
@@ -6253,12 +6275,18 @@ async def add_invites(interaction: discord.Interaction, user: Union[discord.Memb
     except Exception as e:
         await interaction.response.send_message(f"❌ Error: {e}", ephemeral=True)
 
-# ─── Admin: /reset_user_stats ─────────────────────────────────────────────────
+# ─── Executive: /reset_user_stats (CEO Only) ──────────────────────────────────
 
-@bot.tree.command(name="reset_user_stats", description="Reset stats for a specific user (Admin Only)")
+@bot.tree.command(name="reset_user_stats", description="Reset stats for a specific user (CEO Only)")
 async def reset_user_stats(interaction: discord.Interaction, user: Union[discord.Member, discord.User]):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied.", ephemeral=True)
+    if not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Resetting user statistics (`/reset_user_stats`) is strictly restricted to the **CEO / Server Owner**.",
+            ephemeral=True
+        )
     try:
         await panel_api.admin_reset_user(str(user.id))
         await interaction.response.send_message(f"✅ Stats reset for {user.mention}.", ephemeral=True)
@@ -6275,12 +6303,18 @@ async def reset_user_stats(interaction: discord.Interaction, user: Union[discord
     except Exception as e:
         await interaction.response.send_message(f"❌ Error: {e}", ephemeral=True)
 
-# ─── Admin: /reset_all_stats ──────────────────────────────────────────────────
+# ─── Executive: /reset_all_stats (CEO Only) ───────────────────────────────────
 
-@bot.tree.command(name="reset_all_stats", description="WIPE stats for ALL users (Admin Only)")
+@bot.tree.command(name="reset_all_stats", description="WIPE stats for ALL users (CEO Only)")
 async def reset_all_stats(interaction: discord.Interaction):
     if not is_admin(interaction):
         return await interaction.response.send_message("❌ Access Denied.", ephemeral=True)
+    if not check_is_ceo(interaction):
+        return await interaction.response.send_message(
+            "🛑 **ACCESS DENIED // CEO RESTRICTED COMMAND**\n\n"
+            "Executing a global wipe of all statistics (`/reset_all_stats`) is strictly restricted to the **CEO / Server Owner**.",
+            ephemeral=True
+        )
     await interaction.response.defer(ephemeral=True)
     try:
         await panel_api.admin_reset_all()
@@ -6288,7 +6322,7 @@ async def reset_all_stats(interaction: discord.Interaction):
 
         log_embed = discord.Embed(
             title="🚨 [Audit Log] ALL STATS WIPED",
-            description="An administrator has executed a global wipe of all message and invite stats.",
+            description="An executive administrator has executed a global wipe of all message and invite stats.",
             color=0xEF4444,
             timestamp=discord.utils.utcnow()
         )
