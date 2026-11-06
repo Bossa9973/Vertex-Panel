@@ -7100,6 +7100,126 @@ class BotApiController extends Controller
 
         return response()->json(['ok' => true]);
     }
+
+    /**
+     * GET /api/bot/admin/failed-install-servers/{discordId}
+     * Returns all servers with status = 'install_failed' for a given Discord user.
+     */
+    public function getFailedInstallServers(string $discordId): JsonResponse
+    {
+        $user = User::where('discord_id', $discordId)->first();
+        if (!$user) {
+            return response()->json([
+                'ok'      => false,
+                'error'   => 'Discord account is not linked to any Vertex Panel user.',
+                'servers' => [],
+            ], 404);
+        }
+
+        $failedServers = Server::with(['node.location'])
+            ->where('user_id', $user->id)
+            ->where('status', Status::INSTALL_FAILED->value)
+            ->orderBy('id', 'desc')
+            ->get();
+
+        $servers = $failedServers->map(function (Server $srv) {
+            $ramMb = $srv->memory > 100000 ? (int) round($srv->memory / (1024 * 1024)) : (int) $srv->memory;
+            $diskMb = $srv->disk > 100000 ? (int) round($srv->disk / (1024 * 1024)) : (int) $srv->disk;
+            $node = $srv->node;
+
+            return [
+                'id'         => $srv->id,
+                'uuid_short' => $srv->uuid_short,
+                'vmid'       => $srv->vmid,
+                'name'       => $srv->name,
+                'hostname'   => $srv->hostname,
+                'status'     => $srv->status,
+                'node_id'    => $srv->node_id,
+                'node_name'  => $node?->name ?? 'Primary Node',
+                'memory_mb'  => $ramMb,
+                'cpu_cores'  => (float) $srv->cpu,
+                'disk_mb'    => $diskMb,
+                'created_at' => $srv->created_at?->toIso8601String(),
+            ];
+        });
+
+        return response()->json([
+            'ok'      => true,
+            'user'    => [
+                'id'         => $user->id,
+                'name'       => $user->name,
+                'email'      => $user->email,
+                'discord_id' => $user->discord_id,
+            ],
+            'servers' => $servers->values(),
+        ]);
+    }
+
+    /**
+     * POST /api/bot/admin/reset-failed-status
+     * Resets status from 'install_failed' to null (ready/working) for specified servers.
+     */
+    public function resetFailedServerStatus(Request $request): JsonResponse
+    {
+        $request->validate([
+            'discord_id'   => 'required|string',
+            'server_ids'   => 'nullable|array',
+            'server_ids.*' => 'integer',
+            'reset_all'    => 'nullable|boolean',
+        ]);
+
+        $discordId = $request->input('discord_id');
+        $serverIds = $request->input('server_ids', []);
+        $resetAll  = (bool) $request->input('reset_all', false);
+
+        $user = User::where('discord_id', $discordId)->first();
+        if (!$user) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Discord account is not linked to any Vertex Panel user.',
+            ], 404);
+        }
+
+        $query = Server::where('user_id', $user->id)
+            ->where('status', Status::INSTALL_FAILED->value);
+
+        if (!$resetAll && !empty($serverIds)) {
+            $query->whereIn('id', $serverIds);
+        }
+
+        $servers = $query->get();
+
+        if ($servers->isEmpty()) {
+            return response()->json([
+                'ok'      => false,
+                'error'   => 'No servers with install_failed status were found to reset.',
+                'fixed'   => [],
+            ], 404);
+        }
+
+        $fixedServers = [];
+        foreach ($servers as $server) {
+            $server->update(['status' => null]);
+            $fixedServers[] = [
+                'id'      => $server->id,
+                'vmid'    => $server->vmid,
+                'name'    => $server->name,
+                'node_id' => $server->node_id,
+            ];
+        }
+
+        Log::info("Admin via Discord Bot reset install_failed status to ready for " . count($fixedServers) . " server(s) owned by User #{$user->id} ({$user->name}).", [
+            'fixed_servers' => $fixedServers,
+            'discord_id'    => $discordId,
+        ]);
+
+        return response()->json([
+            'ok'            => true,
+            'message'       => 'Successfully reset status to ready for ' . count($fixedServers) . ' server(s).',
+            'fixed_count'   => count($fixedServers),
+            'fixed_servers' => $fixedServers,
+        ]);
+    }
 }
 
 

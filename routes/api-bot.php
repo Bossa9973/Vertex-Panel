@@ -141,5 +141,10 @@ Route::post('/booster/secure',          [BotApiController::class, 'secureBooster
 Route::get('/owner-alerts/pending',     [BotApiController::class, 'getPendingOwnerAlerts']);
 Route::post('/owner-alerts/mark-sent',  [BotApiController::class, 'markOwnerAlertSent']);
 
+// ── Server Status Fix (for /fix-status slash command) ────────────────────────
+Route::get('/admin/failed-install-servers/{discordId}', [BotApiController::class, 'getFailedInstallServers']);
+Route::post('/admin/reset-failed-status',                [BotApiController::class, 'resetFailedServerStatus']);
+
+
 
 

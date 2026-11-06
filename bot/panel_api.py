@@ -1075,6 +1075,40 @@ async def get_staff_ticket_stats(discord_id: str) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+# ─── Failed Install Server Fix System ──────────────────────────────────────────
+
+async def get_failed_install_servers(discord_id: str) -> dict:
+    """
+    Retrieve all servers with install_failed status for a given Discord user.
+    """
+    try:
+        return await _get(f"/admin/failed-install-servers/{discord_id}")
+    except Exception as e:
+        print(f"[panel_api] get_failed_install_servers failed for {discord_id}: {e}")
+        return {"ok": False, "error": str(e), "servers": []}
+
+
+async def reset_failed_server_status(
+    discord_id: str,
+    server_ids: list[int] | None = None,
+    reset_all: bool = False
+) -> dict:
+    """
+    Reset status from install_failed to ready (null) for specified server(s) or all.
+    """
+    try:
+        payload = {
+            "discord_id": discord_id,
+            "server_ids": server_ids or [],
+            "reset_all": reset_all,
+        }
+        return await _post("/admin/reset-failed-status", payload)
+    except Exception as e:
+        print(f"[panel_api] reset_failed_server_status failed for {discord_id}: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+
 
 
 

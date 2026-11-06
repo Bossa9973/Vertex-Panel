@@ -98,10 +98,12 @@ class ServerUpgradeController extends Controller
                 ->first();
         }
 
-        if ($server->plan_tier === 'paid') {
-            $currentPrice = $currentPlan ? (float) $currentPlan->price : 10.00;
+        if ($currentPlan) {
+            $currentPrice = (float) $currentPlan->price;
+        } elseif ($server->plan_tier === 'paid') {
+            $currentPrice = 10.00;
         } else {
-            $currentPrice = 0.0; // Free tier
+            $currentPrice = 0.0;
         }
 
         // Fetch all plans ordered by price, ensuring defaults exist
@@ -148,22 +150,16 @@ class ServerUpgradeController extends Controller
             // Must offer some spec improvement
             $hasSpecImprovement = ($plan->cpu > $currentCpu) || ($plan->ram > $currentRamMb) || ($plan->disk > $currentDiskGb);
 
-            if ($server->plan_tier === 'paid') {
+            if ($currentPrice > 0) {
                 return ((float) $plan->price > $currentPrice) || $hasSpecImprovement;
             }
 
-            // For free servers, any paid plan is an eligible upgrade
-            return true;
+            return $hasSpecImprovement;
         })->values();
 
         // Format upgrade plans with delta calculations
-        $formattedUpgradePlans = $eligiblePlans->map(function (VpsPlan $plan) use ($server, $currentPrice, $currentCpu, $currentRamMb, $currentDiskGb) {
-            if ($server->plan_tier === 'paid') {
-                $cost = max(0.0, (float) $plan->price - $currentPrice);
-            } else {
-                // Free server upgrading to paid tier: pays target plan price
-                $cost = (float) $plan->price;
-            }
+        $formattedUpgradePlans = $eligiblePlans->map(function (VpsPlan $plan) use ($currentPrice, $currentCpu, $currentRamMb, $currentDiskGb) {
+            $cost = max(0.0, (float) $plan->price - $currentPrice);
 
             return [
                 'id'           => $plan->id,
@@ -240,21 +236,24 @@ class ServerUpgradeController extends Controller
         $currentDiskGb = max(10, $currentDiskGb);
 
         // Current price
-        $currentPrice = 0.0;
-        if ($server->plan_tier === 'paid') {
-            $currentPlan = null;
-            if (!empty($server->description) && preg_match('/Plan:\s*([^|]+)/i', $server->description, $matches)) {
-                $planName = trim($matches[1]);
-                $currentPlan = VpsPlan::whereRaw('LOWER(name) = ?', [strtolower($planName)])->first();
-            }
+        $currentPlan = null;
+        if (!empty($server->description) && preg_match('/Plan:\s*([^|]+)/i', $server->description, $matches)) {
+            $planName = trim($matches[1]);
+            $currentPlan = VpsPlan::whereRaw('LOWER(name) = ?', [strtolower($planName)])->first();
+        }
 
-            if (!$currentPlan && $currentRamMb > 0) {
-                $currentPlan = VpsPlan::where('ram', '<=', $currentRamMb)
-                    ->orderBy('ram', 'desc')
-                    ->first();
-            }
+        if (!$currentPlan && $currentRamMb > 0) {
+            $currentPlan = VpsPlan::where('ram', '<=', $currentRamMb)
+                ->orderBy('ram', 'desc')
+                ->first();
+        }
 
-            $currentPrice = $currentPlan ? (float) $currentPlan->price : 10.00;
+        if ($currentPlan) {
+            $currentPrice = (float) $currentPlan->price;
+        } elseif ($server->plan_tier === 'paid') {
+            $currentPrice = 10.00;
+        } else {
+            $currentPrice = 0.0;
         }
 
         // Check disk shrinking constraint
@@ -265,9 +264,7 @@ class ServerUpgradeController extends Controller
         }
 
         // Calculate upgrade cost
-        $upgradeCost = ($server->plan_tier !== 'paid')
-            ? (float) $targetPlan->price
-            : max(0.0, (float) $targetPlan->price - $currentPrice);
+        $upgradeCost = max(0.0, (float) $targetPlan->price - $currentPrice);
 
         // Check user balance upfront
         if ((float) $user->credits < $upgradeCost) {
@@ -319,10 +316,10 @@ class ServerUpgradeController extends Controller
 
                 $wasSuspended = ($server->status === 'suspended');
 
-                // Upgrading to a paid plan transitions the server to 'paid' tier:
-                // Clears 72-hour activity renewal requirement, resets reactivation steps, and gives 30 days validity.
-                if ((float) $targetPlan->price > 0 || $upgradeCost > 0 || $server->plan_tier === 'paid') {
-                    $server->plan_tier = 'paid';
+                // Upgrading with BOLTs does NOT switch servers to paid tier.
+                // Servers strictly retain their existing plan_tier (free tier remains free).
+                if ($server->plan_tier === 'paid') {
+                    // Retain paid tier: exempt from 72-hour activity timer
                     $server->activity_expires_at = null;
                     $server->reactivation_codes_completed = 0;
 
@@ -333,6 +330,17 @@ class ServerUpgradeController extends Controller
                     if ($wasSuspended) {
                         $server->status       = null;
                         $server->suspended_at = null;
+                    }
+                } else {
+                    // Free tier servers: preserve free tier status and activity requirements
+                    $server->plan_tier = 'free';
+
+                    // Ensure activity expiration timer remains active
+                    if (!$server->activity_expires_at) {
+                        $server->activity_expires_at = Carbon::now()->addHours(72);
+                    }
+                    if (!$server->expires_at) {
+                        $server->expires_at = $server->activity_expires_at;
                     }
                 }
 
@@ -384,8 +392,8 @@ class ServerUpgradeController extends Controller
             $updatedUser   = $result['fresh_user'];
             $wasSuspended  = $result['was_suspended'];
 
-            // Unsuspend in Proxmox if it was previously suspended
-            if ($wasSuspended) {
+            // Unsuspend in Proxmox if it was previously suspended AND is on paid tier
+            if ($wasSuspended && $updatedServer->plan_tier === 'paid') {
                 try {
                     app(ServerSuspensionService::class)
                         ->toggle($updatedServer, SuspensionAction::UNSUSPEND);
@@ -402,14 +410,16 @@ class ServerUpgradeController extends Controller
                 Log::error("Failed syncing build modification in Proxmox for server #{$updatedServer->id}: " . $pe->getMessage());
             }
 
-            // Always automatically restart VM so new CPU, RAM, and expanded disk take effect immediately
+            // Always automatically restart VM so new CPU, RAM, and expanded disk take effect immediately (only if not suspended)
             $rebootInitiated = false;
-            try {
-                $power = app(ProxmoxPowerRepository::class);
-                $power->setServer($updatedServer)->send(PowerAction::RESTART);
-                $rebootInitiated = true;
-            } catch (\Throwable $pwe) {
-                Log::warning("Could not automatically reboot server #{$updatedServer->id} after upgrade: " . $pwe->getMessage());
+            if (!$updatedServer->isSuspended()) {
+                try {
+                    $power = app(ProxmoxPowerRepository::class);
+                    $power->setServer($updatedServer)->send(PowerAction::RESTART);
+                    $rebootInitiated = true;
+                } catch (\Throwable $pwe) {
+                    Log::warning("Could not automatically reboot server #{$updatedServer->id} after upgrade: " . $pwe->getMessage());
+                }
             }
 
             return response()->json([
