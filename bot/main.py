@@ -4765,6 +4765,393 @@ async def regive_prefix_cmd(ctx: commands.Context, user: Optional[discord.Member
     await ctx.send(embed=embed, view=view)
 
 
+# ─── CEO Command: adopt-vm (vdb adopt-vm & /adopt-vm) ─────────────────────────
+
+class CeoAdoptVmConfirmView(discord.ui.View):
+    def __init__(
+        self,
+        admin: Union[discord.Member, discord.User],
+        node_id: int,
+        vmid: int,
+        target_user_id: Optional[int],
+        target_discord_id: Optional[str],
+        name: Optional[str],
+        custom_expiry_days: Optional[int],
+        plan_tier: Optional[str],
+        inspection: dict
+    ):
+        super().__init__(timeout=180)
+        self.admin = admin
+        self.node_id = node_id
+        self.vmid = vmid
+        self.target_user_id = target_user_id
+        self.target_discord_id = target_discord_id
+        self.name = name
+        self.custom_expiry_days = custom_expiry_days
+        self.plan_tier = plan_tier
+        self.inspection = inspection
+
+    @discord.ui.button(label="Adopt & Bind VM", style=discord.ButtonStyle.green, emoji="⚡")
+    async def confirm_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_ceo_user(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ Access Denied: CEO only.", ephemeral=True)
+
+        await interaction.response.defer(ephemeral=False)
+
+        res = await panel_api.adopt_execute_vm(
+            admin_discord_id=str(interaction.user.id),
+            node_id=self.node_id,
+            vmid=self.vmid,
+            target_user_id=self.target_user_id,
+            target_discord_id=self.target_discord_id,
+            name=self.name,
+            custom_expiry_days=self.custom_expiry_days,
+            override_quota=True,
+            plan_tier=self.plan_tier
+        )
+
+        if not res.get("ok"):
+            err_embed = discord.Embed(
+                title="❌ VM Adoption Failed",
+                description=f"**Error:** {res.get('error', 'Unknown failure')}",
+                color=0xEF4444
+            )
+            return await interaction.followup.send(embed=err_embed)
+
+        srv = res.get("server") or {}
+        success_embed = discord.Embed(
+            title="✅ Proxmox VM Adopted Successfully",
+            description=(
+                f"Proxmox VM **#{srv.get('vmid')}** has been successfully adopted and bound to the panel.\n"
+                f"Existing virtual disks, operating system, and user data were preserved intact.\n\n"
+                f"• **Server Name:** `{srv.get('name')}`\n"
+                f"• **Server Slug / UUID:** `{srv.get('uuid_short')}`\n"
+                f"• **Assigned IP:** `{srv.get('ip')}`\n"
+                f"• **Hypervisor Node:** `{srv.get('node_name')}`\n"
+                f"• **Recipient Account:** **{srv.get('user_name')}** ({srv.get('user_email')})\n"
+                f"• **Tier:** `{srv.get('plan_tier', 'free').upper()}`\n"
+                f"• **Expiration Date:** `{srv.get('expires_at', 'None')}`\n"
+            ),
+            color=0x10B981
+        )
+        success_embed.set_footer(text=f"Executed by CEO {interaction.user.name}")
+        await interaction.edit_original_response(embed=success_embed, view=None)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, emoji="❌")
+    async def cancel_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_ceo_user(interaction.user, interaction.guild):
+            return await interaction.response.send_message("❌ Access Denied.", ephemeral=True)
+        await interaction.response.edit_message(content="🛑 VM adoption canceled.", embed=None, view=None)
+
+
+class CeoAdoptVmModal(discord.ui.Modal, title="⚡ CEO: Adopt Proxmox VM"):
+    node_id_input = discord.ui.TextInput(
+        label="Node ID",
+        placeholder="e.g. 1 (Destination Proxmox Node)",
+        required=True,
+        max_length=6
+    )
+    vmid_input = discord.ui.TextInput(
+        label="Proxmox VMID",
+        placeholder="e.g. 104 (Existing VMID on Proxmox)",
+        required=True,
+        max_length=10
+    )
+    user_input = discord.ui.TextInput(
+        label="Target User (ID, Discord ID, or Email)",
+        placeholder="Leave blank to use original owner from archive",
+        required=False,
+        max_length=64
+    )
+    custom_expiry_input = discord.ui.TextInput(
+        label="Custom Expiry in Days (Optional)",
+        placeholder="e.g. 30 (Leave blank for default)",
+        required=False,
+        max_length=5
+    )
+    custom_name_input = discord.ui.TextInput(
+        label="Custom Server Name (Optional)",
+        placeholder="Leave blank to use Proxmox / Archive name",
+        required=False,
+        max_length=40
+    )
+
+    def __init__(self, admin: Union[discord.Member, discord.User]):
+        super().__init__()
+        self.admin = admin
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=False)
+
+        try:
+            node_id = int(str(self.node_id_input.value).strip())
+            vmid = int(str(self.vmid_input.value).strip())
+        except ValueError:
+            return await interaction.followup.send("❌ Node ID and VMID must be valid numbers.", ephemeral=True)
+
+        user_raw = str(self.user_input.value).strip() if self.user_input.value else ""
+        target_user_id = None
+        target_discord_id = None
+
+        if user_raw:
+            if user_raw.startswith("<@") and user_raw.endswith(">"):
+                target_discord_id = re.sub(r"[^0-9]", "", user_raw)
+            elif user_raw.isdigit() and len(user_raw) > 12:
+                target_discord_id = user_raw
+            elif user_raw.isdigit():
+                target_user_id = int(user_raw)
+            else:
+                target_discord_id = user_raw
+
+        expiry_days = None
+        if self.custom_expiry_input.value and str(self.custom_expiry_input.value).strip().isdigit():
+            expiry_days = int(str(self.custom_expiry_input.value).strip())
+
+        name = str(self.custom_name_input.value).strip() if self.custom_name_input.value else None
+
+        # Live inspection
+        inspect_res = await panel_api.adopt_inspect_vm(
+            admin_discord_id=str(interaction.user.id),
+            node_id=node_id,
+            vmid=vmid,
+            target_user_id=target_user_id,
+            target_discord_id=target_discord_id
+        )
+
+        if not inspect_res.get("ok"):
+            err_embed = discord.Embed(
+                title="❌ Proxmox Inspection Failed",
+                description=f"**Error:** {inspect_res.get('error', 'VM not found or unreachable')}",
+                color=0xEF4444
+            )
+            return await interaction.followup.send(embed=err_embed)
+
+        specs = inspect_res.get("specs") or {}
+        node_info = inspect_res.get("node") or {}
+        archive_info = inspect_res.get("archive") or {}
+        target_user_info = inspect_res.get("target_user") or {}
+        quota = inspect_res.get("quota") or {}
+        ipam = inspect_res.get("ipam") or {}
+
+        quota_str = "✅ Within Limits"
+        if quota.get("exceeded"):
+            quota_str = f"⚠️ **OVER QUOTA** ({quota.get('warning')})\n*CEO override will be applied upon confirmation.*"
+
+        ip_str = "Next free IP in node pool"
+        if ipam.get("previous_ip_available"):
+            ip_str = f"Preserving previous IP: `{ipam.get('previous_ip')}`"
+
+        preview_embed = discord.Embed(
+            title="⚡ CEO VM Adoption Preview",
+            description=(
+                f"Ready to bind Proxmox VM **#{vmid}** to panel account.\n\n"
+                f"• **Node:** `{node_info.get('name')}` (ID: {node_id})\n"
+                f"• **Proxmox VM Name:** `{inspect_res.get('proxmox_name')}`\n"
+                f"• **Power State:** `{inspect_res.get('power_status')}`\n"
+                f"• **Hardware Specs:** `{specs.get('cpu')} vCPU` • `{specs.get('memory_mb')} MB RAM` • `{specs.get('disk_gb')} GB SSD`\n"
+                f"• **Recipient User:** **{target_user_info.get('name', 'N/A')}** ({target_user_info.get('email', 'N/A')})\n"
+                f"• **IP Allocation:** {ip_str}\n"
+                f"• **Expiry:** `{expiry_days or 30} Days`\n"
+                f"• **Quota Status:** {quota_str}\n"
+            ),
+            color=0x8B5CF6
+        )
+        preview_embed.set_footer(text="Click 'Adopt & Bind VM' to complete binding.")
+
+        confirm_view = CeoAdoptVmConfirmView(
+            admin=interaction.user,
+            node_id=node_id,
+            vmid=vmid,
+            target_user_id=target_user_info.get("id"),
+            target_discord_id=target_user_info.get("discord_id"),
+            name=name or inspect_res.get("proxmox_name"),
+            custom_expiry_days=expiry_days,
+            plan_tier=archive_info.get("plan_tier") or "free",
+            inspection=inspect_res
+        )
+
+        await interaction.followup.send(embed=preview_embed, view=confirm_view)
+
+
+@bot.command(name="adopt-vm")
+async def adopt_vm_prefix_cmd(
+    ctx: commands.Context,
+    node_id: Optional[int] = None,
+    vmid: Optional[int] = None,
+    user: Optional[Union[discord.Member, discord.User, str]] = None
+):
+    """
+    CEO command to adopt an existing Proxmox VM and bind it to a user account.
+    Usage: vdb adopt-vm or vdb adopt-vm <node_id> <vmid> [@user]
+    """
+    if not is_ceo_user(ctx.author, ctx.guild):
+        return await ctx.send("❌ Access Denied: This command is CEO-only.", delete_after=5)
+
+    if node_id is None or vmid is None:
+        modal_trigger_embed = discord.Embed(
+            title="⚡ CEO: Adopt Proxmox VM",
+            description=(
+                "Re-link and adopt an existing Virtual Machine still present on a Proxmox hypervisor "
+                "into a panel user account without losing data.\n\n"
+                "Click the button below to open the setup form, or run:\n"
+                "`vdb adopt-vm <node_id> <vmid> [@user]`"
+            ),
+            color=0x8B5CF6
+        )
+        modal_trigger_embed.set_footer(text="CEO Executive Action • Vertex Virtualization Engine")
+
+        class OpenModalView(discord.ui.View):
+            def __init__(self, admin: Union[discord.Member, discord.User]):
+                super().__init__(timeout=120)
+                self.admin = admin
+
+            @discord.ui.button(label="Open Adoption Form", style=discord.ButtonStyle.primary, emoji="📋")
+            async def open_modal(self, interaction: discord.Interaction, button: discord.ui.Button):
+                if not is_ceo_user(interaction.user, interaction.guild):
+                    return await interaction.response.send_message("❌ Access Denied: CEO only.", ephemeral=True)
+                modal = CeoAdoptVmModal(admin=interaction.user)
+                await interaction.response.send_modal(modal)
+
+        return await ctx.send(embed=modal_trigger_embed, view=OpenModalView(admin=ctx.author))
+
+    # Fast direct arguments path
+    target_user_id = None
+    target_discord_id = None
+    if user:
+        if isinstance(user, (discord.Member, discord.User)):
+            target_discord_id = str(user.id)
+        elif str(user).isdigit() and len(str(user)) > 12:
+            target_discord_id = str(user)
+        elif str(user).isdigit():
+            target_user_id = int(user)
+        else:
+            target_discord_id = str(user)
+
+    inspect_res = await panel_api.adopt_inspect_vm(
+        admin_discord_id=str(ctx.author.id),
+        node_id=node_id,
+        vmid=vmid,
+        target_user_id=target_user_id,
+        target_discord_id=target_discord_id
+    )
+
+    if not inspect_res.get("ok"):
+        return await ctx.send(f"❌ Inspection failed: {inspect_res.get('error', 'VM not found')}")
+
+    specs = inspect_res.get("specs") or {}
+    node_info = inspect_res.get("node") or {}
+    archive_info = inspect_res.get("archive") or {}
+    target_user_info = inspect_res.get("target_user") or {}
+    quota = inspect_res.get("quota") or {}
+
+    quota_str = "✅ Within Limits"
+    if quota.get("exceeded"):
+        quota_str = f"⚠️ **OVER QUOTA** ({quota.get('warning')})\n*CEO override will be applied upon confirmation.*"
+
+    preview_embed = discord.Embed(
+        title="⚡ CEO VM Adoption Preview",
+        description=(
+            f"Ready to bind Proxmox VM **#{vmid}** to panel account.\n\n"
+            f"• **Node:** `{node_info.get('name')}` (ID: {node_id})\n"
+            f"• **Proxmox VM Name:** `{inspect_res.get('proxmox_name')}`\n"
+            f"• **Power State:** `{inspect_res.get('power_status')}`\n"
+            f"• **Hardware Specs:** `{specs.get('cpu')} vCPU` • `{specs.get('memory_mb')} MB RAM` • `{specs.get('disk_gb')} GB SSD`\n"
+            f"• **Recipient User:** **{target_user_info.get('name', 'N/A')}** ({target_user_info.get('email', 'N/A')})\n"
+            f"• **Quota Status:** {quota_str}\n"
+        ),
+        color=0x8B5CF6
+    )
+    confirm_view = CeoAdoptVmConfirmView(
+        admin=ctx.author,
+        node_id=node_id,
+        vmid=vmid,
+        target_user_id=target_user_info.get("id"),
+        target_discord_id=target_user_info.get("discord_id"),
+        name=inspect_res.get("proxmox_name"),
+        custom_expiry_days=None,
+        plan_tier=archive_info.get("plan_tier") or "free",
+        inspection=inspect_res
+    )
+    await ctx.send(embed=preview_embed, view=confirm_view)
+
+
+@bot.tree.command(name="adopt-vm", description="[CEO Only] Adopt and re-bind an existing Proxmox VM to a user account")
+@app_commands.describe(
+    node_id="Proxmox Hypervisor Node ID",
+    vmid="Existing Proxmox VMID",
+    user="Target user account to give the VM to",
+    custom_expiry_days="Custom expiration period in days (optional)"
+)
+async def adopt_vm_slash_cmd(
+    interaction: discord.Interaction,
+    node_id: Optional[int] = None,
+    vmid: Optional[int] = None,
+    user: Optional[Union[discord.Member, discord.User]] = None,
+    custom_expiry_days: Optional[int] = None
+):
+    if not check_is_ceo(interaction):
+        return await interaction.response.send_message("❌ Access Denied: This command is CEO-only.", ephemeral=True)
+
+    if node_id is None or vmid is None:
+        modal = CeoAdoptVmModal(admin=interaction.user)
+        return await interaction.response.send_modal(modal)
+
+    await interaction.response.defer(ephemeral=False)
+
+    target_discord_id = str(user.id) if user else None
+    inspect_res = await panel_api.adopt_inspect_vm(
+        admin_discord_id=str(interaction.user.id),
+        node_id=node_id,
+        vmid=vmid,
+        target_discord_id=target_discord_id
+    )
+
+    if not inspect_res.get("ok"):
+        err_embed = discord.Embed(
+            title="❌ Proxmox Inspection Failed",
+            description=f"**Error:** {inspect_res.get('error', 'VM not found or unreachable')}",
+            color=0xEF4444
+        )
+        return await interaction.followup.send(embed=err_embed)
+
+    specs = inspect_res.get("specs") or {}
+    node_info = inspect_res.get("node") or {}
+    archive_info = inspect_res.get("archive") or {}
+    target_user_info = inspect_res.get("target_user") or {}
+    quota = inspect_res.get("quota") or {}
+
+    quota_str = "✅ Within Limits"
+    if quota.get("exceeded"):
+        quota_str = f"⚠️ **OVER QUOTA** ({quota.get('warning')})\n*CEO override will be applied upon confirmation.*"
+
+    preview_embed = discord.Embed(
+        title="⚡ CEO VM Adoption Preview",
+        description=(
+            f"Ready to bind Proxmox VM **#{vmid}** to panel account.\n\n"
+            f"• **Node:** `{node_info.get('name')}` (ID: {node_id})\n"
+            f"• **Proxmox VM Name:** `{inspect_res.get('proxmox_name')}`\n"
+            f"• **Power State:** `{inspect_res.get('power_status')}`\n"
+            f"• **Hardware Specs:** `{specs.get('cpu')} vCPU` • `{specs.get('memory_mb')} MB RAM` • `{specs.get('disk_gb')} GB SSD`\n"
+            f"• **Recipient User:** **{target_user_info.get('name', 'N/A')}** ({target_user_info.get('email', 'N/A')})\n"
+            f"• **Expiry:** `{custom_expiry_days or 30} Days`\n"
+            f"• **Quota Status:** {quota_str}\n"
+        ),
+        color=0x8B5CF6
+    )
+    confirm_view = CeoAdoptVmConfirmView(
+        admin=interaction.user,
+        node_id=node_id,
+        vmid=vmid,
+        target_user_id=target_user_info.get("id"),
+        target_discord_id=target_user_info.get("discord_id"),
+        name=inspect_res.get("proxmox_name"),
+        custom_expiry_days=custom_expiry_days,
+        plan_tier=archive_info.get("plan_tier") or "free",
+        inspection=inspect_res
+    )
+    await interaction.followup.send(embed=preview_embed, view=confirm_view)
+
+
 # ─── Admin: /add_bolts (Interactive History Preview, Presets & Modals) ────────
 
 def validate_grant_reasons(justification: str, proof_ref: str) -> tuple[bool, str]:

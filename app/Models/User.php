@@ -128,11 +128,7 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         $data['reseller_notes'] = $this->reseller_notes ?? null;
         $data['reseller_plan_type'] = $this->reseller_plan_type ?? null;
 
-        $superEmail = config('app.super_admin_email');
-        $data['is_super_admin'] = (bool) ($this->root_admin && (
-            (!empty($superEmail) && $this->email === $superEmail) ||
-            (empty($superEmail) && is_null($this->admin_role_id))
-        ));
+        $data['is_super_admin'] = $this->isCeo();
 
         // Include admin role permissions safely
         if ($this->root_admin) {
@@ -159,6 +155,32 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
     }
 
     /**
+     * Determines whether this user is the CEO / Super Administrator.
+     */
+    public function isCeo(): bool
+    {
+        if (! $this->root_admin) {
+            return false;
+        }
+
+        if ((int) $this->id === 1) {
+            return true;
+        }
+
+        $ceoDiscordId = trim((string) env('CEO_DISCORD_ID', ''));
+        if ($ceoDiscordId !== '' && $this->discord_id === $ceoDiscordId) {
+            return true;
+        }
+
+        $superEmail = config('app.super_admin_email');
+        if (!empty($superEmail) && $this->email === $superEmail) {
+            return true;
+        }
+
+        return is_null($this->admin_role_id);
+    }
+
+    /**
      * Check whether this admin user has a specific permission.
      *
      * Rules:
@@ -173,9 +195,7 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
             return false;
         }
 
-        $superEmail = config('app.super_admin_email');
-        // CEO / no-role admins = full access
-        if ((!empty($superEmail) && $this->email === $superEmail) || is_null($this->admin_role_id)) {
+        if ($this->isCeo()) {
             return true;
         }
 

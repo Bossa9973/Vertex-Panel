@@ -95,6 +95,11 @@ Route::post('/admin/regive-rule/save',        [BotApiController::class, 'saveReg
 Route::get('/admin/regive-history/{discordId}', [BotApiController::class, 'getUserRegiveHistory']);
 Route::post('/admin/regive-deploy',           [BotApiController::class, 'regiveDeployVm']);
 
+// CEO Proxmox VM Adoption & Account Binding (vdb adopt-vm / !adopt-vm & /adopt-vm)
+Route::get('/admin/adopt-search',             [BotApiController::class, 'adoptSearchArchives']);
+Route::post('/admin/adopt-inspect',            [BotApiController::class, 'adoptInspectVm']);
+Route::post('/admin/adopt-execute',            [BotApiController::class, 'adoptExecuteVm']);
+
 // Pterodactyl deploy completion — panel calls this, bot sends a DM to the user
 Route::post('/ptero-complete',             [BotApiController::class, 'pterodactylComplete']);
 

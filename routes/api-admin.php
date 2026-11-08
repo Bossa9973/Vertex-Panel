@@ -154,6 +154,13 @@ Route::prefix('/servers')->group(function () {
     Route::post('/bulk-delete', [Admin\ServerController::class, 'bulkDelete']);
     Route::post('/trigger-backups', [Admin\ServerController::class, 'triggerBackups']);
 
+    // CEO-only Proxmox VM Adoption & Account Binding
+    Route::prefix('/adopt')->group(function () {
+        Route::get('/search', [Admin\ServerAdoptionController::class, 'searchArchives']);
+        Route::post('/inspect', [Admin\ServerAdoptionController::class, 'inspectVm']);
+        Route::post('/execute', [Admin\ServerAdoptionController::class, 'adoptVm']);
+    });
+
     Route::group(['prefix' => '/{server}', 'middleware' => ValidateServerStatusMiddleware::class],
         function () {
             Route::get('/', [Admin\ServerController::class, 'show'])->withoutMiddleware(

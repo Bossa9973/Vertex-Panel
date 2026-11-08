@@ -818,6 +818,78 @@ async def regive_deploy_vm(
         return {"ok": False, "error": str(e)}
 
 
+# ─── CEO Proxmox VM Adoption Operations (vdb adopt-vm & /adopt-vm) ────────────
+
+async def adopt_search_archives(query: str, admin_discord_id: str) -> dict:
+    """Search deletion archives for adoptable VMs by name, slug, or user."""
+    try:
+        return await _get(f"/admin/adopt-search?query={query}&admin_discord_id={admin_discord_id}", timeout=15.0)
+    except Exception as e:
+        print(f"[panel_api] adopt_search_archives failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def adopt_inspect_vm(
+    admin_discord_id: str,
+    node_id: int,
+    vmid: int,
+    target_user_id: Optional[int] = None,
+    target_discord_id: Optional[str] = None
+) -> dict:
+    """Inspect a Proxmox VM live on the hypervisor and check user quotas."""
+    try:
+        payload = {
+            "admin_discord_id": str(admin_discord_id).strip(),
+            "node_id": int(node_id),
+            "vmid": int(vmid),
+        }
+        if target_user_id is not None:
+            payload["target_user_id"] = int(target_user_id)
+        if target_discord_id:
+            payload["target_discord_id"] = str(target_discord_id).strip()
+
+        return await _post("/admin/adopt-inspect", payload, timeout=20.0)
+    except Exception as e:
+        print(f"[panel_api] adopt_inspect_vm failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def adopt_execute_vm(
+    admin_discord_id: str,
+    node_id: int,
+    vmid: int,
+    target_user_id: Optional[int] = None,
+    target_discord_id: Optional[str] = None,
+    name: Optional[str] = None,
+    custom_expiry_days: Optional[int] = None,
+    override_quota: bool = False,
+    plan_tier: Optional[str] = None
+) -> dict:
+    """Execute adoption and binding of an existing Proxmox VM to an account."""
+    try:
+        payload = {
+            "admin_discord_id": str(admin_discord_id).strip(),
+            "node_id": int(node_id),
+            "vmid": int(vmid),
+            "override_quota": bool(override_quota),
+        }
+        if target_user_id is not None:
+            payload["target_user_id"] = int(target_user_id)
+        if target_discord_id:
+            payload["target_discord_id"] = str(target_discord_id).strip()
+        if name:
+            payload["name"] = str(name).strip()
+        if custom_expiry_days is not None:
+            payload["custom_expiry_days"] = int(custom_expiry_days)
+        if plan_tier:
+            payload["plan_tier"] = str(plan_tier).strip()
+
+        return await _post("/admin/adopt-execute", payload, timeout=30.0)
+    except Exception as e:
+        print(f"[panel_api] adopt_execute_vm failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
 # ─── Booster Abuse & 24h Freeze / Wipe Operations ────────────────────────────
 
 async def update_booster_status(discord_id: str, is_boosting: bool, left_server: bool = False) -> dict:
