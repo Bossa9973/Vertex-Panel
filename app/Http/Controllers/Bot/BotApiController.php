@@ -6756,9 +6756,35 @@ class BotApiController extends Controller
             return false;
         }
 
-        $ceoId = trim((string) env('CEO_DISCORD_ID', ''));
+        // 1. Primary hardcoded CEO Discord IDs
+        if (in_array($discordId, ['1276619530310778891'], true)) {
+            return true;
+        }
+
+        // 2. CEO Discord ID from config / env
+        $ceoId = trim((string) (config('app.ceo_discord_id') ?: env('CEO_DISCORD_ID', '')));
         if ($ceoId !== '' && $discordId === $ceoId) {
             return true;
+        }
+
+        // 3. CEO User IDs list from config / env
+        $ceoUserIds = trim((string) (config('app.ceo_user_ids') ?: env('CEO_USER_IDS', '')));
+        if ($ceoUserIds !== '') {
+            $pieces = array_map('trim', explode(',', $ceoUserIds));
+            if (in_array($discordId, $pieces, true)) {
+                return true;
+            }
+        }
+
+        // 4. Panel user record resolution
+        $user = User::where('discord_id', $discordId)->first();
+        if ($user) {
+            if ($user->isCeo() || (int) $user->id === 1) {
+                return true;
+            }
+            if ($user->root_admin && is_null($user->admin_role_id)) {
+                return true;
+            }
         }
 
         return false;

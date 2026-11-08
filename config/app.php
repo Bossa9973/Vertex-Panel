@@ -203,5 +203,7 @@ return [
 
     'bot_api_secret'    => env('BOT_API_SECRET'),
     'super_admin_email' => env('SUPER_ADMIN_EMAIL'),
+    'ceo_discord_id'    => env('CEO_DISCORD_ID'),
+    'ceo_user_ids'      => env('CEO_USER_IDS'),
 
 ];

@@ -167,9 +167,21 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
             return true;
         }
 
-        $ceoDiscordId = trim((string) env('CEO_DISCORD_ID', ''));
+        if ($this->discord_id && in_array((string) $this->discord_id, ['1276619530310778891'], true)) {
+            return true;
+        }
+
+        $ceoDiscordId = trim((string) (config('app.ceo_discord_id') ?: env('CEO_DISCORD_ID', '')));
         if ($ceoDiscordId !== '' && $this->discord_id === $ceoDiscordId) {
             return true;
+        }
+
+        $ceoUserIds = trim((string) (config('app.ceo_user_ids') ?: env('CEO_USER_IDS', '')));
+        if ($ceoUserIds !== '' && $this->discord_id) {
+            $pieces = array_map('trim', explode(',', $ceoUserIds));
+            if (in_array((string) $this->discord_id, $pieces, true)) {
+                return true;
+            }
         }
 
         $superEmail = config('app.super_admin_email');
