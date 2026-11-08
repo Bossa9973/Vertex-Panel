@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import discord
+from discord import app_commands
 from discord.ext import commands, tasks
 from discord.app_commands import AppCommandError, TransformerError
 from typing import Union, Optional
@@ -5076,7 +5077,7 @@ async def adopt_vm_prefix_cmd(
 
 
 @bot.tree.command(name="adopt-vm", description="[CEO Only] Adopt and re-bind an existing Proxmox VM to a user account")
-@app_commands.describe(
+@discord.app_commands.describe(
     node_id="Proxmox Hypervisor Node ID",
     vmid="Existing Proxmox VMID",
     user="Target user account to give the VM to",
