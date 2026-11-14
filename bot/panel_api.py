@@ -1180,6 +1180,41 @@ async def reset_failed_server_status(
         return {"ok": False, "error": str(e)}
 
 
+# ─── Activity Grace Extension & Reminder Status ────────────────────────────────
+
+async def grant_activity_grace(hours: int = 5, dry_run: bool = False) -> dict:
+    """
+    Extend free-tier activity/deletion deadlines by `hours` and return urgent DM targets.
+    """
+    try:
+        return await _post(
+            "/admin/activity-grace",
+            {"hours": int(hours), "dry_run": bool(dry_run)},
+            timeout=60.0,
+        )
+    except Exception as e:
+        print(f"[panel_api] grant_activity_grace failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+async def check_activity_grace_status(server_ids: list[int], grace_deadline_ts: int) -> dict:
+    """
+    Re-check which tracked servers still haven't renewed/reactivated before sending follow-up DMs.
+    """
+    try:
+        return await _post(
+            "/admin/activity-grace/check",
+            {
+                "server_ids": [int(sid) for sid in server_ids],
+                "grace_deadline_ts": int(grace_deadline_ts),
+            },
+            timeout=30.0,
+        )
+    except Exception as e:
+        print(f"[panel_api] check_activity_grace_status failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
 
 
 

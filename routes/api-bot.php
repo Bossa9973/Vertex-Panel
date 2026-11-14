@@ -150,6 +150,10 @@ Route::post('/owner-alerts/mark-sent',  [BotApiController::class, 'markOwnerAler
 Route::get('/admin/failed-install-servers/{discordId}', [BotApiController::class, 'getFailedInstallServers']);
 Route::post('/admin/reset-failed-status',                [BotApiController::class, 'resetFailedServerStatus']);
 
+// ── Activity Grace Extension & Reminder Status (for /activity-grace) ───────
+Route::post('/admin/activity-grace',                     [BotApiController::class, 'grantActivityGrace']);
+Route::post('/admin/activity-grace/check',               [BotApiController::class, 'checkActivityGraceStatus']);
+
 
 
 

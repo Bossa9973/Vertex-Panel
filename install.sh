@@ -1026,6 +1026,13 @@ SUPEOF
         success "Supervisor updated — Horizon process started"
     fi
 
+    if command -v crontab &>/dev/null; then
+        if ! crontab -l 2>/dev/null | grep -q "schedule:run"; then
+            (crontab -l 2>/dev/null || true; echo "* * * * * cd ${INSTALL_DIR} && php artisan schedule:run >> /dev/null 2>&1") | crontab - 2>/dev/null || true
+            success "Laravel scheduler cron installed (* * * * * php artisan schedule:run)"
+        fi
+    fi
+
     printf "\n"
 }
 

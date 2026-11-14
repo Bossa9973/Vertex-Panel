@@ -118,6 +118,7 @@ class LumenHelper(commands.Bot):
         await self.load_extension("cogs.booster_abuse")
         await self.load_extension("cogs.event_2x")
         await self.load_extension("cogs.tickets")
+        await self.load_extension("cogs.activity_grace")
         self.add_view(StatsView())  # Restore persistent views on restart
         pterodactyl_dm_task.start()  # Start Pterodactyl DM delivery loop
         staff_unsuspend_sweep_task.start()  # Auto-unsuspend Strike 2 staff VMs after 4-day penalty

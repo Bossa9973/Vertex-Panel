@@ -87,7 +87,7 @@ class Kernel extends ConsoleKernel
         // Poll sish admin API in background to update tunnel_port for any server whose tunnel came up
         $schedule->call(function () {
             app(\Convoy\Services\VertexTunnelService::class)->pollAllPendingServers();
-        })->everyFiveMinutes()->name('poll-tunnel-ports')->withoutOverlapping()->runInBackground();
+        })->everyFiveMinutes()->name('poll-tunnel-ports')->withoutOverlapping();
 
         // Automated Free VPS Activity & Recovery Lifecycle check:
         // Runs every 5 minutes to enforce 72h+30m auto-suspension and 48h permanent auto-deletion without churning CPU every minute.
@@ -101,7 +101,7 @@ class Kernel extends ConsoleKernel
         // and exceeded the 24-hour grace window without re-boosting.
         $schedule->call(function () {
             app(\Convoy\Http\Controllers\Bot\BotApiController::class)->freezeExpiredBoosters();
-        })->everyFifteenMinutes()->name('freeze-expired-boosters')->withoutOverlapping()->runInBackground();
+        })->everyFifteenMinutes()->name('freeze-expired-boosters')->withoutOverlapping();
     }
 
     /**

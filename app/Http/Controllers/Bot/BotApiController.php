@@ -7377,6 +7377,239 @@ class BotApiController extends Controller
             'fixed_servers' => $fixedServers,
         ]);
     }
+
+    /**
+     * Format a server record for activity grace DM reminders.
+     */
+    private function formatGraceTargetServer(Server $server, string $category, int $deadlineTs): array
+    {
+        $ramMb  = (int) ($server->getRawOriginal('memory') ?? round(($server->memory ?? 0) / 1048576));
+        $diskMb = (int) ($server->getRawOriginal('disk') ?? round(($server->disk ?? 0) / 1048576));
+        $owner  = $server->user;
+
+        return [
+            'server_id'              => $server->id,
+            'vmid'                   => $server->vmid,
+            'name'                   => $server->name,
+            'node_name'              => $server->node?->name ?? 'Unknown',
+            'cpu'                    => (float) $server->cpu,
+            'memory_mb'              => $ramMb,
+            'disk_mb'                => $diskMb,
+            'category'               => $category,
+            'is_suspended'           => $server->isSuspended(),
+            'reactivation_completed' => (int) ($server->reactivation_codes_completed ?? 0),
+            'reactivation_required'  => (int) ($server->reactivation_codes_required ?? 3),
+            'deadline_ts'            => $deadlineTs,
+            'owner_id'               => $owner?->id,
+            'owner_name'             => $owner?->name ?? 'Unknown',
+            'owner_discord_id'       => $owner?->discord_id ? (string) $owner->discord_id : null,
+        ];
+    }
+
+    /**
+     * POST /api/bot/admin/activity-grace
+     * Extends free-tier server activity/deletion timers by N hours (default 5h),
+     * backfills NULL activity_expires_at on free servers, and returns the urgent
+     * owner/server targets (overdue, backfilled NULL, and deletion-pending suspended).
+     */
+    public function grantActivityGrace(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'hours'   => 'nullable|integer|min:1|max:72',
+            'dry_run' => 'nullable|boolean',
+        ]);
+
+        $hours  = (int) ($validated['hours'] ?? 5);
+        $dryRun = (bool) ($validated['dry_run'] ?? false);
+
+        $now           = Carbon::now();
+        $graceDeadline = $now->copy()->addHours($hours);
+
+        $servers = Server::with(['user', 'node'])
+            ->where(function ($q) {
+                $q->where('plan_tier', '!=', 'paid')
+                  ->orWhereNull('plan_tier');
+            })
+            ->get();
+
+        $counts = [
+            'overdue_active'     => 0,
+            'backfilled_null'    => 0,
+            'active_extended'    => 0,
+            'overdue_suspended'  => 0,
+            'suspended_extended' => 0,
+        ];
+
+        $dmTargets = [];
+        $mutations = [];
+
+        foreach ($servers as $server) {
+            if ($server->status === null) {
+                if ($server->activity_expires_at === null) {
+                    $counts['backfilled_null']++;
+                    $dmTargets[] = $this->formatGraceTargetServer($server, 'backfilled_null', $graceDeadline->timestamp);
+                    $mutations[] = [
+                        'server'  => $server,
+                        'updates' => [
+                            'activity_expires_at' => $graceDeadline,
+                            'expires_at'          => (!$server->expires_at || Carbon::parse($server->expires_at)->lessThan($graceDeadline))
+                                ? $graceDeadline
+                                : $server->expires_at,
+                        ],
+                    ];
+                } else {
+                    $exp = Carbon::parse($server->activity_expires_at);
+                    if ($exp->lessThanOrEqualTo($now)) {
+                        $counts['overdue_active']++;
+                        $dmTargets[] = $this->formatGraceTargetServer($server, 'overdue_active', $graceDeadline->timestamp);
+                        $mutations[] = [
+                            'server'  => $server,
+                            'updates' => [
+                                'activity_expires_at' => $graceDeadline,
+                                'expires_at'          => $graceDeadline,
+                            ],
+                        ];
+                    } else {
+                        $counts['active_extended']++;
+                        $newExp = $exp->copy()->addHours($hours);
+                        $mutations[] = [
+                            'server'  => $server,
+                            'updates' => [
+                                'activity_expires_at' => $newExp,
+                                'expires_at'          => (!$server->expires_at || Carbon::parse($server->expires_at)->lessThan($newExp))
+                                    ? $newExp
+                                    : $server->expires_at,
+                            ],
+                        ];
+                    }
+                }
+            } elseif ($server->status === Status::SUSPENDED->value && $server->deletion_deadline_at !== null) {
+                $del = Carbon::parse($server->deletion_deadline_at);
+                if ($del->lessThanOrEqualTo($now)) {
+                    $counts['overdue_suspended']++;
+                    $dmTargets[] = $this->formatGraceTargetServer($server, 'overdue_suspended', $graceDeadline->timestamp);
+                    $mutations[] = [
+                        'server'  => $server,
+                        'updates' => [
+                            'deletion_deadline_at' => $graceDeadline,
+                        ],
+                    ];
+                } else {
+                    $counts['suspended_extended']++;
+                    $mutations[] = [
+                        'server'  => $server,
+                        'updates' => [
+                            'deletion_deadline_at' => $del->copy()->addHours($hours),
+                        ],
+                    ];
+                }
+            }
+        }
+
+        if (!$dryRun && !empty($mutations)) {
+            DB::transaction(function () use ($mutations) {
+                foreach ($mutations as $item) {
+                    $item['server']->update($item['updates']);
+                }
+            });
+
+            try {
+                \Convoy\Facades\Activity::event('admin:activity-grace')
+                    ->description("Granted +{$hours}h grace extension across " . count($mutations) . " free server(s) via Discord bot")
+                    ->property($counts)
+                    ->log();
+            } catch (Throwable $e) {
+            }
+        }
+
+        $linkedUserIds   = [];
+        $unlinkedServers = 0;
+        foreach ($dmTargets as $target) {
+            if (!empty($target['owner_discord_id'])) {
+                $linkedUserIds[$target['owner_discord_id']] = true;
+            } else {
+                $unlinkedServers++;
+            }
+        }
+
+        $appUrl = rtrim((string) config('app.url', ''), '/');
+        $dashboardUrl = $appUrl !== '' ? "{$appUrl}/dashboard" : '';
+
+        return response()->json([
+            'ok'                => true,
+            'dry_run'           => $dryRun,
+            'hours'             => $hours,
+            'grace_deadline_at' => $graceDeadline->toIso8601String(),
+            'grace_deadline_ts' => $graceDeadline->timestamp,
+            'dashboard_url'     => $dashboardUrl,
+            'counts'            => array_merge($counts, [
+                'total_extended'    => count($mutations),
+                'dm_target_servers' => count($dmTargets),
+                'dm_target_users'   => count($linkedUserIds),
+                'unlinked_servers'  => $unlinkedServers,
+            ]),
+            'dm_targets'        => $dmTargets,
+        ]);
+    }
+
+    /**
+     * POST /api/bot/admin/activity-grace/check
+     * Re-checks a set of server IDs against the grace deadline so the bot can
+     * skip sending follow-up reminders to users who already renewed/reactivated.
+     */
+    public function checkActivityGraceStatus(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'server_ids'        => 'required|array|min:1|max:1000',
+            'server_ids.*'      => 'integer',
+            'grace_deadline_ts' => 'required|integer',
+        ]);
+
+        $serverIds       = array_values(array_unique(array_map('intval', $validated['server_ids'])));
+        $graceDeadlineTs = (int) $validated['grace_deadline_ts'];
+        // 15-minute tolerance past the grace deadline: a +72h renewal pushes expiry far beyond this.
+        $renewedThreshold = $graceDeadlineTs + 900;
+
+        $servers = Server::with(['user', 'node'])
+            ->whereIn('id', $serverIds)
+            ->get();
+
+        $stillPending = [];
+
+        foreach ($servers as $server) {
+            if ($server->plan_tier === 'paid') {
+                continue;
+            }
+
+            if ($server->status === null) {
+                if (!$server->activity_expires_at) {
+                    continue;
+                }
+                $expTs = Carbon::parse($server->activity_expires_at)->timestamp;
+                if ($expTs > $renewedThreshold) {
+                    continue;
+                }
+                $stillPending[] = $this->formatGraceTargetServer($server, 'overdue_active', $expTs);
+            } elseif ($server->status === Status::SUSPENDED->value) {
+                if (!$server->deletion_deadline_at) {
+                    continue;
+                }
+                $delTs = Carbon::parse($server->deletion_deadline_at)->timestamp;
+                if ($delTs > $renewedThreshold) {
+                    continue;
+                }
+                $stillPending[] = $this->formatGraceTargetServer($server, 'overdue_suspended', $delTs);
+            }
+        }
+
+        return response()->json([
+            'ok'                    => true,
+            'checked_count'         => count($serverIds),
+            'still_pending_count'   => count($stillPending),
+            'resolved_count'        => max(0, count($serverIds) - count($stillPending)),
+            'still_pending_servers' => $stillPending,
+        ]);
+    }
 }
 
 
