@@ -4,10 +4,15 @@ namespace Convoy\Repositories\Proxmox;
 
 use Convoy\Models\Node;
 use Convoy\Exceptions\Repository\Proxmox\ProxmoxConnectionException;
+use Convoy\Services\Backups\BackupUploadDiagnosticService;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use phpseclib3\Crypt\PublicKeyLoader;
+use phpseclib3\Net\SFTP;
+use phpseclib3\Net\SSH2;
 use Webmozart\Assert\Assert;
 
 /**
@@ -53,6 +58,10 @@ class ProxmoxNodeRepository
     /**
      * Uploads a cloud-init user-data YAML file to Proxmox storage as a snippet.
      *
+     * In Proxmox VE, storage upload REST API does not allow 'snippets' (only iso, vztmpl, import).
+     * Therefore SSH/SFTP directly to the host storage directory (/var/lib/vz/snippets) is the primary
+     * and official mechanism for creating snippets.
+     *
      * @param  string  $filename  Snippet filename, e.g. "vertex-cloudinit-204.yaml"
      * @param  string  $yaml      Full YAML content of the cloud-init user-data file
      * @param  string  $storage   Proxmox storage name (default: "local")
@@ -62,7 +71,12 @@ class ProxmoxNodeRepository
     {
         Assert::isInstanceOf($this->node, Node::class);
 
-        // Auto-discover storages that have 'snippets' enabled
+        // 1. Primary method: SFTP / SSH direct to host (official & required for Proxmox VE snippets)
+        if ($this->uploadSnippetViaSsh($filename, $yaml, $storage)) {
+            return $storage;
+        }
+
+        // 2. Secondary fallback: Proxmox HTTP API upload (in case a custom plugin or proxy handles it)
         $storages = [$storage];
         try {
             $nodeStorages = $this->getHttpClient()
@@ -79,15 +93,11 @@ class ProxmoxNodeRepository
             }
         } catch (\Throwable) {}
 
-        // Fallbacks
         $storages = array_unique(array_merge($storages, ['local', $this->node->iso_storage ?? 'local']));
-        $lastException = null;
+        $lastErrorDetail = null;
 
         foreach ($storages as $targetStorage) {
             try {
-                // Proxmox VE internal HTTP server (pveproxy) rejects HTTP/1.1 chunked encoding
-                // with "400 chunked transfer encoding not supported".
-                // We explicitly construct a Guzzle MultipartStream and send its exact Content-Length.
                 $multipart = new \GuzzleHttp\Psr7\MultipartStream([
                     [
                         'name'     => 'content',
@@ -120,17 +130,108 @@ class ProxmoxNodeRepository
 
                 return $targetStorage;
             } catch (\Throwable $e) {
-                $lastException = $e;
                 $detail = ($e instanceof ProxmoxConnectionException && $e->getResponse()) ? $e->getResponse()->body() : $e->getMessage();
-                \Illuminate\Support\Facades\Log::debug("uploadSnippet attempt failed on {$targetStorage}: {$detail}");
+                $lastErrorDetail = $detail;
+                Log::debug("uploadSnippet HTTP attempt failed on {$targetStorage}: {$detail}");
             }
         }
 
-        if ($lastException) {
-            throw $lastException;
+        $sshConfigured = !empty($this->node->getRawOriginal('ssh_private_key'));
+        $hint = $sshConfigured
+            ? "SSH connection failed. Ensure SSH Host and Port ({$this->node->ssh_port}) are accessible and the private key is authorized on the node."
+            : "Proxmox VE requires SSH/SFTP access to write snippets to storage. Please configure SSH Settings (Host, Port, and Private Key) in Admin -> Nodes -> {$this->node->name}.";
+
+        throw new \RuntimeException(
+            "Unable to upload cloud-init snippet '{$filename}' to Proxmox. {$hint}" .
+            ($lastErrorDetail ? " (API: {$lastErrorDetail})" : '')
+        );
+    }
+
+    /**
+     * Uploads a snippet file to Proxmox host storage via SFTP or SSH2 command execution.
+     */
+    protected function uploadSnippetViaSsh(string $filename, string $yaml, string $storage = 'local'): bool
+    {
+        $rawKey = trim($this->node->ssh_private_key ?? '');
+
+        // Fallback: check standard key locations on panel server if not configured on Node
+        if (empty($rawKey)) {
+            foreach ([
+                storage_path('app/ssh/id_rsa'),
+                storage_path('app/ssh/id_ed25519'),
+                ($_SERVER['HOME'] ?? '/root') . '/.ssh/id_rsa',
+                ($_SERVER['HOME'] ?? '/root') . '/.ssh/id_ed25519',
+            ] as $keyPath) {
+                if (file_exists($keyPath) && is_readable($keyPath)) {
+                    $rawKey = file_get_contents($keyPath);
+                    break;
+                }
+            }
+        } elseif (file_exists($rawKey) && is_readable($rawKey)) {
+            $rawKey = file_get_contents($rawKey);
         }
 
-        throw new \RuntimeException("Unable to upload cloud-init snippet '{$filename}' to any Proxmox storage.");
+        if (empty($rawKey)) {
+            Log::warning("uploadSnippetViaSsh: Node #{$this->node->id} ({$this->node->name}) has no SSH private key configured.");
+            return false;
+        }
+
+        try {
+            $diagnosticService = $this->app->make(BackupUploadDiagnosticService::class);
+            $normalizedKey = $diagnosticService->normalizePrivateKey($rawKey);
+            $key = PublicKeyLoader::load($normalizedKey);
+        } catch (\Throwable $ke) {
+            Log::error("uploadSnippetViaSsh: Failed to parse SSH private key for Node #{$this->node->id}: " . $ke->getMessage());
+            return false;
+        }
+
+        $sshHost = !empty($this->node->ssh_host) ? trim($this->node->ssh_host) : trim($this->node->fqdn ?? '');
+        $sshPort = (int) ($this->node->ssh_port ?: 22);
+        $sshUser = !empty($this->node->ssh_username) ? trim($this->node->ssh_username) : 'root';
+
+        // Ports to try: configured port first, then 443 and 22 as fallbacks
+        $portsToTry = array_values(array_unique(array_filter([$sshPort, 443, 22])));
+        $snippetDir = '/var/lib/vz/snippets';
+
+        foreach ($portsToTry as $port) {
+            // Attempt 1: SFTP upload
+            try {
+                $sftp = new SFTP($sshHost, $port, 8);
+                $sftp->setTimeout(15);
+
+                if ($sftp->login($sshUser, $key)) {
+                    if (!$sftp->is_dir($snippetDir)) {
+                        $sftp->mkdir($snippetDir, 0755, true);
+                    }
+                    if ($sftp->put("{$snippetDir}/{$filename}", $yaml)) {
+                        Log::info("uploadSnippetViaSsh: Successfully uploaded {$filename} via SFTP ({$sshHost}:{$port})");
+                        return true;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::debug("uploadSnippetViaSsh SFTP failed on {$sshHost}:{$port}: " . $e->getMessage());
+            }
+
+            // Attempt 2: SSH2 command execution fallback (base64 stream)
+            try {
+                $ssh = new SSH2($sshHost, $port, 8);
+                $ssh->setTimeout(15);
+
+                if ($ssh->login($sshUser, $key)) {
+                    $b64 = base64_encode($yaml);
+                    $cmd = "mkdir -p {$snippetDir} && echo '{$b64}' | base64 -d > {$snippetDir}/{$filename} && [ -f {$snippetDir}/{$filename} ] && echo 'SNIPPET_OK'";
+                    $output = trim((string) $ssh->exec($cmd));
+                    if (str_contains($output, 'SNIPPET_OK')) {
+                        Log::info("uploadSnippetViaSsh: Successfully wrote {$filename} via SSH2 exec ({$sshHost}:{$port})");
+                        return true;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::debug("uploadSnippetViaSsh SSH2 exec failed on {$sshHost}:{$port}: " . $e->getMessage());
+            }
+        }
+
+        return false;
     }
 
     /**
