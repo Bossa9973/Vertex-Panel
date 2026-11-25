@@ -3,7 +3,6 @@
 namespace Convoy\Http\Controllers\Client;
 
 use Convoy\Http\Controllers\Controller;
-use Convoy\Jobs\Pterodactyl\ProvisionPterodactylVmJob;
 use Convoy\Models\Location;
 use Convoy\Models\Node;
 use Convoy\Models\PterodactylDeploy;
@@ -11,6 +10,8 @@ use Convoy\Models\Server;
 use Convoy\Models\Template;
 use Convoy\Models\User;
 use Convoy\Models\VpsPlan;
+use Convoy\Services\CloudflareTunnelService;
+use Convoy\Services\CloudInitTemplateService;
 use Convoy\Services\Servers\ServerCreationService;
 use Convoy\Services\Servers\ServerDeletionService;
 use Convoy\Helpers\PasswordHelper;
@@ -23,7 +24,7 @@ use Illuminate\Support\Str;
 
 class ServerDeployController extends Controller
 {
-    public function getOptions(): JsonResponse
+    public function getOptions(CloudflareTunnelService $cf): JsonResponse
     {
         Cache::forget('deploy_options');
 
@@ -206,11 +207,27 @@ class ServerDeployController extends Controller
             'locations'                => $locations,
             'templates'                => $formattedTemplates,
             'app_installation_enabled' => $appInstallEnabled,
+            'ptero_managed_domain'     => $cf->isConfigured() ? $cf->baseDomain() : null,
         ]);
     }
 
-    public function deploy(Request $request, ServerCreationService $creationService): JsonResponse
+    public function deploy(Request $request, ServerCreationService $creationService, CloudInitTemplateService $templates, CloudflareTunnelService $cf): JsonResponse
     {
+        if ($request->boolean('install_pterodactyl')) {
+            $rawToken = (string) $request->input('cf_tunnel_token', '');
+            $cleanToken = preg_replace('/^(?:sudo\s+)?cloudflared\s+service\s+install\s+/i', '', trim($rawToken));
+            $cleanToken = preg_replace('/\s+/', '', trim((string) $cleanToken, "\"' \t\n\r\0\x0B"));
+
+            $cleanPanelFqdn = rtrim((string) preg_replace('#^https?://#i', '', trim((string) $request->input('panel_fqdn', ''))), '/');
+            $cleanWingsFqdn = rtrim((string) preg_replace('#^https?://#i', '', trim((string) $request->input('wings_fqdn', ''))), '/');
+
+            $request->merge([
+                'cf_tunnel_token' => $cleanToken,
+                'panel_fqdn'      => $cleanPanelFqdn,
+                'wings_fqdn'      => $cleanWingsFqdn,
+            ]);
+        }
+
         $validated = $request->validate([
             'plan_id'             => 'required|integer|exists:vps_plans,id',
             'node_id'             => 'required|integer|exists:nodes,id',
@@ -221,6 +238,8 @@ class ServerDeployController extends Controller
             'start_on_completion' => 'nullable|boolean',
             // Pterodactyl auto-deploy fields — only required when install_pterodactyl=true
             'install_pterodactyl' => 'nullable|boolean',
+            'ptero_domain_mode'   => 'nullable|string|in:managed,custom',
+            'ptero_subdomain'     => 'nullable|string|min:3|max:30',
             'cf_tunnel_token'     => 'nullable|string|min:100',
             'panel_fqdn'          => 'nullable|string|regex:/^[a-zA-Z0-9.\-]+$/',
             'wings_fqdn'          => 'nullable|string|regex:/^[a-zA-Z0-9.\-]+$/',
@@ -229,6 +248,12 @@ class ServerDeployController extends Controller
             'admin_firstname'     => 'nullable|string|max:64',
             'admin_lastname'      => 'nullable|string|max:64',
         ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $pteroDomainMode = 'custom';
+        $pteroAvailability = null;
 
         // If Pterodactyl install was requested, enforce required fields
         if (!empty($validated['install_pterodactyl'])) {
@@ -240,19 +265,38 @@ class ServerDeployController extends Controller
                 ], 403);
             }
 
-            $pteroRequired = ['cf_tunnel_token', 'panel_fqdn', 'wings_fqdn', 'admin_email', 'admin_username', 'admin_firstname', 'admin_lastname'];
-            foreach ($pteroRequired as $field) {
-                if (empty($validated[$field])) {
+            $pteroDomainMode = $validated['ptero_domain_mode']
+                ?? (!empty($validated['cf_tunnel_token']) ? 'custom' : 'managed');
+
+            if ($pteroDomainMode === 'managed') {
+                if (!$cf->isConfigured()) {
                     return response()->json([
-                        'message' => "Field '{$field}' is required for Pterodactyl installation.",
+                        'message' => 'Managed Vertex subdomains are not configured. Please use your own Cloudflare Tunnel.',
                     ], 422);
                 }
+
+                $pteroAvailability = $cf->validateAndCheckAvailability((string) ($validated['ptero_subdomain'] ?? ''));
+                if (!$pteroAvailability['available']) {
+                    return response()->json([
+                        'message' => $pteroAvailability['reason'] ?? 'Selected subdomain is unavailable.',
+                    ], 422);
+                }
+            } else {
+                foreach (['cf_tunnel_token', 'panel_fqdn', 'wings_fqdn'] as $field) {
+                    if (empty($validated[$field])) {
+                        return response()->json([
+                            'message' => "Field '{$field}' is required for custom-domain Pterodactyl installation.",
+                        ], 422);
+                    }
+                }
             }
+
+            $defaultUsername = preg_replace('/[^a-zA-Z0-9]/', '', (string) ($user->name ?? 'admin')) ?: 'admin';
+            $validated['admin_email']     = $validated['admin_email']     ?? $user->email;
+            $validated['admin_username']  = $validated['admin_username']  ?? substr($defaultUsername, 0, 24);
+            $validated['admin_firstname'] = $validated['admin_firstname'] ?? ($user->name ?: 'Admin');
+            $validated['admin_lastname']  = $validated['admin_lastname']  ?? 'User';
         }
-
-
-        /** @var User $user */
-        $user = $request->user();
 
         if ($user && $user->suspended_until && \Carbon\Carbon::parse($user->suspended_until)->isFuture()) {
             $until = \Carbon\Carbon::parse($user->suspended_until)->format('Y-m-d H:i');
@@ -290,12 +334,105 @@ class ServerDeployController extends Controller
             ], 422);
         }
 
+        $pteroDeployPayload = null;
+        $provisionedCf = null;
+
         if ((float) $user->credits < (float) $plan->price) {
             return response()->json([
                 'message' => "Insufficient BOLTs balance. Required: {$plan->price} BOLTs, Available: {$user->credits} BOLTs.",
                 'required' => $plan->price,
                 'available' => (float) $user->credits,
             ], 400);
+        }
+
+        if (!empty($validated['install_pterodactyl'])) {
+            if (!preg_match('/ubuntu|debian/i', $template->name)) {
+                return response()->json([
+                    'message' => 'Pterodactyl auto-installer supports Ubuntu and Debian OS templates only.',
+                ], 422);
+            }
+
+            $nodeWithLocation = Node::with('location')->find($node->id);
+            $locCode = $nodeWithLocation?->location ? strtoupper($nodeWithLocation->location->short_code) : 'AUTO';
+            $deploySecret = bin2hex(random_bytes(32));
+
+            $panelFqdn = $pteroDomainMode === 'managed'
+                ? $pteroAvailability['panel_fqdn']
+                : $validated['panel_fqdn'];
+            $wingsFqdn = $pteroDomainMode === 'managed'
+                ? $pteroAvailability['wings_fqdn']
+                : $validated['wings_fqdn'];
+            $cfTokenPlaceholder = $pteroDomainMode === 'managed'
+                ? 'managed-placeholder-token'
+                : $validated['cf_tunnel_token'];
+
+            $pteroConfig = [
+                'panel_fqdn'       => $panelFqdn,
+                'wings_fqdn'       => $wingsFqdn,
+                'cf_tunnel_token'  => $cfTokenPlaceholder,
+                'admin_email'      => $validated['admin_email'],
+                'admin_username'   => $validated['admin_username'],
+                'admin_firstname'  => $validated['admin_firstname'],
+                'admin_lastname'   => $validated['admin_lastname'],
+                'admin_password'   => PasswordHelper::generate(),
+                'db_password'      => PasswordHelper::generate(),
+                'db_root_password' => PasswordHelper::generate(),
+                'timezone'         => $validated['timezone'] ?? 'UTC',
+                'node_name'        => 'vertex-node-pending',
+                'node_memory'      => (int) round(($plan->ram ?? 4096) * 0.8),
+                'node_disk'        => (int) round((($plan->disk ?? 50) * 1024) * 0.8),
+                'location_short'   => strtoupper(preg_replace('/[^a-zA-Z0-9]/', '', $locCode)) ?: 'AUTO',
+            ];
+
+            // Pre-validate template rendering before creating Cloudflare resources or charging BOLTs
+            try {
+                $templates->render('pterodactyl-install.sh', [
+                    'PANEL_FQDN'       => $pteroConfig['panel_fqdn'],
+                    'WINGS_FQDN'       => $pteroConfig['wings_fqdn'],
+                    'CF_TUNNEL_TOKEN'  => $pteroConfig['cf_tunnel_token'],
+                    'ADMIN_EMAIL'      => $pteroConfig['admin_email'],
+                    'ADMIN_USERNAME'   => $pteroConfig['admin_username'],
+                    'ADMIN_FIRSTNAME'  => $pteroConfig['admin_firstname'],
+                    'ADMIN_LASTNAME'   => $pteroConfig['admin_lastname'],
+                    'ADMIN_PASSWORD'   => $pteroConfig['admin_password'],
+                    'DB_PASSWORD'      => $pteroConfig['db_password'],
+                    'DB_ROOT_PASSWORD' => $pteroConfig['db_root_password'],
+                    'TIMEZONE'         => $pteroConfig['timezone'],
+                    'NODE_NAME'        => $pteroConfig['node_name'],
+                    'NODE_MEMORY'      => (string) $pteroConfig['node_memory'],
+                    'NODE_DISK'        => (string) $pteroConfig['node_disk'],
+                    'LOCATION_SHORT'   => $pteroConfig['location_short'],
+                    'DEPLOY_ID'        => '0',
+                    'DEPLOY_SECRET'    => $deploySecret,
+                    'WEBHOOK_URL'      => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
+                ]);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'message' => 'Pterodactyl install template validation failed: ' . $e->getMessage(),
+                ], 422);
+            }
+
+            if ($pteroDomainMode === 'managed') {
+                try {
+                    $provisionedCf = $cf->provision($pteroAvailability['slug']);
+                    $pteroConfig['cf_tunnel_token'] = $provisionedCf['cf_tunnel_token'];
+                } catch (\Throwable $e) {
+                    return response()->json([
+                        'message' => 'Failed to provision Cloudflare Tunnel & DNS: ' . $e->getMessage(),
+                    ], 502);
+                }
+            }
+
+            $pteroDeployPayload = [
+                'deploy_secret'      => $deploySecret,
+                'panel_fqdn'         => $panelFqdn,
+                'wings_fqdn'         => $wingsFqdn,
+                'subdomain_slug'     => $provisionedCf['slug'] ?? null,
+                'cf_tunnel_id'       => $provisionedCf['cf_tunnel_id'] ?? null,
+                'cf_panel_record_id' => $provisionedCf['cf_panel_record_id'] ?? null,
+                'cf_wings_record_id' => $provisionedCf['cf_wings_record_id'] ?? null,
+                'config'             => $pteroConfig,
+            ];
         }
 
         $hostname = !empty($validated['hostname'])
@@ -325,7 +462,8 @@ class ServerDeployController extends Controller
             'account_password'    => $validated['account_password'],
             'should_create_server'=> true,
             'template_uuid'       => $template->uuid,
-            'start_on_completion' => (bool) ($validated['start_on_completion'] ?? true),
+            'start_on_completion' => !empty($validated['install_pterodactyl']) ? true : (bool) ($validated['start_on_completion'] ?? true),
+            'pterodactyl_deploy'  => $pteroDeployPayload,
         ];
 
         try {
@@ -438,42 +576,9 @@ class ServerDeployController extends Controller
             $server = $result['server'];
             $user   = $result['user'];
 
-            // ── Pterodactyl auto-deploy: create deploy record and kick off job ──
-            $pteroDeploy = null;
-            if (!empty($validated['install_pterodactyl'])) {
-                $node   = Node::with('location')->findOrFail($validated['node_id']);
-                $locCode = $node->location ? strtoupper($node->location->short_code) : 'AUTO';
-
-                $pteroConfig = [
-                    'panel_fqdn'       => $validated['panel_fqdn'],
-                    'wings_fqdn'       => $validated['wings_fqdn'],
-                    'cf_tunnel_token'  => $validated['cf_tunnel_token'],
-                    'admin_email'      => $validated['admin_email'],
-                    'admin_username'   => $validated['admin_username'],
-                    'admin_firstname'  => $validated['admin_firstname'],
-                    'admin_lastname'   => $validated['admin_lastname'],
-                    'admin_password'   => PasswordHelper::generate(),
-                    'db_password'      => PasswordHelper::generate(),
-                    'db_root_password' => PasswordHelper::generate(),
-                    'timezone'         => $validated['timezone'] ?? 'UTC',
-                    'node_name'        => 'vertex-node-' . $server->id,
-                    'node_memory'      => (int) round(($plan->ram ?? 4096) * 0.8),
-                    'node_disk'        => (int) round((($plan->disk ?? 50) * 1024) * 0.8),
-                    'location_short'   => strtoupper(preg_replace('/[^a-zA-Z0-9]/', '', $locCode)),
-                ];
-
-                $pteroDeploy = PterodactylDeploy::create([
-                    'user_id'       => $user->id,
-                    'server_id'     => $server->id,
-                    'status'        => 'pending',
-                    'deploy_secret' => bin2hex(random_bytes(32)),
-                    'config'        => $pteroConfig,
-                    'panel_fqdn'    => $validated['panel_fqdn'],
-                    'wings_fqdn'    => $validated['wings_fqdn'],
-                ]);
-
-                ProvisionPterodactylVmJob::dispatch($pteroDeploy->id)->onQueue('default');
-            }
+            $pteroDeploy = !empty($validated['install_pterodactyl'])
+                ? PterodactylDeploy::where('server_id', $server->id)->latest('id')->first()
+                : null;
 
             try {
                 \Convoy\Facades\Activity::event('server:create')
@@ -519,18 +624,30 @@ class ServerDeployController extends Controller
                 'ptero_deploy_id' => $pteroDeploy?->id,
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
+            if ($provisionedCf) {
+                $cf->deleteResources($provisionedCf['cf_tunnel_id'], $provisionedCf['cf_panel_record_id'], $provisionedCf['cf_wings_record_id']);
+            }
             return $e->getResponse();
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            if ($provisionedCf) {
+                $cf->deleteResources($provisionedCf['cf_tunnel_id'], $provisionedCf['cf_panel_record_id'], $provisionedCf['cf_wings_record_id']);
+            }
             \Illuminate\Support\Facades\Log::warning("Server provisioning HTTP exception for user ID {$user->id}: " . $e->getMessage());
             return response()->json([
                 'message' => $e->getMessage() ?: 'Server provisioning failed due to a hypervisor error.',
             ], $e->getStatusCode() ?: 500);
         } catch (\Convoy\Exceptions\DisplayException $e) {
+            if ($provisionedCf) {
+                $cf->deleteResources($provisionedCf['cf_tunnel_id'], $provisionedCf['cf_panel_record_id'], $provisionedCf['cf_wings_record_id']);
+            }
             \Illuminate\Support\Facades\Log::warning("Server provisioning display exception for user ID {$user->id}: " . $e->getMessage());
             return response()->json([
                 'message' => $e->getMessage(),
             ], $e->getStatusCode() ?: 400);
         } catch (\Throwable $e) {
+            if ($provisionedCf) {
+                $cf->deleteResources($provisionedCf['cf_tunnel_id'], $provisionedCf['cf_panel_record_id'], $provisionedCf['cf_wings_record_id']);
+            }
             \Illuminate\Support\Facades\Log::error("Server provisioning failed for user ID {$user->id}: " . $e->getMessage(), ['exception' => $e]);
             $msg = config('app.debug')
                 ? ("Server provisioning failed: " . $e->getMessage())

@@ -21,6 +21,7 @@ export interface PterodactylDeployStatus {
     status: 'pending' | 'provisioning' | 'installing' | 'complete' | 'failed'
     panel_fqdn: string | null
     wings_fqdn: string | null
+    is_managed?: boolean
     error: string | null
     credentials?: {
         panel_url: string
@@ -29,6 +30,20 @@ export interface PterodactylDeployStatus {
         node_id: number
         node_status: string
     }
+}
+
+export interface SubdomainAvailability {
+    available: boolean
+    slug: string
+    reason: string | null
+    panel_fqdn: string | null
+    wings_fqdn: string | null
+}
+
+export const checkPterodactylSubdomain = (slug: string): Promise<SubdomainAvailability> => {
+    return http
+        .get('/api/client/deploy/pterodactyl/check-subdomain', { params: { slug } })
+        .then(res => res.data)
 }
 
 /**

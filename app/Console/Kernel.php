@@ -102,6 +102,38 @@ class Kernel extends ConsoleKernel
         $schedule->call(function () {
             app(\Convoy\Http\Controllers\Bot\BotApiController::class)->freezeExpiredBoosters();
         })->everyFifteenMinutes()->name('freeze-expired-boosters')->withoutOverlapping();
+
+        // Stale Pterodactyl auto-installer timeout sweep:
+        // Auto-fails deploys stuck without a completion webhook for over 35 minutes.
+        $schedule->call(function () {
+            $timeoutMsg = 'Installation timed out after 35 minutes without receiving a completion webhook from the VM. Check /var/log/ptero-install.log on your VPS for details.';
+            $staleDeploys = \Convoy\Models\PterodactylDeploy::with('user')
+                ->whereIn('status', ['pending', 'provisioning', 'installing'])
+                ->where('updated_at', '<', now()->subMinutes(35))
+                ->get();
+
+            foreach ($staleDeploys as $deploy) {
+                $updated = \Convoy\Models\PterodactylDeploy::where('id', $deploy->id)
+                    ->whereIn('status', ['pending', 'provisioning', 'installing'])
+                    ->update([
+                        'status' => 'failed',
+                        'error'  => $timeoutMsg,
+                    ]);
+
+                if ($updated > 0 && $deploy->user?->discord_id && \Illuminate\Support\Facades\Schema::hasTable('pterodactyl_dm_queue')) {
+                    \Illuminate\Support\Facades\DB::table('pterodactyl_dm_queue')->insert([
+                        'discord_id' => $deploy->user->discord_id,
+                        'deploy_id'  => $deploy->id,
+                        'status'     => 'failed',
+                        'panel_fqdn' => $deploy->panel_fqdn,
+                        'wings_fqdn' => $deploy->wings_fqdn,
+                        'error'      => $timeoutMsg,
+                        'sent'       => false,
+                        'created_at' => now(),
+                    ]);
+                }
+            }
+        })->everyTenMinutes()->name('expire-stale-ptero-deploys')->withoutOverlapping();
     }
 
     /**

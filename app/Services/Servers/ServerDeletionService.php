@@ -2,21 +2,27 @@
 
 namespace Convoy\Services\Servers;
 
+use Convoy\Models\PterodactylDeploy;
 use Convoy\Models\Server;
 use Convoy\Enums\Server\Status;
+use Convoy\Services\CloudflareTunnelService;
 use Illuminate\Support\Facades\Bus;
 use Convoy\Jobs\Server\PurgeBackupsJob;
 use Convoy\Exceptions\Http\Server\ServerStatusConflictException;
 
 class ServerDeletionService
 {
-    public function __construct(private ServerBuildDispatchService $buildDispatchService)
-    {
+    public function __construct(
+        private ServerBuildDispatchService $buildDispatchService,
+        private CloudflareTunnelService    $cloudflareTunnelService,
+    ) {
     }
 
     public function handle(Server $server, bool $noPurge = false)
     {
         $this->validateStatus($server);
+
+        $this->cleanupPterodactylCloudflare($server->id);
 
         $server->update(['status' => Status::DELETING->value]);
 
@@ -64,6 +70,21 @@ class ServerDeletionService
             if ($server->backups()->whereNull('completed_at')->exists()) {
                 throw new ServerStatusConflictException($server);
             }
+        }
+    }
+
+    private function cleanupPterodactylCloudflare(int $serverId): void
+    {
+        try {
+            $deploys = PterodactylDeploy::where('server_id', $serverId)
+                ->whereNotNull('cf_tunnel_id')
+                ->get();
+
+            foreach ($deploys as $deploy) {
+                $this->cloudflareTunnelService->cleanup($deploy);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Failed to cleanup Cloudflare tunnel for Server ID {$serverId}: {$e->getMessage()}");
         }
     }
 }

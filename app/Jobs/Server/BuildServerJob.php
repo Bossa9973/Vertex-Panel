@@ -3,6 +3,7 @@
 namespace Convoy\Jobs\Server;
 
 use Convoy\Enums\Server\Status;
+use Convoy\Models\PterodactylDeploy;
 use Convoy\Models\Server;
 use Convoy\Models\Template;
 use Convoy\Services\Servers\ServerBuildService;
@@ -40,6 +41,13 @@ class BuildServerJob implements ShouldQueue
         $template = Template::findOrFail($this->templateId);
 
         $server->update(['status' => Status::INSTALLING->value]);
+
+        PterodactylDeploy::where('server_id', $server->id)
+            ->where('status', 'pending')
+            ->update([
+                'status' => 'provisioning',
+                'vmid'   => $server->vmid,
+            ]);
 
         $service->build($server, $template);
     }

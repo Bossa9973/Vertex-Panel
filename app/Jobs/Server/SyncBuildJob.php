@@ -22,7 +22,7 @@ class SyncBuildJob implements ShouldQueue
         return now()->addMinutes(5);
     }
 
-    public function __construct(protected int $serverId)
+    public function __construct(protected int $serverId, protected ?string $accountPassword = null)
     {
     }
 
@@ -39,7 +39,7 @@ class SyncBuildJob implements ShouldQueue
     {
         $server = Server::findOrFail($this->serverId);
 
-        $service->handle($server);
+        $service->handle($server, $this->accountPassword);
     }
 
     public function failed(\Throwable $exception): void

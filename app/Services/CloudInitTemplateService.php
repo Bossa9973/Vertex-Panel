@@ -24,13 +24,13 @@ class CloudInitTemplateService
             throw new RuntimeException("Cloud-init template not found: {$path}");
         }
 
-        $template = file_get_contents($path);
+        $template = str_replace(["\r\n", "\r"], "\n", file_get_contents($path));
 
         foreach ($vars as $key => $value) {
-            // Escape backslashes first, then double quotes.
-            // Even though passwords are alphanum-only and don't need this,
-            // other values like FQDN or timezone could contain special chars.
-            $safe        = str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $value);
+            // Escape backslashes, double quotes, dollar signs, and backticks so
+            // values substituted inside double-quoted bash strings cannot expand
+            // unintended variables or break quoting.
+            $safe        = str_replace(['\\', '"', '$', '`'], ['\\\\', '\\"', '\\$', '\\`'], (string) $value);
             $placeholder = '##' . $key . '##';
             $template    = str_replace($placeholder, $safe, $template);
         }
@@ -43,6 +43,6 @@ class CloudInitTemplateService
             );
         }
 
-        return $template;
+        return str_replace(["\r\n", "\r"], "\n", $template);
     }
 }

@@ -56,8 +56,9 @@ class ProxmoxNodeRepository
      * @param  string  $filename  Snippet filename, e.g. "vertex-cloudinit-204.yaml"
      * @param  string  $yaml      Full YAML content of the cloud-init user-data file
      * @param  string  $storage   Proxmox storage name (default: "local")
+     * @return string             The storage name that accepted the snippet
      */
-    public function uploadSnippet(string $filename, string $yaml, string $storage = 'local'): void
+    public function uploadSnippet(string $filename, string $yaml, string $storage = 'local'): string
     {
         Assert::isInstanceOf($this->node, Node::class);
 
@@ -117,7 +118,7 @@ class ProxmoxNodeRepository
                 })
                 ->post("/api2/json/nodes/{$this->node->cluster}/storage/{$targetStorage}/upload");
 
-                return;
+                return $targetStorage;
             } catch (\Throwable $e) {
                 $lastException = $e;
                 $detail = ($e instanceof ProxmoxConnectionException && $e->getResponse()) ? $e->getResponse()->body() : $e->getMessage();
@@ -128,6 +129,8 @@ class ProxmoxNodeRepository
         if ($lastException) {
             throw $lastException;
         }
+
+        throw new \RuntimeException("Unable to upload cloud-init snippet '{$filename}' to any Proxmox storage.");
     }
 
     /**

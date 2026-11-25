@@ -28,6 +28,7 @@ import {
     ChevronRightIcon,
 } from '@heroicons/react/24/outline'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
+import { checkPterodactylSubdomain, type SubdomainAvailability } from '@/api/pterodactylDeploy'
 import { Sparkles as SparklesComp } from '@/components/ui/sparkles'
 import { VerticalCutReveal } from '@/components/ui/vertical-cut-reveal'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -374,6 +375,14 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
     // ── Pterodactyl app installer state ──────────────────────────────────────
     const [appInstallEnabled, setAppInstallEnabled] = useState<boolean>(true)
+    const [pteroManagedDomain, setPteroManagedDomain] = useState<string | null>(null)
+    const [pteroDomainMode, setPteroDomainMode] = useState<'managed' | 'custom'>('custom')
+    const [pteroSubdomain, setPteroSubdomain] = useState('')
+    const [pteroSubdomainCheck, setPteroSubdomainCheck] = useState<{
+        checking: boolean
+        result: SubdomainAvailability | null
+    }>({ checking: false, result: null })
+    const [pteroShowAdminFields, setPteroShowAdminFields] = useState(false)
     const [installPterodactyl, setInstallPterodactyl] = useState(false)
     const [pteroOsWarningAccepted, setPteroOsWarningAccepted] = useState(false)
     const [pteroCfToken, setPteroCfToken] = useState('')
@@ -414,15 +423,39 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
     const activeFamily = osFamilies.find(f => f.templates.some(t => t.template.id === selectedTemplate?.id)) || osFamilies[0] || null
 
-    const isUbuntu2204Name = (name: string) => /(ubuntu|ubutnu).?22.?04|22\.04|ubuntu-22/i.test(name || '')
-    const ubuntu2204Template = nodeTemplates.find(t => isUbuntu2204Name(t.name)) || nodeTemplates[0] || templates[0]
-    const selectedTemplateIsUbuntu2204 = selectedTemplate ? isUbuntu2204Name(selectedTemplate.name) : false
-    const pteroNeedsOsSwitch = installPterodactyl && !selectedTemplateIsUbuntu2204
+    const isPteroSupportedOs = (name: string) => /ubuntu|debian/i.test(name || '')
+    const pteroFallbackTemplate =
+        nodeTemplates.find(t => /(ubuntu|ubutnu).?22.?04|22\.04|ubuntu-22/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /(ubuntu|ubutnu).?24.?04|24\.04|ubuntu-24/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /ubuntu/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /debian/i.test(t.name || '')) ||
+        null
+    const selectedTemplateIsPteroSupported = selectedTemplate ? isPteroSupportedOs(selectedTemplate.name) : false
+    const pteroNoCompatibleTemplate = installPterodactyl && !pteroFallbackTemplate
+    const pteroNeedsOsSwitch = installPterodactyl && !pteroNoCompatibleTemplate && !selectedTemplateIsPteroSupported
+    const effectivePteroTemplate = installPterodactyl
+        ? (selectedTemplateIsPteroSupported ? selectedTemplate : pteroFallbackTemplate)
+        : selectedTemplate
+    const cleanPteroToken = pteroCfToken
+        .replace(/^(?:sudo\s+)?cloudflared\s+service\s+install\s+/i, '')
+        .trim()
+
+    const pteroDomainReady = pteroDomainMode === 'managed'
+        ? (
+            Boolean(pteroManagedDomain) &&
+            pteroSubdomain.trim().length >= 3 &&
+            !pteroSubdomainCheck.checking &&
+            Boolean(pteroSubdomainCheck.result?.available)
+        )
+        : (
+            cleanPteroToken.length >= 20 &&
+            pteroPanelFqdn.trim().length > 0 &&
+            pteroWingsFqdn.trim().length > 0
+        )
 
     const pterodactylFormComplete = !installPterodactyl || (
-        pteroCfToken.trim().length >= 20 &&
-        pteroPanelFqdn.trim().length > 0 &&
-        pteroWingsFqdn.trim().length > 0 &&
+        !pteroNoCompatibleTemplate &&
+        pteroDomainReady &&
         pteroAdminEmail.trim().length > 0 &&
         pteroAdminUsername.trim().length > 0 &&
         pteroAdminFirstname.trim().length > 0 &&
@@ -444,6 +477,22 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
             setHostnamePrefix('')
             setRandomVpsName(generateRandomVpsName())
             setRootPassword(generateSecurePassword())
+            if (!pteroSubdomain) {
+                setPteroSubdomain(`srv-${Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 5)}`)
+            }
+            if (!pteroAdminEmail && user?.email) setPteroAdminEmail(user.email)
+            if (!pteroAdminUsername) {
+                const base = (user?.name || 'admin').replace(/[^a-zA-Z0-9]/g, '').slice(0, 20) || 'admin'
+                setPteroAdminUsername(base)
+            }
+            if (!pteroAdminFirstname) {
+                const first = (user?.name || 'Admin').trim().split(/\s+/)[0] || 'Admin'
+                setPteroAdminFirstname(first.slice(0, 32))
+            }
+            if (!pteroAdminLastname) {
+                const parts = (user?.name || '').trim().split(/\s+/)
+                setPteroAdminLastname((parts.length > 1 ? parts[parts.length - 1] : 'User').slice(0, 32))
+            }
             setLoading(true)
             http.get('/api/client/plans')
                 .then(res => {
@@ -464,6 +513,11 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                     if (data.app_installation_enabled !== undefined) {
                         setAppInstallEnabled(Boolean(data.app_installation_enabled))
                     }
+                    const managedDomain = typeof data.ptero_managed_domain === 'string' && data.ptero_managed_domain.length > 0
+                        ? data.ptero_managed_domain
+                        : null
+                    setPteroManagedDomain(managedDomain)
+                    setPteroDomainMode(managedDomain ? 'managed' : 'custom')
                 })
                 .catch(err => {
                     console.error('Failed to load deployment options:', err)
@@ -472,6 +526,44 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                 .finally(() => setLoading(false))
         }
     }, [opened])
+
+    useEffect(() => {
+        if (!installPterodactyl || pteroDomainMode !== 'managed' || !pteroManagedDomain) {
+            return
+        }
+        const slug = pteroSubdomain.trim().toLowerCase()
+        if (slug.length < 3) {
+            setPteroSubdomainCheck({
+                checking: false,
+                result: slug.length > 0
+                    ? { available: false, slug, reason: 'Subdomain must be at least 3 characters.', panel_fqdn: null, wings_fqdn: null }
+                    : null,
+            })
+            return
+        }
+
+        let cancelled = false
+        setPteroSubdomainCheck({ checking: true, result: null })
+        const timer = setTimeout(() => {
+            checkPterodactylSubdomain(slug)
+                .then(res => {
+                    if (!cancelled) setPteroSubdomainCheck({ checking: false, result: res })
+                })
+                .catch(() => {
+                    if (!cancelled) {
+                        setPteroSubdomainCheck({
+                            checking: false,
+                            result: { available: false, slug, reason: 'Unable to check subdomain availability.', panel_fqdn: null, wings_fqdn: null },
+                        })
+                    }
+                })
+        }, 350)
+
+        return () => {
+            cancelled = true
+            clearTimeout(timer)
+        }
+    }, [installPterodactyl, pteroDomainMode, pteroManagedDomain, pteroSubdomain])
 
     const goToStep = (next: number) => {
         setDir(next > step ? 1 : -1)
@@ -557,9 +649,13 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
             return
         }
 
-        const effectiveTemplate = installPterodactyl && ubuntu2204Template ? ubuntu2204Template : selectedTemplate
+        const effectiveTemplate = effectivePteroTemplate
         if (!effectiveTemplate) {
-            setError('No suitable OS template found. Please select an OS or contact support.')
+            setError(
+                installPterodactyl
+                    ? 'No Ubuntu or Debian OS template is available on the selected node for Pterodactyl.'
+                    : 'No suitable OS template found. Please select an OS or contact support.'
+            )
             return
         }
 
@@ -576,12 +672,17 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                 name: computedServerName,
                 hostname: computedFullHostname,
                 account_password: rootPassword,
-                start_on_completion: startOnCompletion,
+                start_on_completion: installPterodactyl ? true : startOnCompletion,
                 ...(installPterodactyl && appInstallEnabled ? {
                     install_pterodactyl: true,
-                    cf_tunnel_token: pteroCfToken.trim(),
-                    panel_fqdn: pteroPanelFqdn.trim().replace(/^https?:\/\//, ''),
-                    wings_fqdn: pteroWingsFqdn.trim().replace(/^https?:\/\//, ''),
+                    ptero_domain_mode: pteroDomainMode,
+                    ...(pteroDomainMode === 'managed'
+                        ? { ptero_subdomain: pteroSubdomain.trim().toLowerCase() }
+                        : {
+                            cf_tunnel_token: cleanPteroToken,
+                            panel_fqdn: pteroPanelFqdn.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''),
+                            wings_fqdn: pteroWingsFqdn.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''),
+                        }),
                     admin_email: pteroAdminEmail.trim(),
                     admin_username: pteroAdminUsername.trim(),
                     admin_firstname: pteroAdminFirstname.trim(),
@@ -1291,14 +1392,33 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                 </p>
                                                 <div className='flex items-center gap-2 mt-2'>
                                                     <span className='text-[10px] bg-violet-500/20 text-violet-300 px-2 py-0.5 rounded-full border border-violet-500/30 font-semibold'>Free</span>
-                                                    <span className='text-[10px] bg-orange-500/20 text-orange-300 px-2 py-0.5 rounded-full border border-orange-500/30 font-semibold'>Requires Ubuntu 22.04</span>
-                                                    <span className='text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full border border-blue-500/30 font-semibold'>~15 min setup</span>
+                                                    <span className='text-[10px] bg-orange-500/20 text-orange-300 px-2 py-0.5 rounded-full border border-orange-500/30 font-semibold'>Requires Ubuntu / Debian</span>
+                                                    <span className='text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full border border-blue-500/30 font-semibold'>~5–15 min setup</span>
                                                 </div>
                                             </div>
                                         </div>
 
                                         <AnimatePresence>
-                                            {installPterodactyl && pteroNeedsOsSwitch && !pteroOsWarningAccepted && (
+                                            {pteroNoCompatibleTemplate && (
+                                                <motion.div
+                                                    initial={{ opacity: 0, y: -8 }}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    exit={{ opacity: 0, y: -8 }}
+                                                    className='flex items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4'
+                                                >
+                                                    <ExclamationTriangleIcon className='w-5 h-5 text-rose-400 shrink-0 mt-0.5' />
+                                                    <div className='flex-1 min-w-0'>
+                                                        <p className='text-xs font-bold text-rose-300 mb-1'>No Ubuntu or Debian template on this node</p>
+                                                        <p className='text-xs text-rose-200/80 leading-relaxed'>
+                                                            The Pterodactyl auto-installer requires an Ubuntu or Debian OS template, and none are available on <strong className='text-white'>{selectedNode?.name ?? 'this node'}</strong>. Please switch to another node or deselect Pterodactyl.
+                                                        </p>
+                                                    </div>
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
+
+                                        <AnimatePresence>
+                                            {installPterodactyl && pteroNeedsOsSwitch && !pteroOsWarningAccepted && pteroFallbackTemplate && (
                                                 <motion.div
                                                     initial={{ opacity: 0, y: -8 }}
                                                     animate={{ opacity: 1, y: 0 }}
@@ -1307,11 +1427,11 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                 >
                                                     <ExclamationTriangleIcon className='w-5 h-5 text-amber-400 shrink-0 mt-0.5' />
                                                     <div className='flex-1 min-w-0'>
-                                                        <p className='text-xs font-bold text-amber-300 mb-1'>OS will be switched to Ubuntu 22.04</p>
+                                                        <p className='text-xs font-bold text-amber-300 mb-1'>OS will be switched to {pteroFallbackTemplate.name}</p>
                                                         <p className='text-xs text-amber-200/80 leading-relaxed'>
                                                             You selected <strong className='text-white'>{selectedTemplate?.name ?? 'a different OS'}</strong>.
-                                                            The Pterodactyl installer requires <strong className='text-white'>Ubuntu 22.04</strong>.
-                                                            Your VM will be deployed with Ubuntu 22.04 instead.
+                                                            The Pterodactyl installer requires <strong className='text-white'>Ubuntu or Debian</strong>.
+                                                            Your VM will be deployed with <strong className='text-white'>{pteroFallbackTemplate.name}</strong> instead.
                                                         </p>
                                                         <div className='flex gap-2 mt-3'>
                                                             <button
@@ -1319,7 +1439,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                                 onClick={e => { e.stopPropagation(); setPteroOsWarningAccepted(true) }}
                                                                 className='text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 transition cursor-pointer'
                                                             >
-                                                                Yes, switch to Ubuntu 22.04
+                                                                Yes, switch to {pteroFallbackTemplate.name}
                                                             </button>
                                                             <button
                                                                 type='button'
@@ -1335,7 +1455,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                         </AnimatePresence>
 
                                         <AnimatePresence>
-                                            {installPterodactyl && (!pteroNeedsOsSwitch || pteroOsWarningAccepted) && (
+                                            {installPterodactyl && !pteroNoCompatibleTemplate && (!pteroNeedsOsSwitch || pteroOsWarningAccepted) && (
                                                 <motion.div
                                                     initial={{ opacity: 0, height: 0 }}
                                                     animate={{ opacity: 1, height: 'auto' }}
@@ -1346,55 +1466,170 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                         <h4 className='text-xs font-bold uppercase tracking-wider text-violet-300 flex items-center gap-2'>
                                                             <CubeTransparentIcon className='w-3.5 h-3.5' />
                                                             Pterodactyl Configuration
-                                                            <span className='text-[10px] text-rose-400 font-semibold normal-case tracking-normal ml-auto'>All fields required</span>
+                                                            <span className='text-[10px] text-emerald-400 font-semibold normal-case tracking-normal ml-auto'>
+                                                                {pteroManagedDomain ? '1-Click Cloudflare Ready' : 'All fields required'}
+                                                            </span>
                                                         </h4>
 
-                                                        <div className='space-y-1'>
-                                                            <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
-                                                                Cloudflare Tunnel Token <span className='text-rose-400'>*</span>
-                                                            </label>
-                                                            <div className='relative'>
-                                                                <input
-                                                                    type={pteroShowToken ? 'text' : 'password'}
-                                                                    value={pteroCfToken}
-                                                                    onChange={e => setPteroCfToken(e.target.value)}
-                                                                    placeholder='eyJhIjoiY...'
-                                                                    className='w-full px-4 pr-12 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs focus:outline-none focus:border-violet-500 transition'
-                                                                />
+                                                        {pteroManagedDomain && (
+                                                            <div className='grid grid-cols-2 gap-2 p-1 rounded-xl bg-black/50 border border-neutral-800'>
                                                                 <button
                                                                     type='button'
-                                                                    onClick={() => setPteroShowToken(v => !v)}
-                                                                    className='absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition cursor-pointer'
+                                                                    onClick={() => setPteroDomainMode('managed')}
+                                                                    className={cn(
+                                                                        'py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer',
+                                                                        pteroDomainMode === 'managed'
+                                                                            ? 'bg-violet-600 text-white shadow'
+                                                                            : 'text-gray-400 hover:text-white'
+                                                                    )}
                                                                 >
-                                                                    {pteroShowToken ? <EyeSlashIcon className='w-4 h-4' /> : <EyeIcon className='w-4 h-4' />}
+                                                                    Vertex Subdomain (Free)
+                                                                </button>
+                                                                <button
+                                                                    type='button'
+                                                                    onClick={() => setPteroDomainMode('custom')}
+                                                                    className={cn(
+                                                                        'py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer',
+                                                                        pteroDomainMode === 'custom'
+                                                                            ? 'bg-violet-600 text-white shadow'
+                                                                            : 'text-gray-400 hover:text-white'
+                                                                    )}
+                                                                >
+                                                                    Use My Own Domain
                                                                 </button>
                                                             </div>
-                                                            <p className='text-[10px] text-gray-500'>Zero Trust → Tunnels → Create tunnel → copy the token</p>
-                                                        </div>
+                                                        )}
 
-                                                        <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
-                                                            {[
-                                                                { label: 'Panel Domain', value: pteroPanelFqdn, onChange: setPteroPanelFqdn, placeholder: 'panel.yourdomain.com', hint: 'No https://' },
-                                                                { label: 'Wings Domain', value: pteroWingsFqdn, onChange: setPteroWingsFqdn, placeholder: 'wings.yourdomain.com', hint: 'Separate subdomain for Wings' },
-                                                                { label: 'Admin Email', value: pteroAdminEmail, onChange: setPteroAdminEmail, placeholder: 'admin@example.com', hint: '' },
-                                                                { label: 'Admin Username', value: pteroAdminUsername, onChange: setPteroAdminUsername, placeholder: 'admin', hint: 'Alphanumeric only' },
-                                                                { label: 'First Name', value: pteroAdminFirstname, onChange: setPteroAdminFirstname, placeholder: 'Alex', hint: '' },
-                                                                { label: 'Last Name', value: pteroAdminLastname, onChange: setPteroAdminLastname, placeholder: 'Smith', hint: '' },
-                                                            ].map(field => (
-                                                                <div key={field.label} className='space-y-1'>
+                                                        {pteroDomainMode === 'managed' && pteroManagedDomain ? (
+                                                            <div className='space-y-2.5'>
+                                                                <div className='flex items-center justify-between'>
                                                                     <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
-                                                                        {field.label} <span className='text-rose-400'>*</span>
+                                                                        Choose Subdomain <span className='text-rose-400'>*</span>
                                                                     </label>
+                                                                    <button
+                                                                        type='button'
+                                                                        onClick={() => setPteroSubdomain(`srv-${Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 5)}`)}
+                                                                        className='text-[10px] text-violet-300 hover:text-white flex items-center gap-1 cursor-pointer'
+                                                                    >
+                                                                        <ArrowPathIcon className='w-3 h-3' /> Random
+                                                                    </button>
+                                                                </div>
+                                                                <div className='flex items-center gap-2'>
                                                                     <input
                                                                         type='text'
-                                                                        value={field.value}
-                                                                        onChange={e => field.onChange(e.target.value)}
-                                                                        placeholder={field.placeholder}
-                                                                        className='w-full px-4 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white text-xs focus:outline-none focus:border-violet-500 transition'
+                                                                        value={pteroSubdomain}
+                                                                        onChange={e => setPteroSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                                                                        placeholder='myserver'
+                                                                        maxLength={30}
+                                                                        className='flex-1 px-4 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs focus:outline-none focus:border-violet-500 transition'
                                                                     />
-                                                                    {field.hint && <p className='text-[10px] text-gray-500'>{field.hint}</p>}
+                                                                    <span className='text-xs font-mono text-gray-400 shrink-0'>.{pteroManagedDomain}</span>
                                                                 </div>
-                                                            ))}
+                                                                {pteroSubdomainCheck.checking ? (
+                                                                    <p className='text-[11px] text-blue-300 flex items-center gap-1.5'>
+                                                                        <ArrowPathIcon className='w-3.5 h-3.5 animate-spin' /> Checking availability…
+                                                                    </p>
+                                                                ) : pteroSubdomainCheck.result ? (
+                                                                    pteroSubdomainCheck.result.available ? (
+                                                                        <div className='rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-[11px] text-emerald-300 space-y-0.5'>
+                                                                            <p className='font-semibold'>✓ Available — Cloudflare Tunnel &amp; DNS will be auto-created:</p>
+                                                                            <p className='font-mono text-[10px] text-emerald-200/90'>
+                                                                                Panel: https://{pteroSubdomainCheck.result.panel_fqdn} · Wings: {pteroSubdomainCheck.result.wings_fqdn}
+                                                                            </p>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <p className='text-[11px] text-rose-300'>
+                                                                            ✗ {pteroSubdomainCheck.result.reason || 'Subdomain unavailable.'}
+                                                                        </p>
+                                                                    )
+                                                                ) : null}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                <div className='space-y-1'>
+                                                                    <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                                                        Cloudflare Tunnel Token <span className='text-rose-400'>*</span>
+                                                                    </label>
+                                                                    <div className='relative'>
+                                                                        <input
+                                                                            type={pteroShowToken ? 'text' : 'password'}
+                                                                            value={pteroCfToken}
+                                                                            onChange={e => setPteroCfToken(e.target.value)}
+                                                                            placeholder='eyJhIjoiY...'
+                                                                            className='w-full px-4 pr-12 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs focus:outline-none focus:border-violet-500 transition'
+                                                                        />
+                                                                        <button
+                                                                            type='button'
+                                                                            onClick={() => setPteroShowToken(v => !v)}
+                                                                            className='absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition cursor-pointer'
+                                                                        >
+                                                                            {pteroShowToken ? <EyeSlashIcon className='w-4 h-4' /> : <EyeIcon className='w-4 h-4' />}
+                                                                        </button>
+                                                                    </div>
+                                                                    <p className='text-[10px] text-gray-500'>Zero Trust → Tunnels → Create tunnel → copy the token</p>
+                                                                </div>
+
+                                                                <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                                                                    {[
+                                                                        { label: 'Panel Domain', value: pteroPanelFqdn, onChange: setPteroPanelFqdn, placeholder: 'panel.yourdomain.com', hint: 'No https://' },
+                                                                        { label: 'Wings Domain', value: pteroWingsFqdn, onChange: setPteroWingsFqdn, placeholder: 'wings.yourdomain.com', hint: 'Separate subdomain for Wings' },
+                                                                    ].map(field => (
+                                                                        <div key={field.label} className='space-y-1'>
+                                                                            <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                                                                {field.label} <span className='text-rose-400'>*</span>
+                                                                            </label>
+                                                                            <input
+                                                                                type='text'
+                                                                                value={field.value}
+                                                                                onChange={e => field.onChange(e.target.value)}
+                                                                                placeholder={field.placeholder}
+                                                                                className='w-full px-4 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white text-xs focus:outline-none focus:border-violet-500 transition'
+                                                                            />
+                                                                            {field.hint && <p className='text-[10px] text-gray-500'>{field.hint}</p>}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </>
+                                                        )}
+
+                                                        <div className='pt-2 border-t border-violet-500/20 space-y-3'>
+                                                            <div className='flex items-center justify-between text-xs'>
+                                                                <span className='text-gray-300'>
+                                                                    Admin Login: <span className='font-mono text-white'>{pteroAdminEmail || 'auto'}</span> ({pteroAdminUsername || 'admin'})
+                                                                </span>
+                                                                <button
+                                                                    type='button'
+                                                                    onClick={() => setPteroShowAdminFields(v => !v)}
+                                                                    className='text-[11px] font-semibold text-violet-300 hover:text-white cursor-pointer'
+                                                                >
+                                                                    {pteroShowAdminFields ? 'Hide' : 'Customize'}
+                                                                </button>
+                                                            </div>
+
+                                                            {pteroShowAdminFields && (
+                                                                <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                                                                    {[
+                                                                        { label: 'Admin Email', value: pteroAdminEmail, onChange: setPteroAdminEmail, placeholder: 'admin@example.com', hint: '' },
+                                                                        { label: 'Admin Username', value: pteroAdminUsername, onChange: setPteroAdminUsername, placeholder: 'admin', hint: 'Alphanumeric only' },
+                                                                        { label: 'First Name', value: pteroAdminFirstname, onChange: setPteroAdminFirstname, placeholder: 'Alex', hint: '' },
+                                                                        { label: 'Last Name', value: pteroAdminLastname, onChange: setPteroAdminLastname, placeholder: 'Smith', hint: '' },
+                                                                    ].map(field => (
+                                                                        <div key={field.label} className='space-y-1'>
+                                                                            <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                                                                {field.label} <span className='text-rose-400'>*</span>
+                                                                            </label>
+                                                                            <input
+                                                                                type='text'
+                                                                                value={field.value}
+                                                                                onChange={e => field.onChange(e.target.value)}
+                                                                                placeholder={field.placeholder}
+                                                                                className='w-full px-4 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white text-xs focus:outline-none focus:border-violet-500 transition'
+                                                                            />
+                                                                            {field.hint && <p className='text-[10px] text-gray-500'>{field.hint}</p>}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            )}
                                                         </div>
 
                                                         <div className={cn(
@@ -1404,8 +1639,8 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                                 : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
                                                         )}>
                                                             {pterodactylFormComplete
-                                                                ? <><CheckCircleIcon className='w-4 h-4 shrink-0' /> All fields complete — ready to proceed</>  
-                                                                : <><ExclamationTriangleIcon className='w-4 h-4 shrink-0' /> Fill all fields above before proceeding</>}
+                                                                ? <><CheckCircleIcon className='w-4 h-4 shrink-0' /> Ready to deploy Pterodactyl</>
+                                                                : <><ExclamationTriangleIcon className='w-4 h-4 shrink-0' /> Complete the required fields above before proceeding</>}
                                                         </div>
                                                     </div>
                                                 </motion.div>
@@ -1562,8 +1797,8 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
                                         <Card className='p-6 bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border-neutral-800 shadow-[0px_-13px_300px_0px_#0900ff] text-white relative overflow-hidden'>
                                             <div className='flex items-center gap-4 pb-4 border-b border-neutral-700 mb-4'>
-                                                {selectedTemplate && (
-                                                    <img src={selectedTemplate.icon_svg} alt={selectedTemplate.name} className='w-10 h-10 object-contain shrink-0' />
+                                                {effectivePteroTemplate && (
+                                                    <img src={effectivePteroTemplate.icon_svg} alt={effectivePteroTemplate.name} className='w-10 h-10 object-contain shrink-0' />
                                                 )}
                                                 <div>
                                                     <h3 className='text-xl font-bold text-white'>{computedServerName}</h3>
@@ -1571,7 +1806,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                 </div>
                                                 <div className='ml-auto flex flex-col items-end gap-1'>
                                                     <span className='px-3 py-1 rounded-full text-xs font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30'>
-                                                        {selectedTemplate?.name}
+                                                        {effectivePteroTemplate?.name}
                                                     </span>
                                                     {installPterodactyl && appInstallEnabled && (
                                                         <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1'>

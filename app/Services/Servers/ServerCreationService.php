@@ -8,6 +8,7 @@ use Convoy\Exceptions\Service\Deployment\InvalidTemplateException;
 use Convoy\Exceptions\Service\Server\Allocation\NoUniqueUuidComboException;
 use Convoy\Exceptions\Service\Server\Allocation\NoUniqueVmidException;
 use Convoy\Models\Node;
+use Convoy\Models\PterodactylDeploy;
 use Convoy\Models\Server;
 use Convoy\Models\Template;
 use Convoy\Repositories\Eloquent\ServerRepository;
@@ -186,6 +187,27 @@ class ServerCreationService
 
         if (!empty($addressIds)) {
             $this->networkService->updateAddresses($server, $addressIds);
+        }
+
+        $pteroPayload = Arr::get($data, 'pterodactyl_deploy');
+        if (is_array($pteroPayload) && !empty($pteroPayload)) {
+            $pteroConfig = $pteroPayload['config'] ?? [];
+            $pteroConfig['node_name'] = 'vertex-node-' . $server->id;
+
+            PterodactylDeploy::create([
+                'user_id'            => $server->user_id,
+                'server_id'          => $server->id,
+                'vmid'               => $server->vmid,
+                'status'             => 'pending',
+                'deploy_secret'      => $pteroPayload['deploy_secret'] ?? bin2hex(random_bytes(32)),
+                'config'             => $pteroConfig,
+                'panel_fqdn'         => $pteroPayload['panel_fqdn'] ?? ($pteroConfig['panel_fqdn'] ?? null),
+                'wings_fqdn'         => $pteroPayload['wings_fqdn'] ?? ($pteroConfig['wings_fqdn'] ?? null),
+                'subdomain_slug'     => $pteroPayload['subdomain_slug'] ?? null,
+                'cf_tunnel_id'       => $pteroPayload['cf_tunnel_id'] ?? null,
+                'cf_panel_record_id' => $pteroPayload['cf_panel_record_id'] ?? null,
+                'cf_wings_record_id' => $pteroPayload['cf_wings_record_id'] ?? null,
+            ]);
         }
 
         $this->buildDispatchService->build($deployment);

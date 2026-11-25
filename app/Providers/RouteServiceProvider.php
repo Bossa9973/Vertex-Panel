@@ -69,6 +69,10 @@ class RouteServiceProvider extends ServiceProvider
 
                 // Pterodactyl auto-deploy — authenticated client routes
                 Route::middleware(['auth'])->prefix('/api/client/deploy')->group(function () {
+                    Route::get('/pterodactyl/check-subdomain',
+                        [\Convoy\Http\Controllers\Client\PterodactylDeployController::class, 'checkSubdomain']
+                    )->name('client.deploy.pterodactyl.check-subdomain');
+
                     Route::post('/pterodactyl',
                         [\Convoy\Http\Controllers\Client\PterodactylDeployController::class, 'store']
                     )->name('client.deploy.pterodactyl.store');

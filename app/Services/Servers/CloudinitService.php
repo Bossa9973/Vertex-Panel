@@ -165,11 +165,17 @@ class CloudinitService
      * merge additional keys (write_files, runcmd, etc.) before serialising —
      * avoiding the duplicate-key YAML problem entirely.
      */
-    public function generateCloudInitUserDataArray(Server $server): array
+    public function generateCloudInitUserDataArray(Server $server, ?string $plainPassword = null): array
     {
         $config = collect($this->configRepository->setServer($server)->getConfig());
         $user = $config->where('key', '=', 'ciuser')->first()['value'] ?? 'root';
-        $rawPassword = $config->where('key', '=', 'cipassword')->first()['value'] ?? null;
+        $rawPassword = $plainPassword;
+        if (empty($rawPassword)) {
+            $proxmoxPassword = $config->where('key', '=', 'cipassword')->first()['value'] ?? null;
+            if (!empty($proxmoxPassword) && $proxmoxPassword !== '**********') {
+                $rawPassword = $proxmoxPassword;
+            }
+        }
         $sshKeysRaw = $config->where('key', '=', 'sshkeys')->first()['value'] ?? null;
         $sshKey = $sshKeysRaw ? rawurldecode($sshKeysRaw) : null;
 
@@ -186,7 +192,7 @@ class CloudinitService
             $data['user'] = $user;
         }
 
-        if ($rawPassword) {
+        if (!empty($rawPassword)) {
             $data['password']  = $rawPassword;
             $data['chpasswd']  = ['expire' => false];
             $data['ssh_pwauth'] = true;
@@ -239,16 +245,17 @@ class CloudinitService
         }
 
         if (is_string($value)) {
-            if (str_contains($value, "\n")) {
+            $normalized = str_replace(["\r\n", "\r"], "\n", $value);
+            if (str_contains($normalized, "\n")) {
                 $out = "{$pad}{$key}: |\n";
-                foreach (explode("\n", rtrim($value)) as $line) {
+                foreach (explode("\n", rtrim($normalized)) as $line) {
                     $out .= "{$pad}  {$line}\n";
                 }
                 return $out;
             }
-            $needsQuoting = preg_match('/[:\[\]{},#&*!|>\'"%@`]|^(true|false|null|yes|no)$/i', $value);
-            $escaped = str_replace('"', '\\"', $value);
-            return $needsQuoting ? "{$pad}{$key}: \"{$escaped}\"\n" : "{$pad}{$key}: {$value}\n";
+            $needsQuoting = preg_match('/[:\[\]{},#&*!|>\'"%@`]|^(true|false|null|yes|no)$/i', $normalized);
+            $escaped = str_replace('"', '\\"', $normalized);
+            return $needsQuoting ? "{$pad}{$key}: \"{$escaped}\"\n" : "{$pad}{$key}: {$normalized}\n";
         }
 
         if (is_array($value)) {
@@ -285,10 +292,11 @@ class CloudinitService
                 $firstVal = $item[$firstKey];
                 $restKeys = array_slice($itemKeys, 1);
 
-                if (is_string($firstVal) && str_contains($firstVal, "\n")) {
-                    // Literal block scalar — e.g. multi-line private key
+                if (is_string($firstVal) && str_contains(str_replace(["\r\n", "\r"], "\n", $firstVal), "\n")) {
+                    // Literal block scalar — e.g. multi-line private key or install script
+                    $normalizedFirstVal = str_replace(["\r\n", "\r"], "\n", $firstVal);
                     $out .= "{$pad}  - {$firstKey}: |\n";
-                    foreach (explode("\n", rtrim($firstVal)) as $line) {
+                    foreach (explode("\n", rtrim($normalizedFirstVal)) as $line) {
                         $out .= "{$pad}    {$line}\n";
                     }
                 } else {

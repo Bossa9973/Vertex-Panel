@@ -113,6 +113,7 @@ export default function PterodactylStatusPage() {
     const curIdx  = stepIndex(current)
     const failed  = current === 'failed'
     const done    = current === 'complete'
+    const failedStepIdx = failed ? (curIdx >= 0 ? curIdx : 2) : -1
 
     return (
         <div className='min-h-screen flex items-start justify-center px-4 py-12'>
@@ -163,9 +164,9 @@ export default function PterodactylStatusPage() {
                 >
                     <div className='space-y-5'>
                         {STEPS.map((step, i) => {
-                            const isComplete = !failed && i < curIdx
+                            const isComplete = failed ? i < failedStepIdx : i < curIdx
                             const isCurrent  = !failed && i === curIdx
-                            const isFailed   = failed && i === curIdx
+                            const isFailed   = failed && i === failedStepIdx
 
                             return (
                                 <div key={step.id} className='flex items-start gap-4'>
@@ -194,11 +195,12 @@ export default function PterodactylStatusPage() {
                                         }`}>
                                             {step.label}
                                         </p>
-                                        {(isCurrent || isFailed) && (
-                                            <p className='text-xs text-slate-400 mt-0.5'>
-                                                {isFailed
-                                                    ? (status?.error || 'An unexpected error occurred.')
-                                                    : step.desc}
+                                        {isCurrent && (
+                                            <p className='text-xs text-slate-400 mt-0.5'>{step.desc}</p>
+                                        )}
+                                        {isFailed && (
+                                            <p className='text-xs text-red-300/90 mt-0.5'>
+                                                Installation halted at this stage — see diagnostics below.
                                             </p>
                                         )}
                                     </div>
@@ -209,10 +211,38 @@ export default function PterodactylStatusPage() {
 
                     {!done && !failed && !error && (
                         <p className='text-xs text-slate-500 mt-5 text-center'>
-                            Auto-refreshing every 10 seconds — installation takes ~10–15 minutes.
+                            Auto-refreshing every 10 seconds — installation takes ~5–15 minutes.
                         </p>
                     )}
                 </motion.div>
+
+                {/* Installation failure diagnostics */}
+                {failed && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className='mb-6 rounded-2xl border border-red-500/40 bg-red-500/10 p-5 space-y-3'
+                    >
+                        <div className='flex items-center justify-between gap-2'>
+                            <div className='flex items-center gap-2 text-red-300 font-semibold text-sm'>
+                                <XCircleIcon className='w-5 h-5 text-red-400 shrink-0' />
+                                Installation Error Details
+                            </div>
+                            {status?.error && (
+                                <div className='flex items-center text-xs text-slate-300'>
+                                    <span className='mr-1'>Copy error</span>
+                                    <CopyBtn value={status.error} />
+                                </div>
+                            )}
+                        </div>
+                        <pre className='max-h-72 overflow-auto rounded-xl bg-black/60 border border-red-500/20 p-3.5 text-xs font-mono text-red-200 whitespace-pre-wrap break-words leading-relaxed'>
+                            {status?.error || 'An unexpected error occurred during installation. Check /var/log/ptero-install.log on your VPS.'}
+                        </pre>
+                        <p className='text-xs text-slate-400'>
+                            Your VPS remains accessible so you can inspect <code className='text-slate-200'>/var/log/ptero-install.log</code> via SSH or console.
+                        </p>
+                    </motion.div>
+                )}
 
                 {/* Credentials — shown only when complete */}
                 <AnimatePresence>
@@ -256,12 +286,23 @@ export default function PterodactylStatusPage() {
                                 )}
                             </div>
                             <div className='mt-5 p-4 rounded-xl bg-white/5 border border-white/10'>
-                                <p className='text-xs font-semibold text-slate-300 mb-2'>Next Steps</p>
-                                <ol className='text-xs text-slate-400 space-y-1 list-decimal list-inside'>
-                                    <li>Log in to your panel with the credentials above.</li>
-                                    <li>In <strong className='text-slate-200'>Cloudflare Zero Trust → Tunnels</strong>, add public hostnames for <code className='text-blue-300'>{status.panel_fqdn}</code> (port 80) and <code className='text-blue-300'>{status.wings_fqdn}</code> (port 8080).</li>
-                                    <li>Your Wings node will connect automatically within 2 minutes.</li>
-                                </ol>
+                                {status.is_managed ? (
+                                    <>
+                                        <p className='text-xs font-semibold text-emerald-300 mb-1.5'>Cloudflare Tunnel &amp; DNS Ready</p>
+                                        <p className='text-xs text-slate-400 leading-relaxed'>
+                                            Your Cloudflare Tunnel and DNS records for <code className='text-blue-300'>{status.panel_fqdn}</code> and <code className='text-blue-300'>{status.wings_fqdn}</code> were configured automatically. Your Wings node will connect within 2 minutes.
+                                        </p>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p className='text-xs font-semibold text-slate-300 mb-2'>Next Steps (Cloudflare Tunnel)</p>
+                                        <ol className='text-xs text-slate-400 space-y-1 list-decimal list-inside'>
+                                            <li>In <strong className='text-slate-200'>Cloudflare Zero Trust → Tunnels → Public Hostnames</strong>, add <code className='text-blue-300'>{status.panel_fqdn}</code> → <code className='text-slate-200'>http://localhost:80</code> and <code className='text-blue-300'>{status.wings_fqdn}</code> → <code className='text-slate-200'>http://localhost:8080</code>.</li>
+                                            <li>HTTPS runs on port 443 through Cloudflare Tunnel while Wings listens locally on port 8080 behind proxy.</li>
+                                            <li>Log in to your panel with the credentials above — your Wings node will connect automatically within 2 minutes.</li>
+                                        </ol>
+                                    </>
+                                )}
                             </div>
                         </motion.div>
                     )}

@@ -75,5 +75,12 @@ return [
         'secret_key' => env('TURNSTILE_SECRET_KEY', '1x0000000000000000000000000000000AA'),
     ],
 
+    'cloudflare_ptero' => [
+        'api_token'   => env('CLOUDFLARE_PTERO_API_TOKEN', ''),
+        'account_id'  => env('CLOUDFLARE_PTERO_ACCOUNT_ID', ''),
+        'zone_id'     => env('CLOUDFLARE_PTERO_ZONE_ID', ''),
+        'base_domain' => env('CLOUDFLARE_PTERO_DOMAIN', ''),
+    ],
+
 ];
 

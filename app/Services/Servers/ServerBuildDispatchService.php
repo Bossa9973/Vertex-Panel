@@ -16,8 +16,11 @@ use Convoy\Jobs\Server\SyncBuildJob;
 use Convoy\Jobs\Server\UpdatePasswordJob;
 use Convoy\Jobs\Server\WaitUntilVmIsCreatedJob;
 use Convoy\Jobs\Server\WaitUntilVmIsDeletedJob;
+use Convoy\Models\PterodactylDeploy;
 use Convoy\Models\Server;
+use Convoy\Services\CloudflareTunnelService;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -29,17 +32,33 @@ class ServerBuildDispatchService
         $serverId = $deployment->server->id;
         $serverVmid = $deployment->server->vmid;
 
-        Bus::chain($jobs)
-            ->catch(function (\Throwable $e) use ($serverId, $serverVmid) {
-                Log::error("BuildServerJob chain failed for Server ID {$serverId} (VMID: {$serverVmid}): {$e->getMessage()}", [
-                    'exception' => get_class($e),
-                    'file' => $e->getFile(),
-                    'line' => $e->getLine(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-                Server::where('id', $serverId)->update(['status' => Status::INSTALL_FAILED->value]);
-            })
-            ->dispatch();
+        DB::afterCommit(function () use ($jobs, $serverId, $serverVmid) {
+            Bus::chain($jobs)
+                ->catch(function (\Throwable $e) use ($serverId, $serverVmid) {
+                    Log::error("BuildServerJob chain failed for Server ID {$serverId} (VMID: {$serverVmid}): {$e->getMessage()}", [
+                        'exception' => get_class($e),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine(),
+                        'trace' => $e->getTraceAsString(),
+                    ]);
+                    Server::where('id', $serverId)->update(['status' => Status::INSTALL_FAILED->value]);
+                    $activeDeploys = PterodactylDeploy::where('server_id', $serverId)
+                        ->whereIn('status', ['pending', 'provisioning', 'installing'])
+                        ->get();
+                    foreach ($activeDeploys as $deploy) {
+                        $deploy->update([
+                            'status' => 'failed',
+                            'error'  => "VM provisioning failed: {$e->getMessage()}",
+                        ]);
+                        try {
+                            app(CloudflareTunnelService::class)->cleanup($deploy);
+                        } catch (\Throwable $cfEx) {
+                            Log::warning("Cloudflare cleanup after failed build for deploy #{$deploy->id} failed: {$cfEx->getMessage()}");
+                        }
+                    }
+                })
+                ->dispatch();
+        });
 
         $deployment->server->update(['status' => Status::INSTALLING->value]);
     }
@@ -78,33 +97,45 @@ class ServerBuildDispatchService
 
     private function getChainedBuildJobs(ServerDeploymentData $deployment): array
     {
-        // Base jobs: either create a new server or sync an existing one
-        $jobs = $deployment->should_create_server
-            ? [
-                new BuildServerJob($deployment->server->id, $deployment->template->id),
-                new WaitUntilVmIsCreatedJob($deployment->server->id),
-                new SyncBuildJob($deployment->server->id),
-            ]
-            : [
-                new SyncBuildJob($deployment->server->id),
-            ];
+        $accountPassword = $deployment->account_password;
 
         if (Str::contains(Str::lower($deployment->template->name), 'windows')) {
+            $jobs = $deployment->should_create_server
+                ? [
+                    new BuildServerJob($deployment->server->id, $deployment->template->id),
+                    new WaitUntilVmIsCreatedJob($deployment->server->id),
+                    new SyncBuildJob($deployment->server->id, $accountPassword),
+                ]
+                : [
+                    new SyncBuildJob($deployment->server->id, $accountPassword),
+                ];
+
             $jobs = [
                 ...$jobs,
                 new SendPowerCommandJob($deployment->server->id, PowerAction::START),
                 new MonitorStateJob($deployment->server->id, State::RUNNING),
             ];
 
-            if (! empty($deployment->account_password)) {
-                $jobs[] = new UpdatePasswordJob($deployment->server->id, $deployment->account_password);
+            if (! empty($accountPassword)) {
+                $jobs[] = new UpdatePasswordJob($deployment->server->id, $accountPassword);
             }
         } else {
-            // For non-Windows, update password first if provided
-            if (! empty($deployment->account_password)) {
-                $jobs[] = new UpdatePasswordJob($deployment->server->id, $deployment->account_password);
+            // For non-Windows, set ciuser/cipassword BEFORE SyncBuildJob uploads the
+            // merged cloud-init snippet and regenerates the cloud-init drive.
+            $jobs = $deployment->should_create_server
+                ? [
+                    new BuildServerJob($deployment->server->id, $deployment->template->id),
+                    new WaitUntilVmIsCreatedJob($deployment->server->id),
+                ]
+                : [];
+
+            if (! empty($accountPassword)) {
+                $jobs[] = new UpdatePasswordJob($deployment->server->id, $accountPassword);
             }
-            // Then power on if user wants to start on completion
+
+            $jobs[] = new SyncBuildJob($deployment->server->id, $accountPassword);
+
+            // Then power on once if user wants to start on completion
             if ($deployment->start_on_completion) {
                 $jobs[] = new SendPowerCommandJob($deployment->server->id, PowerAction::START);
                 $jobs[] = new MonitorStateJob($deployment->server->id, State::RUNNING);

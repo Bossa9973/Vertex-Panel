@@ -1,0 +1,230 @@
+<?php
+
+use Convoy\Http\Controllers\Client\PterodactylDeployController;
+use Convoy\Models\PterodactylDeploy;
+use Convoy\Repositories\Proxmox\ProxmoxNodeRepository;
+use Convoy\Services\CloudflareTunnelService;
+use Convoy\Services\CloudInitTemplateService;
+use Convoy\Services\Servers\CloudinitService;
+use Convoy\Services\Servers\SyncBuildService;
+use Convoy\Services\VertexTunnelService;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+
+it('renders pterodactyl-install.sh with LF endings, no unreplaced vars, and escaped shell chars', function () {
+    $rendered = app(CloudInitTemplateService::class)->render('pterodactyl-install.sh', [
+        'PANEL_FQDN'       => 'panel.example.com',
+        'WINGS_FQDN'       => 'wings.example.com',
+        'CF_TUNNEL_TOKEN'  => 'tok$en"value',
+        'ADMIN_EMAIL'      => 'admin@example.com',
+        'ADMIN_USERNAME'   => 'admin',
+        'ADMIN_FIRSTNAME'  => 'Alex',
+        'ADMIN_LASTNAME'   => 'Smith',
+        'ADMIN_PASSWORD'   => 'Pass12345678',
+        'DB_PASSWORD'      => 'DbPass123456',
+        'DB_ROOT_PASSWORD' => 'RootPass1234',
+        'TIMEZONE'         => 'UTC',
+        'NODE_NAME'        => 'vertex-node-1',
+        'NODE_MEMORY'      => '4096',
+        'NODE_DISK'        => '51200',
+        'LOCATION_SHORT'   => 'US1',
+        'DEPLOY_ID'        => '42',
+        'DEPLOY_SECRET'    => 'deadbeef',
+        'WEBHOOK_URL'      => 'https://panel.example.com/api/deploy/pterodactyl/webhook',
+    ]);
+
+    expect($rendered)->not->toContain("\r");
+    expect($rendered)->toContain('CF_TUNNEL_TOKEN="tok\\$en\\"value"');
+    expect(preg_match('/##[A-Z_]+##/', $rendered))->toBe(0);
+});
+
+it('uses supplied plain password and ignores masked proxmox cipassword in cloud-init user data', function () {
+    Http::fake([
+        '*/qemu/*/config' => Http::sequence()
+            ->push(['data' => ['ciuser' => 'root', 'cipassword' => '**********']], 200)
+            ->push(['data' => ['ciuser' => 'root', 'cipassword' => '**********']], 200),
+    ]);
+
+    [, , , $server] = createServerModel();
+    $service = app(CloudinitService::class);
+
+    $withoutPlain = $service->generateCloudInitUserDataArray($server);
+    expect($withoutPlain)->not->toHaveKey('password');
+
+    $withPlain = $service->generateCloudInitUserDataArray($server, 'RealSecretPass99');
+    expect($withPlain['password'])->toBe('RealSecretPass99');
+    expect($withPlain['chpasswd'])->toBe(['expire' => false]);
+});
+
+it('normalizes CRLF to LF when dumping multi-line write_files content', function () {
+    $yaml = app(CloudinitService::class)->dumpCloudInitArray([
+        'write_files' => [
+            [
+                'path'        => '/root/test.sh',
+                'permissions' => '0700',
+                'content'     => "#!/bin/bash\r\necho ok\r\n",
+            ],
+        ],
+    ]);
+
+    expect($yaml)->not->toContain("\r");
+    expect($yaml)->toContain("content: |\n");
+    expect($yaml)->toContain("      #!/bin/bash\n");
+});
+
+it('merges pterodactyl install script into SyncBuildService cloud-init and regenerates drive', function () {
+    Http::fake([
+        '*/qemu/*/config'    => Http::response(['data' => [
+            'ciuser'       => 'root',
+            'cipassword'   => '**********',
+            'name'         => 'ptero-vps.vertex-vms.host',
+            'searchdomain' => 'ptero-vps.vertex-vms.host',
+            'nameserver'   => '1.1.1.1',
+        ]], 200),
+        '*/nodes/*/storage'  => Http::response(['data' => [
+            ['storage' => 'local-lvm', 'content' => 'images'],
+            ['storage' => 'nas-snippets', 'content' => 'snippets'],
+        ]], 200),
+        '*/storage/*/upload' => Http::response(['data' => 'UPID:ok'], 200),
+        '*/qemu/*/cloudinit' => Http::response(['data' => null], 200),
+    ]);
+
+    [$user, , , $server] = createServerModel();
+
+    $deploy = PterodactylDeploy::create([
+        'user_id'       => $user->id,
+        'server_id'     => $server->id,
+        'vmid'          => $server->vmid,
+        'status'        => 'provisioning',
+        'deploy_secret' => str_repeat('a', 64),
+        'panel_fqdn'    => 'panel.example.com',
+        'wings_fqdn'    => 'wings.example.com',
+        'config'        => [
+            'panel_fqdn'       => 'panel.example.com',
+            'wings_fqdn'       => 'wings.example.com',
+            'cf_tunnel_token'  => str_repeat('x', 120),
+            'admin_email'      => 'admin@example.com',
+            'admin_username'   => 'admin',
+            'admin_firstname'  => 'Alex',
+            'admin_lastname'   => 'Smith',
+            'admin_password'   => 'AdminPass123456',
+            'db_password'      => 'DbPass12345678',
+            'db_root_password' => 'RootPass123456',
+            'timezone'         => 'UTC',
+            'node_name'        => 'vertex-node-' . $server->id,
+            'node_memory'      => 4096,
+            'node_disk'        => 51200,
+            'location_short'   => 'US1',
+        ],
+    ]);
+
+    $tunnelMock = \Mockery::mock(VertexTunnelService::class);
+    $tunnelMock->shouldReceive('provision')->once()->andReturn("-----BEGIN OPENSSH PRIVATE KEY-----\ntestkey\n-----END OPENSSH PRIVATE KEY-----");
+    app()->instance(VertexTunnelService::class, $tunnelMock);
+
+    app(SyncBuildService::class)->handle($server, 'UserRootPass123');
+
+    $deploy->refresh();
+    expect($deploy->status)->toBe('installing');
+
+    Http::assertSent(function (Request $r) {
+        return $r->method() === 'PUT' && str_ends_with($r->url(), '/cloudinit');
+    });
+
+    Http::assertSent(function (Request $r) {
+        $data = $r->data();
+        return $r->method() === 'POST'
+            && str_contains($r->url(), '/config')
+            && str_contains((string) ($data['cicustom'] ?? ''), 'user=nas-snippets:snippets/');
+    });
+});
+
+it('rejects serverless standalone pterodactyl store and expires stale deploys after 35 minutes', function () {
+    [$user] = createServerModel();
+
+    $storeRes = $this->actingAs($user)->postJson('/api/client/deploy/pterodactyl', []);
+    $storeRes->assertStatus(422);
+
+    $deploy = PterodactylDeploy::create([
+        'user_id'       => $user->id,
+        'status'        => 'installing',
+        'deploy_secret' => str_repeat('b', 64),
+        'panel_fqdn'    => 'panel.example.com',
+        'wings_fqdn'    => 'wings.example.com',
+    ]);
+    PterodactylDeploy::where('id', $deploy->id)->update([
+        'updated_at' => now()->subMinutes(40),
+    ]);
+
+    $showRes = $this->actingAs($user)->getJson("/api/client/deploy/pterodactyl/{$deploy->id}");
+    $showRes->assertOk()
+        ->assertJsonPath('status', 'failed');
+
+    expect($showRes->json('error'))->toContain('timed out after 35 minutes');
+});
+
+it('rejects reserved and invalid cloudflare subdomain slugs', function () {
+    config()->set('services.cloudflare_ptero', [
+        'api_token'   => 'cf-test-token',
+        'account_id'  => 'acct-123',
+        'zone_id'     => 'zone-456',
+        'base_domain' => 'vertexnodes.top',
+    ]);
+
+    $cf = app(CloudflareTunnelService::class);
+
+    expect($cf->validateAndCheckAvailability('ab')['available'])->toBeFalse();
+    expect($cf->validateAndCheckAvailability('admin')['available'])->toBeFalse();
+    expect($cf->validateAndCheckAvailability('my-vertex-srv')['available'])->toBeFalse();
+    expect($cf->validateAndCheckAvailability('bad--slug')['available'])->toBeFalse();
+});
+
+it('provisions and cleans up cloudflare tunnel and dns records', function () {
+    config()->set('services.cloudflare_ptero', [
+        'api_token'   => 'cf-test-token',
+        'account_id'  => 'acct-123',
+        'zone_id'     => 'zone-456',
+        'base_domain' => 'vertexnodes.top',
+    ]);
+
+    Http::fake([
+        'https://api.cloudflare.com/client/v4/zones/zone-456/dns_records?*' => Http::response(['success' => true, 'result' => []], 200),
+        'https://api.cloudflare.com/client/v4/accounts/acct-123/cfd_tunnel' => Http::response(['success' => true, 'result' => ['id' => 'tun-uuid-1']], 200),
+        'https://api.cloudflare.com/client/v4/accounts/acct-123/cfd_tunnel/tun-uuid-1/token' => Http::response(['success' => true, 'result' => str_repeat('t', 120)], 200),
+        'https://api.cloudflare.com/client/v4/accounts/acct-123/cfd_tunnel/tun-uuid-1/configurations' => Http::response(['success' => true, 'result' => []], 200),
+        'https://api.cloudflare.com/client/v4/zones/zone-456/dns_records' => Http::sequence()
+            ->push(['success' => true, 'result' => ['id' => 'rec-panel-1']], 200)
+            ->push(['success' => true, 'result' => ['id' => 'rec-wings-1']], 200),
+        'https://api.cloudflare.com/client/v4/zones/zone-456/dns_records/rec-panel-1' => Http::response(['success' => true], 200),
+        'https://api.cloudflare.com/client/v4/zones/zone-456/dns_records/rec-wings-1' => Http::response(['success' => true], 200),
+        'https://api.cloudflare.com/client/v4/accounts/acct-123/cfd_tunnel/tun-uuid-1?cascade=true' => Http::response(['success' => true], 200),
+    ]);
+
+    $cf = app(CloudflareTunnelService::class);
+    $avail = $cf->validateAndCheckAvailability('alpha-node');
+    expect($avail['available'])->toBeTrue();
+    expect($avail['panel_fqdn'])->toBe('alpha-node-panel.vertexnodes.top');
+    expect($avail['wings_fqdn'])->toBe('alpha-node-wings.vertexnodes.top');
+
+    $res = $cf->provision('alpha-node');
+    expect($res['cf_tunnel_id'])->toBe('tun-uuid-1');
+    expect($res['cf_panel_record_id'])->toBe('rec-panel-1');
+    expect($res['cf_wings_record_id'])->toBe('rec-wings-1');
+
+    [$user] = createServerModel();
+    $deploy = PterodactylDeploy::create([
+        'user_id'            => $user->id,
+        'status'             => 'complete',
+        'deploy_secret'      => str_repeat('c', 64),
+        'subdomain_slug'     => 'alpha-node',
+        'cf_tunnel_id'       => $res['cf_tunnel_id'],
+        'cf_panel_record_id' => $res['cf_panel_record_id'],
+        'cf_wings_record_id' => $res['cf_wings_record_id'],
+    ]);
+
+    $cf->cleanup($deploy);
+    $deploy->refresh();
+    expect($deploy->cf_tunnel_id)->toBeNull();
+    expect($deploy->cf_panel_record_id)->toBeNull();
+    expect($deploy->cf_wings_record_id)->toBeNull();
+});

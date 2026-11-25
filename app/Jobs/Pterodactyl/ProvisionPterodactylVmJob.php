@@ -63,6 +63,11 @@ class ProvisionPterodactylVmJob implements ShouldQueue
     ): void {
         $deploy = PterodactylDeploy::findOrFail($this->deployId);
 
+        if (in_array($deploy->status, ['installing', 'complete', 'failed'], true)) {
+            Log::info("ProvisionPterodactylVmJob: deploy #{$deploy->id} already in '{$deploy->status}' state, skipping.");
+            return;
+        }
+
         // ── The server was created by ServerDeployController before dispatch ──
         if (is_null($deploy->server_id)) {
             // Unexpected: no server_id yet. Mark failed immediately.
