@@ -181,7 +181,8 @@ it('bootstraps vertex tunnel key and pterodactyl installer via QEMU Guest Agent 
     Http::assertSent(function (Request $r) {
         $cmd = $r->data()['command'][2] ?? '';
         return str_ends_with($r->url(), '/agent/exec')
-            && str_contains($cmd, 'nohup flock -n /var/lock/ptero-install.lock bash /root/ptero-install.sh');
+            && str_contains($cmd, 'systemd-run --unit=vertex-ptero-install')
+            && str_contains($cmd, 'flock -n /var/lock/ptero-install.lock bash /root/ptero-install.sh');
     });
 });
 

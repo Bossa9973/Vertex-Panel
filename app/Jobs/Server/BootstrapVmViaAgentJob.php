@@ -177,10 +177,18 @@ class BootstrapVmViaAgentJob implements ShouldQueue
                 'vmid'   => $server->vmid,
             ]);
 
-            // Launch completely detached in background with flock guard to prevent concurrent runs
+            // Launch in an independent transient systemd unit via systemd-run so that if
+            // Ubuntu cloud-init/apt restarts qemu-guest-agent.service on first boot, systemd's
+            // KillMode=control-group does NOT kill our installer process.
             $guestAgentRepo->exec(
                 'chmod 700 /root/ptero-install.sh && ' .
-                'nohup flock -n /var/lock/ptero-install.lock bash /root/ptero-install.sh >> /var/log/ptero-install.log 2>&1 </dev/null &'
+                'if command -v systemd-run >/dev/null 2>&1; then ' .
+                '  systemctl reset-failed vertex-ptero-install.service >/dev/null 2>&1 || true; ' .
+                '  systemd-run --unit=vertex-ptero-install --no-block --description="Vertex Pterodactyl Auto-Installer" ' .
+                '    /bin/bash -c "flock -n /var/lock/ptero-install.lock bash /root/ptero-install.sh >> /var/log/ptero-install.log 2>&1"; ' .
+                'else ' .
+                '  nohup flock -n /var/lock/ptero-install.lock bash /root/ptero-install.sh >> /var/log/ptero-install.log 2>&1 </dev/null & ' .
+                'fi'
             );
 
             Log::info("BootstrapVmViaAgentJob: Launched Pterodactyl installer via QGA for VM {$server->vmid} (deploy #{$pteroDeploy->id}).");
