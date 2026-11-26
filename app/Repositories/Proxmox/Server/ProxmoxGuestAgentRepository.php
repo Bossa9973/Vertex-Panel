@@ -109,16 +109,21 @@ class ProxmoxGuestAgentRepository extends ProxmoxRepository
         Assert::isInstanceOf($this->server, Server::class);
 
         try {
+            // Proxmox's AnyEvent.pm calls decode_json($r->content) whenever
+            // Content-Type is application/json, so POST with no body crashes with HTTP 500.
+            // Sending '{}' gives Proxmox a valid empty JSON object.
             $this->getHttpClient()
                 ->withUrlParameters([
                     'node'   => $this->node->cluster,
                     'server' => $this->server->vmid,
                 ])
+                ->withBody('{}', 'application/json')
                 ->post('/api2/json/nodes/{node}/qemu/{server}/agent/ping')
                 ->json();
 
             return true;
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug("ProxmoxGuestAgentRepository::ping failed for VM {$this->server->vmid}: {$e->getMessage()}");
             return false;
         }
     }

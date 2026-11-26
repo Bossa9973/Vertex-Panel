@@ -90,7 +90,9 @@ it('enables guest agent and regenerates native cloud-init in SyncBuildService wi
     app(SyncBuildService::class)->handle($server, 'UserRootPass123');
 
     Http::assertSent(function (Request $r) {
-        return $r->method() === 'PUT' && str_ends_with($r->url(), '/cloudinit');
+        return $r->method() === 'PUT'
+            && str_ends_with($r->url(), '/cloudinit')
+            && $r->body() === '{}';
     });
 
     Http::assertSent(function (Request $r) {
@@ -157,6 +159,12 @@ it('bootstraps vertex tunnel key and pterodactyl installer via QEMU Guest Agent 
 
     $deploy->refresh();
     expect($deploy->status)->toBe('installing');
+
+    Http::assertSent(function (Request $r) {
+        return $r->method() === 'POST'
+            && str_ends_with($r->url(), '/agent/ping')
+            && $r->body() === '{}';
+    });
 
     Http::assertSent(function (Request $r) {
         return str_ends_with($r->url(), '/agent/file-write')

@@ -65,7 +65,10 @@ class ProxmoxNodeRepository
     {
         Assert::isInstanceOf($this->node, Node::class);
 
+        // Proxmox's AnyEvent.pm calls decode_json($r->content) on PUT/POST with
+        // application/json; sending '{}' prevents HTTP 500 malformed JSON errors.
         $this->getHttpClient()
+            ->withBody('{}', 'application/json')
             ->put("/api2/json/nodes/{$nodeName}/qemu/{$vmid}/cloudinit")
             ->json();
     }
