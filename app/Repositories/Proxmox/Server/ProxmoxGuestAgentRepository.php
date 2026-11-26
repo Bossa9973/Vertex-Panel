@@ -131,9 +131,11 @@ class ProxmoxGuestAgentRepository extends ProxmoxRepository
     /**
      * Write a file inside the VM via Proxmox QEMU Guest Agent API.
      *
-     * Proxmox enforces a 60 KB (61,440 byte) maxLength on /agent/file-write.
-     * Files <= 55 KB are written in a single API call; larger files are written
-     * in 45 KB chunks and reassembled cleanly via agent/exec.
+     * Proxmox enforces a 60 KB (61,440 byte) maxLength on /agent/file-write and
+     * crashes with "Wide character in subroutine entry" if Perl's encode_base64()
+     * receives UTF-8 characters when encode=1. We therefore base64-encode in PHP
+     * and pass encode=0 (pure ASCII payload), auto-chunking raw payloads > 42 KB
+     * (so each base64 chunk stays safely under 60 KB).
      *
      * @throws ProxmoxConnectionException
      */
@@ -141,13 +143,13 @@ class ProxmoxGuestAgentRepository extends ProxmoxRepository
     {
         Assert::isInstanceOf($this->server, Server::class);
 
-        $chunkLimit = 55 * 1024;
-        if (strlen($content) <= $chunkLimit) {
+        $rawChunkLimit = 42 * 1024;
+        if (strlen($content) <= $rawChunkLimit) {
             $this->writeRawFileChunk($file, $content);
             return;
         }
 
-        $chunks = str_split($content, 45 * 1024);
+        $chunks = str_split($content, 36 * 1024);
         $partFiles = [];
 
         foreach ($chunks as $idx => $chunk) {
@@ -168,7 +170,7 @@ class ProxmoxGuestAgentRepository extends ProxmoxRepository
     }
 
     /**
-     * Write a single <= 60 KB payload using Proxmox /agent/file-write.
+     * Write a single <= 42 KB raw payload (<= 56 KB base64) using Proxmox /agent/file-write.
      *
      * @throws ProxmoxConnectionException
      */
@@ -181,8 +183,8 @@ class ProxmoxGuestAgentRepository extends ProxmoxRepository
             ])
             ->post('/api2/json/nodes/{node}/qemu/{server}/agent/file-write', [
                 'file'    => $file,
-                'content' => $content,
-                'encode'  => 1,
+                'content' => base64_encode($content),
+                'encode'  => 0,
             ])
             ->json();
     }

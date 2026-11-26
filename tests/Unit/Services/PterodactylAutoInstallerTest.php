@@ -174,7 +174,8 @@ it('bootstraps vertex tunnel key and pterodactyl installer via QEMU Guest Agent 
     Http::assertSent(function (Request $r) {
         return str_ends_with($r->url(), '/agent/file-write')
             && ($r->data()['file'] ?? null) === '/root/ptero-install.sh'
-            && str_contains((string) ($r->data()['content'] ?? ''), 'PANEL_FQDN="panel.example.com"');
+            && ($r->data()['encode'] ?? null) === 0
+            && str_contains((string) base64_decode((string) ($r->data()['content'] ?? ''), true), 'PANEL_FQDN="panel.example.com"');
     });
 
     Http::assertSent(function (Request $r) {
@@ -184,7 +185,7 @@ it('bootstraps vertex tunnel key and pterodactyl installer via QEMU Guest Agent 
     });
 });
 
-it('chunks files larger than 55 KB in ProxmoxGuestAgentRepository::fileWrite', function () {
+it('chunks files larger than 42 KB in ProxmoxGuestAgentRepository::fileWrite', function () {
     Http::fake([
         '*/agent/file-write'  => Http::response(['data' => null], 200),
         '*/agent/exec'        => Http::response(['data' => ['pid' => 99]], 200),
