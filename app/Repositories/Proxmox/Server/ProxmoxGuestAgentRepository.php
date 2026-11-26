@@ -102,6 +102,117 @@ class ProxmoxGuestAgentRepository extends ProxmoxRepository
     }
 
     /**
+     * Ping the QEMU Guest Agent to check if the guest OS has booted and QGA is responding.
+     */
+    public function ping(): bool
+    {
+        Assert::isInstanceOf($this->server, Server::class);
+
+        try {
+            $this->getHttpClient()
+                ->withUrlParameters([
+                    'node'   => $this->node->cluster,
+                    'server' => $this->server->vmid,
+                ])
+                ->post('/api2/json/nodes/{node}/qemu/{server}/agent/ping')
+                ->json();
+
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Write a file inside the VM via Proxmox QEMU Guest Agent API.
+     *
+     * Proxmox enforces a 60 KB (61,440 byte) maxLength on /agent/file-write.
+     * Files <= 55 KB are written in a single API call; larger files are written
+     * in 45 KB chunks and reassembled cleanly via agent/exec.
+     *
+     * @throws ProxmoxConnectionException
+     */
+    public function fileWrite(string $file, string $content): void
+    {
+        Assert::isInstanceOf($this->server, Server::class);
+
+        $chunkLimit = 55 * 1024;
+        if (strlen($content) <= $chunkLimit) {
+            $this->writeRawFileChunk($file, $content);
+            return;
+        }
+
+        $chunks = str_split($content, 45 * 1024);
+        $partFiles = [];
+
+        foreach ($chunks as $idx => $chunk) {
+            $partPath = "{$file}.part{$idx}";
+            $this->writeRawFileChunk($partPath, $chunk);
+            $partFiles[] = escapeshellarg($partPath);
+        }
+
+        $targetArg = escapeshellarg($file);
+        $partsList = implode(' ', $partFiles);
+        $result = $this->execAndWait("cat {$partsList} > {$targetArg} && rm -f {$partsList}", 30);
+
+        if (($result['exitcode'] ?? 1) !== 0) {
+            throw new \RuntimeException(
+                "Failed to reassemble chunked file '{$file}' via QEMU Guest Agent (exitcode: " . ($result['exitcode'] ?? 'unknown') . ').'
+            );
+        }
+    }
+
+    /**
+     * Write a single <= 60 KB payload using Proxmox /agent/file-write.
+     *
+     * @throws ProxmoxConnectionException
+     */
+    protected function writeRawFileChunk(string $file, string $content): void
+    {
+        $this->getHttpClient()
+            ->withUrlParameters([
+                'node'   => $this->node->cluster,
+                'server' => $this->server->vmid,
+            ])
+            ->post('/api2/json/nodes/{node}/qemu/{server}/agent/file-write', [
+                'file'    => $file,
+                'content' => $content,
+                'encode'  => 1,
+            ])
+            ->json();
+    }
+
+    /**
+     * Execute a shell command inside the VM and poll exec-status until it exits.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ProxmoxConnectionException
+     */
+    public function execAndWait(string $command, int $maxWaitSeconds = 15): array
+    {
+        $exec = $this->exec($command);
+        $pid = (int) ($exec['pid'] ?? 0);
+
+        if ($pid <= 0) {
+            return is_array($exec) ? $exec : [];
+        }
+
+        $deadline = microtime(true) + $maxWaitSeconds;
+        $status = [];
+
+        while (microtime(true) < $deadline) {
+            usleep(250000); // 250ms
+            $status = $this->execStatus($pid);
+            if (is_array($status) && ! empty($status['exited'])) {
+                return $status;
+            }
+        }
+
+        return is_array($status) ? $status : [];
+    }
+
+    /**
      * Get exec status for a command PID.
      */
     public function execStatus(int $pid)

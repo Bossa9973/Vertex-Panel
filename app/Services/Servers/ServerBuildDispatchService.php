@@ -6,9 +6,9 @@ use Convoy\Data\Server\Deployments\ServerDeploymentData;
 use Convoy\Enums\Server\PowerAction;
 use Convoy\Enums\Server\State;
 use Convoy\Enums\Server\Status;
+use Convoy\Jobs\Server\BootstrapVmViaAgentJob;
 use Convoy\Jobs\Server\BuildServerJob;
 use Convoy\Jobs\Server\DeleteServerJob;
-use Convoy\Jobs\Server\EnsureGuestAgentJob;
 use Convoy\Jobs\Server\MarkServerReadyJob;
 use Convoy\Jobs\Server\MonitorStateJob;
 use Convoy\Jobs\Server\SendPowerCommandJob;
@@ -135,10 +135,12 @@ class ServerBuildDispatchService
 
             $jobs[] = new SyncBuildJob($deployment->server->id, $accountPassword);
 
-            // Then power on once if user wants to start on completion
+            // Then power on once if user wants to start on completion, and bootstrap
+            // Vertex tunnel + any linked Pterodactyl installer via QEMU Guest Agent API
             if ($deployment->start_on_completion) {
                 $jobs[] = new SendPowerCommandJob($deployment->server->id, PowerAction::START);
                 $jobs[] = new MonitorStateJob($deployment->server->id, State::RUNNING);
+                $jobs[] = new BootstrapVmViaAgentJob($deployment->server->id);
             }
         }
 

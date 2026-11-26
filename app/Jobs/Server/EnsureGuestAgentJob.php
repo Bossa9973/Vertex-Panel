@@ -3,7 +3,6 @@
 namespace Convoy\Jobs\Server;
 
 use Convoy\Models\Server;
-use Convoy\Repositories\Proxmox\ProxmoxNodeRepository;
 use Convoy\Repositories\Proxmox\Server\ProxmoxGuestAgentRepository;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -49,7 +48,7 @@ class EnsureGuestAgentJob implements ShouldQueue
         ];
     }
 
-    public function handle(ProxmoxGuestAgentRepository $guestAgentRepo, ProxmoxNodeRepository $nodeRepo): void
+    public function handle(ProxmoxGuestAgentRepository $guestAgentRepo): void
     {
         $server = Server::findOrFail($this->serverId);
         $guestAgentRepo->setServer($server);
@@ -73,28 +72,14 @@ class EnsureGuestAgentJob implements ShouldQueue
                     // Non-fatal — agent already running, enable is just insurance.
                 }
 
-                // Clean up the cloud-init snippet from Proxmox storage.
-                // Cloud-init has already consumed it on first boot; it no longer serves a purpose.
-                try {
-                    $nodeRepo->setNode($server->node);
-                    $nodeRepo->deleteSnippet("vertex-cloudinit-{$server->vmid}.yaml");
-                    Log::info("Cloud-init snippet cleaned up for VM {$server->vmid}.");
-                } catch (\Throwable $e) {
-                    Log::debug("Could not delete cloud-init snippet for VM {$server->vmid}: {$e->getMessage()}");
-                }
-
                 return;
             }
 
             Log::debug("EnsureGuestAgentJob: agent not yet ready for server {$this->serverId}, attempt {$attempt}/{$maxAttempts}.");
         }
 
-        // The agent never came up within 15 minutes.
-        // Log a warning but do not fail the chain — the server was deployed successfully;
-        // tmate will still fall back to Proxmox Web Console if the agent is absent.
         Log::warning(
-            "EnsureGuestAgentJob: QEMU guest agent did not respond within 15 minutes for server {$this->serverId} (VM {$server->vmid}). " .
-            'Ensure Proxmox local storage has snippets content enabled and the API token has Datastore.AllocateTemplate permission.'
+            "EnsureGuestAgentJob: QEMU guest agent did not respond within 15 minutes for server {$this->serverId} (VM {$server->vmid})."
         );
     }
 

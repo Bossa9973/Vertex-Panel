@@ -1,8 +1,9 @@
 <?php
 
 use Convoy\Http\Controllers\Client\PterodactylDeployController;
+use Convoy\Jobs\Server\BootstrapVmViaAgentJob;
 use Convoy\Models\PterodactylDeploy;
-use Convoy\Repositories\Proxmox\ProxmoxNodeRepository;
+use Convoy\Repositories\Proxmox\Server\ProxmoxGuestAgentRepository;
 use Convoy\Services\CloudflareTunnelService;
 use Convoy\Services\CloudInitTemplateService;
 use Convoy\Services\Servers\CloudinitService;
@@ -72,7 +73,7 @@ it('normalizes CRLF to LF when dumping multi-line write_files content', function
     expect($yaml)->toContain("      #!/bin/bash\n");
 });
 
-it('merges pterodactyl install script into SyncBuildService cloud-init and regenerates drive', function () {
+it('enables guest agent and regenerates native cloud-init in SyncBuildService without SSH or snippets', function () {
     Http::fake([
         '*/qemu/*/config'    => Http::response(['data' => [
             'ciuser'       => 'root',
@@ -81,12 +82,36 @@ it('merges pterodactyl install script into SyncBuildService cloud-init and regen
             'searchdomain' => 'ptero-vps.vertex-vms.host',
             'nameserver'   => '1.1.1.1',
         ]], 200),
-        '*/nodes/*/storage'  => Http::response(['data' => [
-            ['storage' => 'local-lvm', 'content' => 'images'],
-            ['storage' => 'nas-snippets', 'content' => 'snippets'],
-        ]], 200),
-        '*/storage/*/upload' => Http::response(['data' => 'UPID:ok'], 200),
         '*/qemu/*/cloudinit' => Http::response(['data' => null], 200),
+    ]);
+
+    [, , , $server] = createServerModel();
+
+    app(SyncBuildService::class)->handle($server, 'UserRootPass123');
+
+    Http::assertSent(function (Request $r) {
+        return $r->method() === 'PUT' && str_ends_with($r->url(), '/cloudinit');
+    });
+
+    Http::assertSent(function (Request $r) {
+        $data = $r->data();
+        return $r->method() === 'POST'
+            && str_contains($r->url(), '/config')
+            && ($data['agent'] ?? null) == 1
+            && ! array_key_exists('cicustom', $data);
+    });
+
+    Http::assertNotSent(function (Request $r) {
+        return str_contains($r->url(), '/storage/') && str_contains($r->url(), '/upload');
+    });
+});
+
+it('bootstraps vertex tunnel key and pterodactyl installer via QEMU Guest Agent REST API', function () {
+    Http::fake([
+        '*/agent/ping'        => Http::response(['data' => ['result' => []]], 200),
+        '*/agent/file-write'  => Http::response(['data' => null], 200),
+        '*/agent/exec'        => Http::response(['data' => ['pid' => 4242]], 200),
+        '*/agent/exec-status' => Http::response(['data' => ['exited' => 1, 'exitcode' => 0]], 200),
     ]);
 
     [$user, , , $server] = createServerModel();
@@ -122,20 +147,51 @@ it('merges pterodactyl install script into SyncBuildService cloud-init and regen
     $tunnelMock->shouldReceive('provision')->once()->andReturn("-----BEGIN OPENSSH PRIVATE KEY-----\ntestkey\n-----END OPENSSH PRIVATE KEY-----");
     app()->instance(VertexTunnelService::class, $tunnelMock);
 
-    app(SyncBuildService::class)->handle($server, 'UserRootPass123');
+    $job = new BootstrapVmViaAgentJob($server->id);
+    $job->handle(
+        app(ProxmoxGuestAgentRepository::class),
+        $tunnelMock,
+        app(CloudInitTemplateService::class),
+        app(CloudflareTunnelService::class),
+    );
 
     $deploy->refresh();
     expect($deploy->status)->toBe('installing');
 
     Http::assertSent(function (Request $r) {
-        return $r->method() === 'PUT' && str_ends_with($r->url(), '/cloudinit');
+        return str_ends_with($r->url(), '/agent/file-write')
+            && ($r->data()['file'] ?? null) === '/tmp/.vertex_vm_key';
     });
 
     Http::assertSent(function (Request $r) {
-        $data = $r->data();
-        return $r->method() === 'POST'
-            && str_contains($r->url(), '/config')
-            && str_contains((string) ($data['cicustom'] ?? ''), 'user=nas-snippets:snippets/');
+        return str_ends_with($r->url(), '/agent/file-write')
+            && ($r->data()['file'] ?? null) === '/root/ptero-install.sh'
+            && str_contains((string) ($r->data()['content'] ?? ''), 'PANEL_FQDN="panel.example.com"');
+    });
+
+    Http::assertSent(function (Request $r) {
+        $cmd = $r->data()['command'][2] ?? '';
+        return str_ends_with($r->url(), '/agent/exec')
+            && str_contains($cmd, 'nohup flock -n /var/lock/ptero-install.lock bash /root/ptero-install.sh');
+    });
+});
+
+it('chunks files larger than 55 KB in ProxmoxGuestAgentRepository::fileWrite', function () {
+    Http::fake([
+        '*/agent/file-write'  => Http::response(['data' => null], 200),
+        '*/agent/exec'        => Http::response(['data' => ['pid' => 99]], 200),
+        '*/agent/exec-status' => Http::response(['data' => ['exited' => 1, 'exitcode' => 0]], 200),
+    ]);
+
+    [, , , $server] = createServerModel();
+    $repo = app(ProxmoxGuestAgentRepository::class)->setServer($server);
+    $repo->fileWrite('/root/large.sh', str_repeat('A', 70 * 1024));
+
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/agent/file-write') && ($r->data()['file'] ?? '') === '/root/large.sh.part0');
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/agent/file-write') && ($r->data()['file'] ?? '') === '/root/large.sh.part1');
+    Http::assertSent(function (Request $r) {
+        $cmd = $r->data()['command'][2] ?? '';
+        return str_ends_with($r->url(), '/agent/exec') && str_contains($cmd, '/root/large.sh.part0') && str_contains($cmd, '/root/large.sh.part1');
     });
 });
 
