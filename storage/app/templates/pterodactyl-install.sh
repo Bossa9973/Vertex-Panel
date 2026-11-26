@@ -1,5 +1,7 @@
 #!/bin/bash
 export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+export NEEDRESTART_SUSPEND=1
 set -eo pipefail
 
 # ── Ensure QEMU Guest Agent is up immediately ───────────────────────────────
@@ -216,11 +218,31 @@ else
 fi
 
 if [ -n "$CF_TUNNEL_TOKEN" ]; then
-  log "Configuring cloudflared service..."
-  cloudflared service uninstall >/dev/null 2>&1 || true
+  log "Configuring cloudflared service (HTTP/2 over IPv4)..."
+  systemctl stop cloudflared >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/cloudflared.service /etc/systemd/system/cloudflared-update.service || true
-  systemctl daemon-reload || true
-  cloudflared service install "$CF_TUNNEL_TOKEN"
+  mkdir -p /etc/cloudflared
+  printf '%s' "$CF_TUNNEL_TOKEN" > /etc/cloudflared/token
+  chmod 600 /etc/cloudflared/token
+
+  CLOUDFLARED_BIN=$(command -v cloudflared || echo /usr/bin/cloudflared)
+  cat > /etc/systemd/system/cloudflared.service <<CFEOF
+[Unit]
+Description=Cloudflare Tunnel client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=${CLOUDFLARED_BIN} --no-autoupdate tunnel --edge-ip-version 4 --protocol http2 run --token-file /etc/cloudflared/token
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+CFEOF
+
+  systemctl daemon-reload
   systemctl enable --now cloudflared
   sleep 3
 fi
