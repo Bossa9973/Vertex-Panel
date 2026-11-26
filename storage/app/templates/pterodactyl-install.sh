@@ -29,7 +29,11 @@ CURRENT_STEP="init"
 WEBHOOK_SENT=0
 
 log() {
-  echo "[$(date '+%H:%M:%S')] $*" | tee -a /var/log/ptero-install.log
+  if [ -t 1 ]; then
+    echo "[$(date '+%H:%M:%S')] $*" | tee -a /var/log/ptero-install.log
+  else
+    echo "[$(date '+%H:%M:%S')] $*"
+  fi
 }
 
 send_webhook_error() {
@@ -79,7 +83,40 @@ fail() {
   exit 1
 }
 
+wait_for_apt() {
+  local waited=0
+  while fuser /var/lib/apt/lists/lock /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/cache/apt/archives/lock >/dev/null 2>&1 \
+     || pgrep -x apt-get >/dev/null 2>&1 \
+     || pgrep -x dpkg >/dev/null 2>&1 \
+     || pgrep -x unattended-upgr >/dev/null 2>&1; do
+    if [ "$waited" -eq 0 ]; then
+      log "Waiting for background apt/dpkg process to finish..."
+    fi
+    sleep 3
+    waited=$((waited + 3))
+    if [ "$waited" -ge 300 ]; then
+      log "apt/dpkg lock still held after 300s — proceeding anyway."
+      break
+    fi
+  done
+}
+
+apt_update() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    wait_for_apt
+    if apt-get -o DPkg::Lock::Timeout=180 update -q -y; then
+      return 0
+    fi
+    log "apt-get update hit lock/transient error (attempt $attempt/5), retrying in 5s..."
+    sleep 5
+  done
+  wait_for_apt
+  apt-get -o DPkg::Lock::Timeout=180 update -q -y
+}
+
 apt_install() {
+  wait_for_apt
   apt-get -o DPkg::Lock::Timeout=180 install -y -q --no-install-recommends "$@"
 }
 
@@ -148,8 +185,9 @@ case "$OS_ID" in
     ;;
 esac
 
+wait_for_apt
 dpkg --configure -a || true
-apt-get -o DPkg::Lock::Timeout=180 update -q -y
+apt_update
 apt_install curl wget git jq gnupg ca-certificates apt-transport-https lsb-release tar unzip cron python3 qemu-guest-agent
 
 # ── Step 1: Install & configure Cloudflare Tunnel (idempotent) ───────────────
@@ -160,7 +198,7 @@ if ! command -v cloudflared >/dev/null 2>&1; then
   mkdir -p --mode=0755 /usr/share/keyrings
   if curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | gpg --dearmor --yes -o /usr/share/keyrings/cloudflare-main.gpg; then
     echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" > /etc/apt/sources.list.d/cloudflared.list
-    if ! (apt-get -o DPkg::Lock::Timeout=180 update -q -y && apt_install cloudflared); then
+    if ! (apt_update && apt_install cloudflared); then
       rm -f /etc/apt/sources.list.d/cloudflared.list
       curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
       chmod +x /usr/local/bin/cloudflared
@@ -203,14 +241,15 @@ if ! (command -v php8.3 >/dev/null 2>&1 && dpkg -s php8.3-fpm >/dev/null 2>&1); 
   if ! apt-cache show php8.3-fpm >/dev/null 2>&1; then
     if [ "$OS_ID" = "ubuntu" ]; then
       apt_install software-properties-common
+      wait_for_apt
       LC_ALL=C.UTF-8 add-apt-repository -y ppa:ondrej/php
-      apt-get -o DPkg::Lock::Timeout=180 update -q -y
+      apt_update
     elif [ "$OS_ID" = "debian" ]; then
       [ -n "$OS_CODENAME" ] || fail "Could not determine Debian codename for Sury PHP 8.3 repository"
       mkdir -p --mode=0755 /usr/share/keyrings
       curl -fsSL https://packages.sury.org/php/apt.gpg -o /usr/share/keyrings/deb.sury.org-php.gpg
       echo "deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ $OS_CODENAME main" > /etc/apt/sources.list.d/php.list
-      apt-get -o DPkg::Lock::Timeout=180 update -q -y
+      apt_update
     fi
   fi
 else
