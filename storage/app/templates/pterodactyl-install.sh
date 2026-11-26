@@ -85,10 +85,14 @@ fail() {
 
 wait_for_apt() {
   local waited=0
+  # Note: do NOT pgrep unattended-upgr — Ubuntu's permanent daemon
+  # 'unattended-upgrade-shutdown --wait-for-signal' truncates to 15 chars ('unattended-upgr')
+  # in /proc/*/comm and would match forever. Checking the actual lock files via fuser
+  # plus active apt/apt-get/dpkg processes catches real unattended-upgrade runs cleanly.
   while fuser /var/lib/apt/lists/lock /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/cache/apt/archives/lock >/dev/null 2>&1 \
+     || pgrep -x apt >/dev/null 2>&1 \
      || pgrep -x apt-get >/dev/null 2>&1 \
-     || pgrep -x dpkg >/dev/null 2>&1 \
-     || pgrep -x unattended-upgr >/dev/null 2>&1; do
+     || pgrep -x dpkg >/dev/null 2>&1; do
     if [ "$waited" -eq 0 ]; then
       log "Waiting for background apt/dpkg process to finish..."
     fi
