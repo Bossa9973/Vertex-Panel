@@ -346,9 +346,11 @@ class ServerDeployController extends Controller
         }
 
         if (!empty($validated['install_pterodactyl'])) {
-            if (!preg_match('/ubuntu|debian/i', $template->name)) {
+            $tplName = (string) ($template->name ?? '');
+            $isEolDistro = preg_match('/ubuntu[\s._-]*(14|16|18|20)\b|\b(16|18|20)[\s._-]*04\b|debian[\s._-]*(8|9|10)\b/i', $tplName);
+            if (!preg_match('/ubuntu|debian/i', $tplName) || $isEolDistro) {
                 return response()->json([
-                    'message' => 'Pterodactyl auto-installer supports Ubuntu and Debian OS templates only.',
+                    'message' => 'Pterodactyl auto-installer requires Ubuntu 22.04+, Ubuntu 24.04+, or Debian 11/12+ (Ubuntu 20.04 and older are EOL and lack PHP 8.3).',
                 ], 422);
             }
 

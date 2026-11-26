@@ -423,12 +423,19 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
     const activeFamily = osFamilies.find(f => f.templates.some(t => t.template.id === selectedTemplate?.id)) || osFamilies[0] || null
 
-    const isPteroSupportedOs = (name: string) => /ubuntu|debian/i.test(name || '')
+    const isPteroSupportedOs = (name: string) => {
+        const n = name || ''
+        if (!/ubuntu|debian/i.test(n)) return false
+        // Reject EOL distros that lack PHP 8.3 (Ubuntu <= 20.04, Debian <= 10)
+        if (/ubuntu[\s._-]*(14|16|18|20)\b|\b(16|18|20)[\s._-]*04\b/i.test(n)) return false
+        if (/debian[\s._-]*(8|9|10)\b/i.test(n)) return false
+        return true
+    }
     const pteroFallbackTemplate =
-        nodeTemplates.find(t => /(ubuntu|ubutnu).?22.?04|22\.04|ubuntu-22/i.test(t.name || '')) ||
-        nodeTemplates.find(t => /(ubuntu|ubutnu).?24.?04|24\.04|ubuntu-24/i.test(t.name || '')) ||
-        nodeTemplates.find(t => /ubuntu/i.test(t.name || '')) ||
-        nodeTemplates.find(t => /debian/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /(ubuntu|ubutnu)[\s._-]*22[\s._-]*04|22\.04|ubuntu-22/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /(ubuntu|ubutnu)[\s._-]*24[\s._-]*04|24\.04|ubuntu-24/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /debian[\s._-]*(12|13|11)/i.test(t.name || '')) ||
+        nodeTemplates.find(t => isPteroSupportedOs(t.name || '')) ||
         null
     const selectedTemplateIsPteroSupported = selectedTemplate ? isPteroSupportedOs(selectedTemplate.name) : false
     const pteroNoCompatibleTemplate = installPterodactyl && !pteroFallbackTemplate

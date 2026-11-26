@@ -184,10 +184,15 @@ fi
 
 case "$OS_ID" in
   ubuntu|debian)
+    case "$OS_CODENAME" in
+      focal|bionic|xenial|trusty|buster|stretch|jessie)
+        fail "Unsupported EOL OS '$OS_ID ($OS_CODENAME)'. Pterodactyl requires PHP 8.3 (Ubuntu 22.04+/24.04+ or Debian 11/12+)."
+        ;;
+    esac
     log "Detected supported OS: $OS_ID ($OS_CODENAME)"
     ;;
   *)
-    fail "Unsupported OS '$OS_ID'. Pterodactyl auto-installer supports Ubuntu and Debian."
+    fail "Unsupported OS '$OS_ID'. Pterodactyl auto-installer supports Ubuntu 22.04+/24.04+ and Debian 11/12+."
     ;;
 esac
 

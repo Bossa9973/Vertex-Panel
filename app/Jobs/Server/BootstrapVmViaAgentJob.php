@@ -64,15 +64,15 @@ class BootstrapVmViaAgentJob implements ShouldQueue
 
     public function handle(
         ProxmoxGuestAgentRepository $guestAgentRepo,
-        VertexTunnelService         $tunnelService,
-        CloudInitTemplateService    $templateService,
-        CloudflareTunnelService     $cloudflareService,
+        VertexTunnelService $tunnelService,
+        CloudInitTemplateService $templateService,
+        CloudflareTunnelService $cloudflareService,
     ): void {
         $server = Server::findOrFail($this->serverId);
         $guestAgentRepo->setServer($server);
 
         // 1. Non-blocking poll until QEMU Guest Agent responds
-        if (! $guestAgentRepo->ping()) {
+        if (!$guestAgentRepo->ping()) {
             if ($this->attempts() >= self::MAX_POLL_ATTEMPTS) {
                 $this->handleAgentTimeout($server, $cloudflareService);
                 return;
@@ -103,9 +103,9 @@ class BootstrapVmViaAgentJob implements ShouldQueue
     }
 
     protected function bootstrapVertexTunnel(
-        Server                      $server,
+        Server $server,
         ProxmoxGuestAgentRepository $guestAgentRepo,
-        VertexTunnelService         $tunnelService,
+        VertexTunnelService $tunnelService,
     ): void {
         try {
             $privateKey = $tunnelService->provision($server);
@@ -132,41 +132,41 @@ class BootstrapVmViaAgentJob implements ShouldQueue
     }
 
     protected function bootstrapPterodactyl(
-        Server                      $server,
+        Server $server,
         ProxmoxGuestAgentRepository $guestAgentRepo,
-        CloudInitTemplateService    $templateService,
-        CloudflareTunnelService     $cloudflareService,
+        CloudInitTemplateService $templateService,
+        CloudflareTunnelService $cloudflareService,
     ): void {
         $pteroDeploy = PterodactylDeploy::where('server_id', $server->id)
             ->whereIn('status', ['pending', 'provisioning'])
             ->latest('id')
             ->first();
 
-        if (! $pteroDeploy) {
+        if (!$pteroDeploy) {
             return;
         }
 
         try {
             $config = $pteroDeploy->config ?? [];
             $installScript = $templateService->render('pterodactyl-install.sh', [
-                'PANEL_FQDN'       => $config['panel_fqdn'] ?? $pteroDeploy->panel_fqdn,
-                'WINGS_FQDN'       => $config['wings_fqdn'] ?? $pteroDeploy->wings_fqdn,
-                'CF_TUNNEL_TOKEN'  => $config['cf_tunnel_token'] ?? '',
-                'ADMIN_EMAIL'      => $config['admin_email'] ?? '',
-                'ADMIN_USERNAME'   => $config['admin_username'] ?? '',
-                'ADMIN_FIRSTNAME'  => $config['admin_firstname'] ?? '',
-                'ADMIN_LASTNAME'   => $config['admin_lastname'] ?? '',
-                'ADMIN_PASSWORD'   => $config['admin_password'] ?? '',
-                'DB_PASSWORD'      => $config['db_password'] ?? '',
+                'PANEL_FQDN' => $config['panel_fqdn'] ?? $pteroDeploy->panel_fqdn,
+                'WINGS_FQDN' => $config['wings_fqdn'] ?? $pteroDeploy->wings_fqdn,
+                'CF_TUNNEL_TOKEN' => $config['cf_tunnel_token'] ?? '',
+                'ADMIN_EMAIL' => $config['admin_email'] ?? '',
+                'ADMIN_USERNAME' => $config['admin_username'] ?? '',
+                'ADMIN_FIRSTNAME' => $config['admin_firstname'] ?? '',
+                'ADMIN_LASTNAME' => $config['admin_lastname'] ?? '',
+                'ADMIN_PASSWORD' => $config['admin_password'] ?? '',
+                'DB_PASSWORD' => $config['db_password'] ?? '',
                 'DB_ROOT_PASSWORD' => $config['db_root_password'] ?? '',
-                'TIMEZONE'         => $config['timezone'] ?? 'UTC',
-                'NODE_NAME'        => $config['node_name'] ?? ('vertex-node-' . $server->id),
-                'NODE_MEMORY'      => (string) ($config['node_memory'] ?? 4096),
-                'NODE_DISK'        => (string) ($config['node_disk'] ?? 51200),
-                'LOCATION_SHORT'   => $config['location_short'] ?? 'AUTO',
-                'DEPLOY_ID'        => (string) $pteroDeploy->id,
-                'DEPLOY_SECRET'    => $pteroDeploy->deploy_secret,
-                'WEBHOOK_URL'      => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
+                'TIMEZONE' => $config['timezone'] ?? 'UTC',
+                'NODE_NAME' => $config['node_name'] ?? ('vertex-node-' . $server->id),
+                'NODE_MEMORY' => (string) ($config['node_memory'] ?? 4096),
+                'NODE_DISK' => (string) ($config['node_disk'] ?? 51200),
+                'LOCATION_SHORT' => $config['location_short'] ?? 'AUTO',
+                'DEPLOY_ID' => (string) $pteroDeploy->id,
+                'DEPLOY_SECRET' => $pteroDeploy->deploy_secret,
+                'WEBHOOK_URL' => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
             ]);
 
             $guestAgentRepo->fileWrite('/root/ptero-install.sh', $installScript);
@@ -174,7 +174,7 @@ class BootstrapVmViaAgentJob implements ShouldQueue
             // Flip to 'installing' before exec so any unexpected retry cannot double-launch
             $pteroDeploy->update([
                 'status' => 'installing',
-                'vmid'   => $server->vmid,
+                'vmid' => $server->vmid,
             ]);
 
             // Launch in an independent transient systemd unit via systemd-run so that if
@@ -197,7 +197,7 @@ class BootstrapVmViaAgentJob implements ShouldQueue
 
             $pteroDeploy->update([
                 'status' => 'failed',
-                'error'  => "Guest agent provisioning failed: {$e->getMessage()}",
+                'error' => "Guest agent provisioning failed: {$e->getMessage()}",
             ]);
 
             try {
@@ -220,13 +220,13 @@ class BootstrapVmViaAgentJob implements ShouldQueue
             ->latest('id')
             ->first();
 
-        if (! $pteroDeploy) {
+        if (!$pteroDeploy) {
             return;
         }
 
         $pteroDeploy->update([
             'status' => 'failed',
-            'error'  => 'QEMU Guest Agent did not respond within 5 minutes after VM boot. Ensure the OS template has qemu-guest-agent installed and enabled.',
+            'error' => 'QEMU Guest Agent did not respond within 5 minutes after VM boot. Ensure the OS template has qemu-guest-agent installed and enabled.',
         ]);
 
         try {

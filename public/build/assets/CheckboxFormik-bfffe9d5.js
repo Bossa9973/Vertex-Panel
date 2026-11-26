@@ -1,1 +1,0 @@
-import{r as c,D as r}from"./vendor-react-a085b0f4.js";import{a as f}from"./formik.esm-fbe0cd05.js";import{C as d}from"./Checkbox-a2dc5554.js";const h=c.forwardRef(({name:e,...o},a)=>r(f,{innerRef:a,name:e,children:({field:{value:i,...t},meta:{error:m,touched:s}})=>r(d,{checked:i,...t,...o,error:s?m:void 0})}));export{h as C};
