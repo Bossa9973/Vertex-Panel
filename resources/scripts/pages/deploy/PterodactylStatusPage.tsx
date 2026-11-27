@@ -19,7 +19,7 @@ import { getPterodactylDeployStatus, type PterodactylDeployStatus } from '@/api/
 const STEPS = [
     { id: 'pending',      label: 'Order Received',           desc: 'Your order has been queued.' },
     { id: 'provisioning', label: 'Provisioning VM',          desc: 'Cloning base VM in Proxmox…' },
-    { id: 'installing',   label: 'Installing Pterodactyl',   desc: 'Running cloud-init install script (~10 min)…' },
+    { id: 'installing',   label: 'Installing Pterodactyl',   desc: 'Installing Panel, Wings, Docker & MariaDB (~5 min)…' },
     { id: 'complete',     label: 'Live & Ready',             desc: 'Your panel is up and running!' },
 ] as const
 
@@ -57,10 +57,10 @@ function CredRow({ label, value, icon: Icon, link }: {
     link?: boolean
 }) {
     return (
-        <div className='flex items-start gap-3 p-3 rounded-xl bg-white/5 border border-white/10'>
+        <div className='flex items-start gap-3 p-3.5 rounded-xl bg-black/50 border border-neutral-800'>
             <Icon className='w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5' />
             <div className='flex-1 min-w-0'>
-                <p className='text-xs text-slate-400 mb-0.5'>{label}</p>
+                <p className='text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-0.5'>{label}</p>
                 <div className='flex items-center gap-1'>
                     <span className='font-mono text-sm text-white break-all'>{value}</span>
                     <CopyBtn value={value} />
@@ -69,7 +69,7 @@ function CredRow({ label, value, icon: Icon, link }: {
                             href={value.startsWith('http') ? value : `https://${value}`}
                             target='_blank'
                             rel='noreferrer'
-                            className='ml-1 text-slate-400 hover:text-blue-400 transition-colors'
+                            className='ml-1 text-gray-400 hover:text-blue-400 transition-colors'
                         >
                             <ArrowTopRightOnSquareIcon className='w-4 h-4' />
                         </a>
@@ -160,7 +160,7 @@ export default function PterodactylStatusPage() {
                     initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.1 }}
-                    className='bg-white/5 border border-white/10 rounded-2xl p-6 mb-6'
+                    className='bg-gradient-to-r from-neutral-900 via-neutral-800/90 to-neutral-900 border border-neutral-800 rounded-2xl p-6 mb-6 shadow-xl'
                 >
                     <div className='space-y-5'>
                         {STEPS.map((step, i) => {
@@ -172,9 +172,9 @@ export default function PterodactylStatusPage() {
                                 <div key={step.id} className='flex items-start gap-4'>
                                     <div className='flex-shrink-0 mt-0.5'>
                                         {isComplete ? (
-                                            <CheckCircleIcon className='w-6 h-6 text-green-400' />
+                                            <CheckCircleIcon className='w-6 h-6 text-emerald-400' />
                                         ) : isFailed ? (
-                                            <XCircleIcon className='w-6 h-6 text-red-400' />
+                                            <XCircleIcon className='w-6 h-6 text-rose-400' />
                                         ) : isCurrent ? (
                                             <motion.div
                                                 animate={{ rotate: 360 }}
@@ -183,23 +183,23 @@ export default function PterodactylStatusPage() {
                                                 <ArrowPathIcon className='w-6 h-6 text-blue-400' />
                                             </motion.div>
                                         ) : (
-                                            <ClockIcon className='w-6 h-6 text-slate-600' />
+                                            <ClockIcon className='w-6 h-6 text-neutral-600' />
                                         )}
                                     </div>
                                     <div className='flex-1'>
                                         <p className={`text-sm font-semibold ${
-                                            isComplete ? 'text-green-400'
-                                            : isFailed  ? 'text-red-400'
+                                            isComplete ? 'text-emerald-400'
+                                            : isFailed  ? 'text-rose-400'
                                             : isCurrent ? 'text-white'
-                                            : 'text-slate-500'
+                                            : 'text-gray-500'
                                         }`}>
                                             {step.label}
                                         </p>
                                         {isCurrent && (
-                                            <p className='text-xs text-slate-400 mt-0.5'>{step.desc}</p>
+                                            <p className='text-xs text-gray-400 mt-0.5'>{step.desc}</p>
                                         )}
                                         {isFailed && (
-                                            <p className='text-xs text-red-300/90 mt-0.5'>
+                                            <p className='text-xs text-rose-300/90 mt-0.5'>
                                                 Installation halted at this stage — see diagnostics below.
                                             </p>
                                         )}
@@ -210,8 +210,8 @@ export default function PterodactylStatusPage() {
                     </div>
 
                     {!done && !failed && !error && (
-                        <p className='text-xs text-slate-500 mt-5 text-center'>
-                            Auto-refreshing every 10 seconds — installation takes ~5–15 minutes.
+                        <p className='text-xs text-gray-500 mt-5 text-center'>
+                            Auto-refreshing every 10 seconds — installation typically takes ~5 minutes.
                         </p>
                     )}
                 </motion.div>
@@ -221,25 +221,25 @@ export default function PterodactylStatusPage() {
                     <motion.div
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className='mb-6 rounded-2xl border border-red-500/40 bg-red-500/10 p-5 space-y-3'
+                        className='mb-6 rounded-2xl border border-rose-500/35 bg-neutral-900/90 p-5 space-y-3'
                     >
                         <div className='flex items-center justify-between gap-2'>
-                            <div className='flex items-center gap-2 text-red-300 font-semibold text-sm'>
-                                <XCircleIcon className='w-5 h-5 text-red-400 shrink-0' />
+                            <div className='flex items-center gap-2 text-rose-300 font-semibold text-sm'>
+                                <XCircleIcon className='w-5 h-5 text-rose-400 shrink-0' />
                                 Installation Error Details
                             </div>
                             {status?.error && (
-                                <div className='flex items-center text-xs text-slate-300'>
+                                <div className='flex items-center text-xs text-gray-300'>
                                     <span className='mr-1'>Copy error</span>
                                     <CopyBtn value={status.error} />
                                 </div>
                             )}
                         </div>
-                        <pre className='max-h-72 overflow-auto rounded-xl bg-black/60 border border-red-500/20 p-3.5 text-xs font-mono text-red-200 whitespace-pre-wrap break-words leading-relaxed'>
+                        <pre className='max-h-72 overflow-auto rounded-xl bg-black/70 border border-neutral-800 p-3.5 text-xs font-mono text-rose-200 whitespace-pre-wrap break-words leading-relaxed'>
                             {status?.error || 'An unexpected error occurred during installation. Check /var/log/ptero-install.log on your VPS.'}
                         </pre>
-                        <p className='text-xs text-slate-400'>
-                            Your VPS remains accessible so you can inspect <code className='text-slate-200'>/var/log/ptero-install.log</code> via SSH or console.
+                        <p className='text-xs text-gray-400'>
+                            Your VPS remains accessible so you can inspect <code className='text-gray-200'>/var/log/ptero-install.log</code> via SSH or console.
                         </p>
                     </motion.div>
                 )}
@@ -253,7 +253,7 @@ export default function PterodactylStatusPage() {
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
                             transition={{ delay: 0.2 }}
-                            className='bg-gradient-to-br from-blue-500/10 to-purple-500/10 border border-blue-500/20 rounded-2xl p-6 mb-6'
+                            className='bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border border-blue-500/40 shadow-[0px_0px_28px_0px_rgba(9,0,255,0.22)] rounded-2xl p-6 mb-6'
                         >
                             <h2 className='text-lg font-bold text-white mb-4 flex items-center gap-2'>
                                 <KeyIcon className='w-5 h-5 text-blue-400' />
@@ -285,19 +285,19 @@ export default function PterodactylStatusPage() {
                                     />
                                 )}
                             </div>
-                            <div className='mt-5 p-4 rounded-xl bg-white/5 border border-white/10'>
+                            <div className='mt-5 p-4 rounded-xl bg-black/50 border border-neutral-800'>
                                 {status.is_managed ? (
                                     <>
-                                        <p className='text-xs font-semibold text-emerald-300 mb-1.5'>Cloudflare Tunnel &amp; DNS Ready</p>
-                                        <p className='text-xs text-slate-400 leading-relaxed'>
+                                        <p className='text-xs font-semibold text-emerald-400 mb-1.5'>Cloudflare Tunnel &amp; DNS Ready</p>
+                                        <p className='text-xs text-gray-400 leading-relaxed'>
                                             Your Cloudflare Tunnel and DNS records for <code className='text-blue-300'>{status.panel_fqdn}</code> and <code className='text-blue-300'>{status.wings_fqdn}</code> were configured automatically. Your Wings node will connect within 2 minutes.
                                         </p>
                                     </>
                                 ) : (
                                     <>
-                                        <p className='text-xs font-semibold text-slate-300 mb-2'>Next Steps (Cloudflare Tunnel)</p>
-                                        <ol className='text-xs text-slate-400 space-y-1 list-decimal list-inside'>
-                                            <li>In <strong className='text-slate-200'>Cloudflare Zero Trust → Tunnels → Public Hostnames</strong>, add <code className='text-blue-300'>{status.panel_fqdn}</code> → <code className='text-slate-200'>http://localhost:80</code> and <code className='text-blue-300'>{status.wings_fqdn}</code> → <code className='text-slate-200'>http://localhost:8080</code>.</li>
+                                        <p className='text-xs font-semibold text-gray-200 mb-2'>Next Steps (Cloudflare Tunnel)</p>
+                                        <ol className='text-xs text-gray-400 space-y-1 list-decimal list-inside'>
+                                            <li>In <strong className='text-gray-200'>Cloudflare Zero Trust → Tunnels → Public Hostnames</strong>, add <code className='text-blue-300'>{status.panel_fqdn}</code> → <code className='text-gray-200'>http://localhost:80</code> and <code className='text-blue-300'>{status.wings_fqdn}</code> → <code className='text-gray-200'>http://localhost:8080</code> (use <strong className='text-gray-200'>HTTP</strong>, not HTTPS).</li>
                                             <li>HTTPS runs on port 443 through Cloudflare Tunnel while Wings listens locally on port 8080 behind proxy.</li>
                                             <li>Log in to your panel with the credentials above — your Wings node will connect automatically within 2 minutes.</li>
                                         </ol>
@@ -313,7 +313,7 @@ export default function PterodactylStatusPage() {
                     <button
                         type='button'
                         onClick={() => navigate('/')}
-                        className='px-5 py-2.5 rounded-xl text-sm font-medium text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all'
+                        className='px-5 py-2.5 rounded-xl text-xs font-bold text-gray-300 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 transition-all cursor-pointer'
                     >
                         ← Back to Dashboard
                     </button>
@@ -323,7 +323,7 @@ export default function PterodactylStatusPage() {
                             href={status.credentials.panel_url || `https://${status.panel_fqdn}`}
                             target='_blank'
                             rel='noreferrer'
-                            className='px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 transition-colors flex items-center gap-2'
+                            className='px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-t from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 shadow-lg shadow-blue-800/50 border border-blue-400 transition-all flex items-center gap-2'
                         >
                             Open Panel
                             <ArrowTopRightOnSquareIcon className='w-4 h-4' />
@@ -334,7 +334,7 @@ export default function PterodactylStatusPage() {
                         <button
                             type='button'
                             onClick={poll}
-                            className='px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 transition-colors flex items-center gap-2'
+                            className='px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-t from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 shadow-lg shadow-blue-800/50 border border-blue-400 transition-all flex items-center gap-2 cursor-pointer'
                         >
                             <ArrowPathIcon className='w-4 h-4' />
                             Retry Check
