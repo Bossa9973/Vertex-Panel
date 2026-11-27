@@ -1,4 +1,8 @@
 #!/bin/bash
+export HOME="${HOME:-/root}"
+export COMPOSER_HOME="${COMPOSER_HOME:-/root/.composer}"
+export COMPOSER_ALLOW_SUPERUSER=1
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_MODE=a
 export NEEDRESTART_SUSPEND=1
@@ -412,19 +416,28 @@ set_env "REDIS_PASSWORD" "null"
 set_env "REDIS_PORT" "6379"
 
 if ! grep -q '^APP_KEY=base64:' .env 2>/dev/null; then
-  /usr/bin/php artisan key:generate --force --no-interaction
+  # Generate a 32-byte AES-256-CBC key directly instead of calling artisan key:generate,
+  # because Pterodactyl's SettingsServiceProvider resolves the Encrypter during console
+  # boot when APP_ENVIRONMENT_ONLY=false and crashes if APP_KEY is still empty.
+  GENERATED_APP_KEY="base64:$(/usr/bin/php -r 'echo base64_encode(random_bytes(32));')"
+  set_env "APP_KEY" "$GENERATED_APP_KEY"
+  log "Generated Pterodactyl APP_KEY."
 fi
 
 /usr/bin/php artisan migrate --seed --force --no-interaction
 
-/usr/bin/php artisan p:user:make \
-  --email="$ADMIN_EMAIL" \
-  --username="$ADMIN_USERNAME" \
-  --name-first="$ADMIN_FIRSTNAME" \
-  --name-last="$ADMIN_LASTNAME" \
-  --password="$ADMIN_PASSWORD" \
-  --admin=1 \
-  --no-interaction
+if ! "$MYSQL_BIN" -u pterodactyl -p"$DB_PASSWORD" -N -B -e "SELECT 1 FROM panel.users WHERE email='$(printf '%s' "$ADMIN_EMAIL" | sed "s/'/''/g")' LIMIT 1;" 2>/dev/null | grep -q '^1$'; then
+  /usr/bin/php artisan p:user:make \
+    --email="$ADMIN_EMAIL" \
+    --username="$ADMIN_USERNAME" \
+    --name-first="$ADMIN_FIRSTNAME" \
+    --name-last="$ADMIN_LASTNAME" \
+    --password="$ADMIN_PASSWORD" \
+    --admin=1 \
+    --no-interaction
+else
+  log "Admin user $ADMIN_EMAIL already exists — skipping creation."
+fi
 
 chown -R www-data:www-data /var/www/pterodactyl
 
