@@ -565,7 +565,16 @@ $rawYaml = $node->getYamlConfiguration();
 $cfg = Symfony\Component\Yaml\Yaml::parse($rawYaml);
 $cfg["api"]["port"] = 8080;
 $cfg["api"]["ssl"]["enabled"] = false;
-file_put_contents("/etc/pterodactyl/config.yml", Symfony\Component\Yaml\Yaml::dump($cfg, 4, 2));
+if (! isset($cfg["allowed_mounts"]) || ! is_array($cfg["allowed_mounts"])) {
+    $cfg["allowed_mounts"] = [];
+}
+$yamlOut = Symfony\Component\Yaml\Yaml::dump(
+    $cfg,
+    4,
+    2,
+    Symfony\Component\Yaml\Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE
+);
+file_put_contents("/etc/pterodactyl/config.yml", $yamlOut);
 chmod("/etc/pterodactyl/config.yml", 0600);
 echo $node->id;
 '
