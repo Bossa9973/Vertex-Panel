@@ -101,6 +101,17 @@ const router = createBrowserRouter([
         children: [...clientRoutes, ...adminRoutes] as RouteObject[],
     },
     {
+        path: '/guides/pterodactyl',
+        element: (
+            <div className='bg-black relative min-h-screen text-stone-100 selection:bg-blue-500/30'>
+                <GlobalBackground />
+                <div className='relative z-10'>
+                    {lazyLoad(lazy(() => import('@/pages/guides/PterodactylGuidePage')))}
+                </div>
+            </div>
+        ),
+    },
+    {
         path: '/device',
         element: <DeviceRedirect />,
     },

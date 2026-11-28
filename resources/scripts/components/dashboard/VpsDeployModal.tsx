@@ -1479,7 +1479,15 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                                 <ServerStackIcon className='w-4 h-4 text-blue-400' />
                                                                 Pterodactyl Configuration
                                                             </h4>
-                                                            <div className='flex items-center gap-2'>
+                                                            <div className='flex flex-wrap items-center gap-2'>
+                                                                <a
+                                                                    href='/guides/pterodactyl'
+                                                                    target='_blank'
+                                                                    rel='noreferrer'
+                                                                    className='text-[11px] font-semibold text-blue-400 hover:text-blue-300 transition-colors'
+                                                                >
+                                                                    Step-by-step setup guide →
+                                                                </a>
                                                                 {pteroNeedsOsSwitch && pteroFallbackTemplate && (
                                                                     <span className='text-[10px] text-blue-300 font-semibold px-2 py-0.5 rounded-md bg-blue-500/10 border border-blue-500/25'>
                                                                         OS: {pteroFallbackTemplate.name}
@@ -1620,8 +1628,18 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                                     ))}
                                                                 </div>
 
-                                                                <div className='rounded-xl bg-black/40 border border-neutral-800 px-3.5 py-2.5 text-[11px] text-gray-400 leading-relaxed'>
-                                                                    <span className='text-blue-400 font-semibold'>Tunnel routes:</span> In Cloudflare Zero Trust → Public Hostnames, use <code className='text-gray-200 font-mono'>HTTP</code> (not HTTPS) for both <code className='text-gray-200 font-mono'>http://localhost:80</code> and <code className='text-gray-200 font-mono'>http://localhost:8080</code>.
+                                                                <div className='rounded-xl bg-black/40 border border-neutral-800 px-3.5 py-2.5 text-[11px] text-gray-400 leading-relaxed flex flex-wrap items-center justify-between gap-2'>
+                                                                    <span>
+                                                                        <span className='text-blue-400 font-semibold'>Tunnel routes:</span> In Cloudflare Zero Trust → Public Hostnames, use <code className='text-gray-200 font-mono'>HTTP</code> (not HTTPS) for both <code className='text-gray-200 font-mono'>http://localhost:80</code> and <code className='text-gray-200 font-mono'>http://localhost:8080</code>.
+                                                                    </span>
+                                                                    <a
+                                                                        href='/guides/pterodactyl#cloudflare-routes'
+                                                                        target='_blank'
+                                                                        rel='noreferrer'
+                                                                        className='text-blue-400 hover:text-blue-300 font-semibold whitespace-nowrap transition-colors'
+                                                                    >
+                                                                        Route guide →
+                                                                    </a>
                                                                 </div>
                                                             </>
                                                         )}

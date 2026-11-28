@@ -164,8 +164,8 @@ export default function PterodactylStatusPage() {
                 >
                     <div className='space-y-5'>
                         {STEPS.map((step, i) => {
-                            const isComplete = failed ? i < failedStepIdx : i < curIdx
-                            const isCurrent  = !failed && i === curIdx
+                            const isComplete = failed ? i < failedStepIdx : (done ? i <= curIdx : i < curIdx)
+                            const isCurrent  = !failed && !done && i === curIdx
                             const isFailed   = failed && i === failedStepIdx
 
                             return (
@@ -301,6 +301,16 @@ export default function PterodactylStatusPage() {
                                             <li>HTTPS runs on port 443 through Cloudflare Tunnel while Wings listens locally on port 8080 behind proxy.</li>
                                             <li>Log in to your panel with the credentials above — your Wings node will connect automatically within 2 minutes.</li>
                                         </ol>
+                                        <div className='mt-3 pt-2.5 border-t border-neutral-800/80'>
+                                            <a
+                                                href='/guides/pterodactyl'
+                                                target='_blank'
+                                                rel='noreferrer'
+                                                className='inline-flex items-center gap-1 text-xs font-semibold text-blue-400 hover:text-blue-300 transition-colors'
+                                            >
+                                                Read the full setup guide →
+                                            </a>
+                                        </div>
                                     </>
                                 )}
                             </div>
@@ -317,6 +327,16 @@ export default function PterodactylStatusPage() {
                     >
                         ← Back to Dashboard
                     </button>
+
+                    <a
+                        href='/guides/pterodactyl'
+                        target='_blank'
+                        rel='noreferrer'
+                        className='px-5 py-2.5 rounded-xl text-xs font-bold text-blue-300 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-blue-500/40 transition-all flex items-center gap-1.5'
+                    >
+                        Setup Guide
+                        <ArrowTopRightOnSquareIcon className='w-3.5 h-3.5' />
+                    </a>
 
                     {done && status?.credentials && (
                         <a
