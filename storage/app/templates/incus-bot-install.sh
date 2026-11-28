@@ -466,8 +466,17 @@ systemctl restart vertex-incus-bot.service
 sleep 4
 
 if ! systemctl is-active --quiet vertex-incus-bot.service; then
-  journalctl -u vertex-incus-bot.service -n 25 --no-pager >> "$LOG_FILE" 2>&1 || true
-  fail "vertex-incus-bot.service failed to stay running after start — check your Discord token and privileged intents."
+  BOT_JOURNAL=$(journalctl -u vertex-incus-bot.service -n 30 --no-pager 2>/dev/null || true)
+  printf '%s\n' "$BOT_JOURNAL" >> "$LOG_FILE" 2>&1 || true
+  if printf '%s' "$BOT_JOURNAL" | grep -qE 'error code: 50001|Missing Access'; then
+    fail "Your Discord bot is not invited to server (Guild ID ${GUILD_ID}) or is missing the 'applications.commands' OAuth2 scope. Invite the bot to that Discord server with BOTH 'bot' and 'applications.commands' scopes, then click Retry."
+  elif printf '%s' "$BOT_JOURNAL" | grep -qE 'Discord rejected the token|LoginFailure|401 Unauthorized'; then
+    fail "Discord rejected your Bot Token (401 Unauthorized). Copy a fresh token from Discord Developer Portal -> Bot and click Retry."
+  elif printf '%s' "$BOT_JOURNAL" | grep -qE 'PrivilegedIntentsRequired|refused the privileged intents'; then
+    fail "Discord refused Privileged Gateway Intents. Enable 'Server Members Intent' and 'Message Content Intent' in Discord Developer Portal -> Bot, then click Retry."
+  else
+    fail "vertex-incus-bot.service failed to stay running after start — verify your Discord bot is invited to Guild ${GUILD_ID} (with bot + applications.commands scopes), your Bot Token is valid, and privileged intents are enabled."
+  fi
 fi
 
 # ── Step 6: Notify Vertex Panel completion webhook ───────────────────────────

@@ -43,6 +43,19 @@ const QGA_FIX_CMD =
 
 const SNOWFLAKE_RE = /^\d{15,21}$/
 
+const extractDiscordAppId = (token: string): string | null => {
+    const first = token.trim().split('.')[0]
+    if (!first || first.length < 16) return null
+    try {
+        const normalized = first.replace(/-/g, '+').replace(/_/g, '/')
+        const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+        const decoded = atob(padded).trim()
+        return SNOWFLAKE_RE.test(decoded) ? decoded : null
+    } catch {
+        return null
+    }
+}
+
 const IncusBotInstallForm = ({
     serverUuid,
     defaults,
@@ -400,6 +413,29 @@ const IncusBotInstallForm = ({
                         <p className='text-[10px] text-gray-500'>
                             Enable <strong className='text-gray-300'>Message Content</strong> &amp; <strong className='text-gray-300'>Server Members</strong> Privileged Intents in Discord Developer Portal if using <code className='text-gray-300'>!</code> prefix commands.
                         </p>
+
+                        {/* Required Bot Invite Banner (with dynamic 1-click OAuth2 invite link once token is pasted) */}
+                        {(() => {
+                            const appId = extractDiscordAppId(discordToken)
+                            const inviteUrl = appId
+                                ? `https://discord.com/oauth2/authorize?client_id=${appId}&permissions=8&scope=bot%20applications.commands`
+                                : 'https://discord.com/developers/applications'
+                            return (
+                                <div className='mt-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5'>
+                                    <div className='text-[11px] text-indigo-100 leading-relaxed'>
+                                        <span className='font-bold text-white'>Before installing:</span> Invite your bot to the target Discord server below with <strong className='text-indigo-200'>both <code className='font-mono'>bot</code> and <code className='font-mono'>applications.commands</code></strong> scopes, otherwise slash-command sync will fail with <code className='font-mono text-indigo-200'>Missing Access</code>.
+                                    </div>
+                                    <a
+                                        href={inviteUrl}
+                                        target='_blank'
+                                        rel='noreferrer'
+                                        className='px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/70 text-white text-[11px] font-bold whitespace-nowrap text-center transition shrink-0'
+                                    >
+                                        {appId ? 'Invite Bot to Server →' : 'Discord Dev Portal →'}
+                                    </a>
+                                </div>
+                            )
+                        })()}
                     </div>
 
                     <div className='space-y-1.5'>

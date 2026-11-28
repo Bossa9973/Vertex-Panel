@@ -2095,6 +2095,36 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                             <p className='text-[10px] text-gray-500'>
                                                                 Enable <strong className='text-gray-300'>Server Members</strong> &amp; <strong className='text-gray-300'>Message Content</strong> intents in Discord Developer Portal.
                                                             </p>
+                                                            {(() => {
+                                                                const first = incusDiscordToken.trim().split('.')[0]
+                                                                let appId: string | null = null
+                                                                if (first && first.length >= 16) {
+                                                                    try {
+                                                                        const norm = first.replace(/-/g, '+').replace(/_/g, '/')
+                                                                        const decoded = atob(norm + '='.repeat((4 - (norm.length % 4)) % 4)).trim()
+                                                                        if (/^\d{15,21}$/.test(decoded)) appId = decoded
+                                                                    } catch {}
+                                                                }
+                                                                const inviteUrl = appId
+                                                                    ? `https://discord.com/oauth2/authorize?client_id=${appId}&permissions=8&scope=bot%20applications.commands`
+                                                                    : 'https://discord.com/developers/applications'
+                                                                return (
+                                                                    <div className='mt-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
+                                                                        <p className='text-[11px] text-indigo-100 leading-relaxed'>
+                                                                            <strong className='text-white'>Invite required:</strong> Add your bot to your Discord server with <code className='font-mono text-indigo-200'>bot</code> + <code className='font-mono text-indigo-200'>applications.commands</code> scopes before deploying.
+                                                                        </p>
+                                                                        <a
+                                                                            href={inviteUrl}
+                                                                            target='_blank'
+                                                                            rel='noreferrer'
+                                                                            onClick={e => e.stopPropagation()}
+                                                                            className='px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/70 text-white text-[11px] font-bold whitespace-nowrap text-center transition shrink-0'
+                                                                        >
+                                                                            {appId ? 'Invite Bot →' : 'Dev Portal →'}
+                                                                        </a>
+                                                                    </div>
+                                                                )
+                                                            })()}
                                                         </div>
 
                                                         <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
