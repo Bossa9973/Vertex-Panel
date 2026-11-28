@@ -211,12 +211,34 @@ class ServerDeployController extends Controller
         ]);
     }
 
+    /**
+     * Extract a raw Cloudflare Tunnel token from either a bare token or any
+     * Cloudflare Zero Trust connector command (Linux multi-command, service
+     * install, Windows cloudflared.exe, or Docker --token).
+     */
+    private function extractCloudflareTunnelToken(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (preg_match('/(?:cloudflared(?:\.exe)?\s+service\s+install\s+|--token(?:=|\s+))["\']?([A-Za-z0-9+\/_=-]{20,})["\']?/i', $trimmed, $matches)) {
+            return trim($matches[1]);
+        }
+
+        if (preg_match('/(?:^|[\s"\'=:])(eyJ[A-Za-z0-9+\/_=-]{40,})/', $trimmed, $matches)) {
+            return trim($matches[1]);
+        }
+
+        return (string) preg_replace('/\s+/', '', trim($trimmed, "\"' \t\n\r\0\x0B"));
+    }
+
     public function deploy(Request $request, ServerCreationService $creationService, CloudInitTemplateService $templates, CloudflareTunnelService $cf): JsonResponse
     {
         if ($request->boolean('install_pterodactyl')) {
             $rawToken = (string) $request->input('cf_tunnel_token', '');
-            $cleanToken = preg_replace('/^(?:sudo\s+)?cloudflared\s+service\s+install\s+/i', '', trim($rawToken));
-            $cleanToken = preg_replace('/\s+/', '', trim((string) $cleanToken, "\"' \t\n\r\0\x0B"));
+            $cleanToken = $this->extractCloudflareTunnelToken($rawToken);
 
             $cleanPanelFqdn = rtrim((string) preg_replace('#^https?://#i', '', trim((string) $request->input('panel_fqdn', ''))), '/');
             $cleanWingsFqdn = rtrim((string) preg_replace('#^https?://#i', '', trim((string) $request->input('wings_fqdn', ''))), '/');

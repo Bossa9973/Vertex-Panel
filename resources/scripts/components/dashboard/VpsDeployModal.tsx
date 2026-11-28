@@ -443,9 +443,20 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
     const effectivePteroTemplate = installPterodactyl
         ? (selectedTemplateIsPteroSupported ? selectedTemplate : pteroFallbackTemplate)
         : selectedTemplate
-    const cleanPteroToken = pteroCfToken
-        .replace(/^(?:sudo\s+)?cloudflared\s+service\s+install\s+/i, '')
-        .trim()
+    const cleanPteroToken = (() => {
+        const trimmed = pteroCfToken.trim()
+        if (!trimmed) return ''
+
+        const cmdMatch = trimmed.match(
+            /(?:cloudflared(?:\.exe)?\s+service\s+install\s+|--token(?:=|\s+))["']?([A-Za-z0-9+/_=-]{20,})["']?/i
+        )
+        if (cmdMatch?.[1]) return cmdMatch[1].trim()
+
+        const tokenMatch = trimmed.match(/(?:^|[\s"'=:])(eyJ[A-Za-z0-9+/_=-]{40,})/)
+        if (tokenMatch?.[1]) return tokenMatch[1].trim()
+
+        return trimmed.replace(/^["'\s]+|["'\s]+$/g, '')
+    })()
 
     const pteroDomainReady = pteroDomainMode === 'managed'
         ? (
@@ -1604,7 +1615,13 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                                             {pteroShowToken ? <EyeSlashIcon className='w-4 h-4' /> : <EyeIcon className='w-4 h-4' />}
                                                                         </button>
                                                                     </div>
-                                                                    <p className='text-[10px] text-gray-500'>Zero Trust → Tunnels → Create tunnel → copy token</p>
+                                                                    <p className='text-[10px] text-gray-500'>
+                                                                        {pteroCfToken.trim() && cleanPteroToken !== pteroCfToken.trim() && cleanPteroToken.length >= 20 ? (
+                                                                            <span className='text-emerald-400 font-medium'>Token extracted automatically from Cloudflare command</span>
+                                                                        ) : (
+                                                                            'Zero Trust → Tunnels → Create tunnel → paste token or full install command'
+                                                                        )}
+                                                                    </p>
                                                                 </div>
 
                                                                 <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
