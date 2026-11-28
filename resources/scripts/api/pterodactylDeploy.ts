@@ -22,6 +22,7 @@ export interface PterodactylDeployStatus {
     panel_fqdn: string | null
     wings_fqdn: string | null
     is_managed?: boolean
+    server_uuid?: string | null
     error: string | null
     credentials?: {
         panel_url: string

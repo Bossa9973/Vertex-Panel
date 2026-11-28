@@ -56,12 +56,15 @@ class PterodactylDeployController extends Controller
             }
         }
 
+        $deploy->loadMissing('server');
+
         $data = [
-            'status'     => $deploy->status,
-            'panel_fqdn' => $deploy->panel_fqdn,
-            'wings_fqdn' => $deploy->wings_fqdn,
-            'is_managed' => !empty($deploy->cf_tunnel_id),
-            'error'      => $deploy->error,
+            'status'      => $deploy->status,
+            'panel_fqdn'  => $deploy->panel_fqdn,
+            'wings_fqdn'  => $deploy->wings_fqdn,
+            'is_managed'  => !empty($deploy->cf_tunnel_id),
+            'error'       => $deploy->error,
+            'server_uuid' => $deploy->server?->uuid_short,
         ];
 
         // Reveal credentials only when complete — never during install

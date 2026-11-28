@@ -167,6 +167,7 @@ class BootstrapVmViaAgentJob implements ShouldQueue
                 'DEPLOY_ID' => (string) $pteroDeploy->id,
                 'DEPLOY_SECRET' => $pteroDeploy->deploy_secret,
                 'WEBHOOK_URL' => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
+                'FORCE_OVERWRITE' => '0',
             ]);
 
             $guestAgentRepo->fileWrite('/root/ptero-install.sh', $installScript);

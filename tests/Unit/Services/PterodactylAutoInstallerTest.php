@@ -13,7 +13,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 it('renders pterodactyl-install.sh with LF endings, no unreplaced vars, and escaped shell chars', function () {
-    $rendered = app(CloudInitTemplateService::class)->render('pterodactyl-install.sh', [
+    $baseVars = [
         'PANEL_FQDN'       => 'panel.example.com',
         'WINGS_FQDN'       => 'wings.example.com',
         'CF_TUNNEL_TOKEN'  => 'tok$en"value',
@@ -32,11 +32,24 @@ it('renders pterodactyl-install.sh with LF endings, no unreplaced vars, and esca
         'DEPLOY_ID'        => '42',
         'DEPLOY_SECRET'    => 'deadbeef',
         'WEBHOOK_URL'      => 'https://panel.example.com/api/deploy/pterodactyl/webhook',
-    ]);
+        'FORCE_OVERWRITE'  => '0',
+    ];
+
+    $rendered = app(CloudInitTemplateService::class)->render('pterodactyl-install.sh', $baseVars);
 
     expect($rendered)->not->toContain("\r");
     expect($rendered)->toContain('CF_TUNNEL_TOKEN="tok\\$en\\"value"');
+    expect($rendered)->toContain('FORCE_OVERWRITE="0"');
     expect(preg_match('/##[A-Z_]+##/', $rendered))->toBe(0);
+
+    $renderedOverwrite = app(CloudInitTemplateService::class)->render('pterodactyl-install.sh', [
+        ...$baseVars,
+        'FORCE_OVERWRITE' => '1',
+    ]);
+
+    expect($renderedOverwrite)->not->toContain("\r");
+    expect($renderedOverwrite)->toContain('FORCE_OVERWRITE="1"');
+    expect(preg_match('/##[A-Z_]+##/', $renderedOverwrite))->toBe(0);
 });
 
 it('uses supplied plain password and ignores masked proxmox cipassword in cloud-init user data', function () {

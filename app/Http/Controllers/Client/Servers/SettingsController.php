@@ -17,6 +17,7 @@ use Convoy\Models\ISO;
 use Convoy\Models\Server;
 use Convoy\Models\Template;
 use Convoy\Models\TemplateGroup;
+use Convoy\Services\Pterodactyl\PterodactylInstallService;
 use Convoy\Services\Servers\AllocationService;
 use Convoy\Services\Servers\CloudinitService;
 use Convoy\Services\Servers\ServerAuthService;
@@ -39,6 +40,7 @@ class SettingsController extends ApiController
         private CloudinitService $cloudinitService,
         private ServerBuildDispatchService $buildDispatchService,
         private AllocationService $allocationService,
+        private PterodactylInstallService $pteroInstallService,
     )
     {
     }
@@ -101,6 +103,8 @@ class SettingsController extends ApiController
 
             $this->buildDispatchService->rebuild($deployment);
         });
+
+        $this->pteroInstallService->cleanupServerDeploys($server, 'removed', 'Server OS was reinstalled.');
 
         \Convoy\Facades\Activity::event('server:reinstall')
             ->subject($server)

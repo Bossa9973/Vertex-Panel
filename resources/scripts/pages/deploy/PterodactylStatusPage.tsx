@@ -328,6 +328,17 @@ export default function PterodactylStatusPage() {
                         ← Back to Dashboard
                     </button>
 
+                    {status?.server_uuid && (
+                        <button
+                            type='button'
+                            onClick={() => navigate(`/servers/${status.server_uuid}/apps`)}
+                            className='px-5 py-2.5 rounded-xl text-xs font-bold text-gray-200 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-blue-500/40 transition-all flex items-center gap-1.5 cursor-pointer'
+                        >
+                            <ServerStackIcon className='w-3.5 h-3.5 text-blue-400' />
+                            Server Apps
+                        </button>
+                    )}
+
                     <a
                         href='/guides/pterodactyl'
                         target='_blank'

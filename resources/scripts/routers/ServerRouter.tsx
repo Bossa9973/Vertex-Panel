@@ -51,6 +51,17 @@ export const routes: Route[] = [
                 ),
             },
             {
+                path: 'apps',
+                element: lazyLoad(
+                    lazy(
+                        () =>
+                            import(
+                                '@/components/servers/apps/ServerAppsContainer'
+                            )
+                    )
+                ),
+            },
+            {
                 path: 'settings',
                 element: lazyLoad(
                     lazy(
@@ -147,6 +158,10 @@ const ServerRouter = () => {
             {
                 name: 'Backups',
                 path: `/servers/${id}/backups`,
+            },
+            {
+                name: 'Apps',
+                path: `/servers/${id}/apps`,
             },
             {
                 name: 'Settings',

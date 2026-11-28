@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { useStoreState } from '@/state'
 import { ServerContext } from '@/state/server'
 
+import {
+    getServerPterodactyl,
+    type ServerPterodactylDeploy,
+} from '@/api/server/apps'
 import ServerContentBlock from '@/components/servers/ServerContentBlock'
 import ServerAdminBlock from '@/components/servers/overview/ServerAdminBlock'
 import ServerDetailsBlock from '@/components/servers/overview/ServerDetailsBlock'
@@ -12,7 +17,18 @@ import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
 import FreeServerRenewModal from '@/components/dashboard/FreeServerRenewModal'
 import SuspendedClaimBackModal from '@/components/dashboard/SuspendedClaimBackModal'
 import VpsUpgradeModal from '@/components/dashboard/VpsUpgradeModal'
-import { Clock, ShieldAlert, AlertTriangle, Sparkles } from 'lucide-react'
+import {
+    Clock,
+    ShieldAlert,
+    AlertTriangle,
+    Sparkles,
+    Server,
+    ExternalLink,
+    ArrowRight,
+    Loader2,
+    CheckCircle2,
+    XCircle,
+} from 'lucide-react'
 
 const formatTimeRemaining = (totalSecs: number): string => {
     if (totalSecs <= 0) return '00:00'
@@ -34,8 +50,29 @@ const ServerOverviewContainer = () => {
     const [claimModalOpen, setClaimModalOpen] = useState(false)
     const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
     const [countdown, setCountdown] = useState<number | null>(null)
+    const [pteroDeploy, setPteroDeploy] = useState<ServerPterodactylDeploy | null>(null)
 
     const isFree = server && server.planTier !== 'paid'
+
+    useEffect(() => {
+        if (!server?.uuid) {
+            setPteroDeploy(null)
+            return
+        }
+        let cancelled = false
+        getServerPterodactyl(server.uuid)
+            .then(res => {
+                if (!cancelled) {
+                    setPteroDeploy(res.deploy ?? null)
+                }
+            })
+            .catch(() => {
+                // Non-blocking: ignore errors on Overview
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [server?.uuid])
 
     useEffect(() => {
         if (server?.activityRemainingSeconds !== undefined && server?.activityRemainingSeconds !== null) {
@@ -204,6 +241,97 @@ const ServerOverviewContainer = () => {
                         </button>
                     </div>
                 )}
+
+                {server && pteroDeploy && (() => {
+                    const isPteroActive =
+                        pteroDeploy.status === 'pending' ||
+                        pteroDeploy.status === 'provisioning' ||
+                        pteroDeploy.status === 'installing'
+                    const isPteroComplete = pteroDeploy.status === 'complete'
+                    const isPteroFailed = pteroDeploy.status === 'failed'
+                    const pteroPanelUrl =
+                        pteroDeploy.credentials?.panel_url ||
+                        (pteroDeploy.panel_fqdn ? `https://${pteroDeploy.panel_fqdn}` : null)
+
+                    return (
+                        <div className='mb-6 p-4 rounded-2xl bg-neutral-900/70 border border-neutral-800 shadow-[0px_0px_50px_-15px_rgba(59,130,246,0.18)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 backdrop-blur-xl'>
+                            <div className='flex items-center gap-3 min-w-0'>
+                                <div
+                                    className={`p-2 rounded-xl border shrink-0 ${
+                                        isPteroComplete
+                                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                                            : isPteroFailed
+                                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+                                            : 'bg-blue-500/10 text-blue-400 border-blue-500/25'
+                                    }`}
+                                >
+                                    <Server className='w-5 h-5' />
+                                </div>
+                                <div className='min-w-0'>
+                                    <div className='flex flex-wrap items-center gap-2'>
+                                        <span className='text-xs font-bold uppercase tracking-wider text-white'>
+                                            Pterodactyl Panel + Wings
+                                        </span>
+                                        {isPteroComplete && (
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-semibold'>
+                                                <CheckCircle2 className='w-3 h-3' />
+                                                Active
+                                            </span>
+                                        )}
+                                        {isPteroActive && (
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/25 font-semibold'>
+                                                <Loader2 className='w-3 h-3 animate-spin' />
+                                                Installing
+                                            </span>
+                                        )}
+                                        {isPteroFailed && (
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/25 font-semibold'>
+                                                <XCircle className='w-3 h-3' />
+                                                Failed
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className='text-xs text-gray-400 mt-0.5 truncate'>
+                                        {isPteroComplete
+                                            ? pteroDeploy.panel_fqdn
+                                                ? `Panel ready at ${pteroDeploy.panel_fqdn}`
+                                                : 'Pterodactyl Panel & Wings are installed and ready.'
+                                            : isPteroActive
+                                            ? 'Automated installation is currently running on this VPS.'
+                                            : 'Installation encountered an error — open Apps for logs and retry.'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className='flex items-center gap-2 shrink-0'>
+                                {isPteroComplete && pteroPanelUrl && (
+                                    <a
+                                        href={pteroPanelUrl}
+                                        target='_blank'
+                                        rel='noreferrer'
+                                        className='py-2 px-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 border border-blue-400 text-white text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95 shadow-md shadow-blue-900/40'
+                                    >
+                                        <span>Open Panel</span>
+                                        <ExternalLink className='w-3.5 h-3.5' />
+                                    </a>
+                                )}
+                                <Link
+                                    to={`/servers/${server.id}/apps`}
+                                    className='py-2 px-3.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 hover:border-blue-500/50 text-gray-200 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95'
+                                >
+                                    <span>
+                                        {isPteroActive
+                                            ? 'View Progress'
+                                            : isPteroFailed
+                                            ? 'Inspect & Retry'
+                                            : 'Manage in Apps'}
+                                    </span>
+                                    <ArrowRight className='w-3.5 h-3.5 text-blue-400' />
+                                </Link>
+                            </div>
+                        </div>
+                    )
+                })()}
 
                 <ServerPowerBlock />
                 <div className='grid grid-cols-10 gap-6'>

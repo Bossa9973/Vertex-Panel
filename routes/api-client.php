@@ -75,6 +75,13 @@ Route::prefix('/servers/{server}')->middleware(
         Route::delete('/{backup}', [Client\Servers\BackupController::class, 'destroy']);
     });
 
+    Route::prefix('/apps/pterodactyl')->group(function () {
+        Route::get('/', [Client\Servers\ServerAppsController::class, 'showPterodactyl']);
+        Route::get('/preflight', [Client\Servers\ServerAppsController::class, 'preflightPterodactyl']);
+        Route::get('/check-subdomain', [Client\Servers\ServerAppsController::class, 'checkPterodactylSubdomain']);
+        Route::post('/', [Client\Servers\ServerAppsController::class, 'installPterodactyl']);
+    });
+
     Route::prefix('/settings')->group(function () {
         Route::post('/rename', [Client\Servers\SettingsController::class, 'rename']);
         Route::get(

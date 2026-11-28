@@ -429,6 +429,7 @@ class ServerDeployController extends Controller
                     'DEPLOY_ID'        => '0',
                     'DEPLOY_SECRET'    => $deploySecret,
                     'WEBHOOK_URL'      => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
+                    'FORCE_OVERWRITE'  => '0',
                 ]);
             } catch (\Throwable $e) {
                 return response()->json([

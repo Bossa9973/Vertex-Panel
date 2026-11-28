@@ -80,9 +80,13 @@ class CloudflareTunnelService
      * Validate a user-chosen subdomain slug against format rules, reserved/prohibited
      * words, local active deploys, and live Cloudflare DNS records.
      *
+     * When $ignoreServerId is provided (e.g. reconfiguring Pterodactyl on an existing VPS),
+     * local records and live Cloudflare DNS records owned by that server's own deploy(s)
+     * are treated as available so the server can keep its current managed subdomain.
+     *
      * @return array{available: bool, slug: string, reason: ?string, panel_fqdn: ?string, wings_fqdn: ?string}
      */
-    public function validateAndCheckAvailability(string $rawSlug): array
+    public function validateAndCheckAvailability(string $rawSlug, ?int $ignoreServerId = null): array
     {
         $slug = strtolower(trim($rawSlug));
         $domain = $this->baseDomain();
@@ -132,7 +136,7 @@ class CloudflareTunnelService
         $panelFqdn = "{$slug}-panel.{$domain}";
         $wingsFqdn = "{$slug}-wings.{$domain}";
 
-        $localTaken = PterodactylDeploy::query()
+        $localQuery = PterodactylDeploy::query()
             ->where(function ($q) use ($slug, $panelFqdn, $wingsFqdn) {
                 $q->where('subdomain_slug', $slug)
                     ->orWhere('panel_fqdn', $panelFqdn)
@@ -144,8 +148,16 @@ class CloudflareTunnelService
                         $q2->where('status', 'complete')
                             ->whereNotNull('server_id');
                     });
-            })
-            ->exists();
+            });
+
+        if ($ignoreServerId !== null) {
+            $localQuery->where(function ($q) use ($ignoreServerId) {
+                $q->whereNull('server_id')
+                    ->orWhere('server_id', '!=', $ignoreServerId);
+            });
+        }
+
+        $localTaken = $localQuery->exists();
 
         if ($localTaken) {
             return [
@@ -157,14 +169,46 @@ class CloudflareTunnelService
             ];
         }
 
-        if ($this->dnsRecordExists($panelFqdn) || $this->dnsRecordExists($wingsFqdn)) {
-            return [
-                'available'  => false,
-                'slug'       => $slug,
-                'reason'     => "DNS records for '{$slug}' already exist on {$domain}.",
-                'panel_fqdn' => $panelFqdn,
-                'wings_fqdn' => $wingsFqdn,
-            ];
+        $panelExists = $this->dnsRecordExists($panelFqdn);
+        if ($panelExists) {
+            $panelOwnedByServer = $ignoreServerId !== null
+                && PterodactylDeploy::query()
+                    ->where('server_id', $ignoreServerId)
+                    ->where('panel_fqdn', $panelFqdn)
+                    ->whereNotNull('cf_panel_record_id')
+                    ->where('cf_panel_record_id', '!=', '')
+                    ->exists();
+
+            if (!$panelOwnedByServer) {
+                return [
+                    'available'  => false,
+                    'slug'       => $slug,
+                    'reason'     => "DNS records for '{$slug}' already exist on {$domain}.",
+                    'panel_fqdn' => $panelFqdn,
+                    'wings_fqdn' => $wingsFqdn,
+                ];
+            }
+        }
+
+        $wingsExists = $this->dnsRecordExists($wingsFqdn);
+        if ($wingsExists) {
+            $wingsOwnedByServer = $ignoreServerId !== null
+                && PterodactylDeploy::query()
+                    ->where('server_id', $ignoreServerId)
+                    ->where('wings_fqdn', $wingsFqdn)
+                    ->whereNotNull('cf_wings_record_id')
+                    ->where('cf_wings_record_id', '!=', '')
+                    ->exists();
+
+            if (!$wingsOwnedByServer) {
+                return [
+                    'available'  => false,
+                    'slug'       => $slug,
+                    'reason'     => "DNS records for '{$slug}' already exist on {$domain}.",
+                    'panel_fqdn' => $panelFqdn,
+                    'wings_fqdn' => $wingsFqdn,
+                ];
+            }
         }
 
         return [

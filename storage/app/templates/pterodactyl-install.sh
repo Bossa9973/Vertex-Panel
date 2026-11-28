@@ -30,9 +30,16 @@ LOCATION_SHORT="##LOCATION_SHORT##"
 DEPLOY_ID="##DEPLOY_ID##"
 DEPLOY_SECRET="##DEPLOY_SECRET##"
 WEBHOOK_URL="##WEBHOOK_URL##"
+FORCE_OVERWRITE="##FORCE_OVERWRITE##"
 
 CURRENT_STEP="init"
 WEBHOOK_SENT=0
+
+# Rotate previous attempt log in-place so append-mode redirects keep writing to /var/log/ptero-install.log
+if [ -s /var/log/ptero-install.log ]; then
+  cp -f /var/log/ptero-install.log /var/log/ptero-install.prev.log 2>/dev/null || true
+  : > /var/log/ptero-install.log 2>/dev/null || true
+fi
 
 log() {
   if [ -t 1 ]; then
@@ -41,6 +48,10 @@ log() {
     echo "[$(date '+%H:%M:%S')] $*"
   fi
 }
+
+log "============================================================"
+log "Starting Vertex Pterodactyl Install (Deploy #$DEPLOY_ID, Force Overwrite: $FORCE_OVERWRITE)"
+log "============================================================"
 
 send_webhook_error() {
   local raw_err="$1"
@@ -260,6 +271,32 @@ fi
 CURRENT_STEP="2/7 stack"
 log "[2/7] Installing Pterodactyl software stack (Nginx, MariaDB, PHP 8.3, Redis, Docker)..."
 
+if [ "$FORCE_OVERWRITE" = "1" ]; then
+  log "Force overwrite enabled — stopping conflicting services and backing up non-Pterodactyl Nginx sites..."
+  for svc in apache2 httpd caddy lighttpd; do
+    if systemctl is-active --quiet "$svc" 2>/dev/null || systemctl is-enabled --quiet "$svc" 2>/dev/null; then
+      systemctl stop "$svc" >/dev/null 2>&1 || true
+      systemctl disable "$svc" >/dev/null 2>&1 || true
+      log "Stopped and disabled conflicting web service: $svc"
+    fi
+  done
+
+  systemctl stop wings >/dev/null 2>&1 || true
+  systemctl stop pteroq >/dev/null 2>&1 || true
+
+  if [ -d /etc/nginx/sites-enabled ]; then
+    mkdir -p /etc/nginx/sites-disabled-by-vertex
+    for site in /etc/nginx/sites-enabled/*; do
+      [ -e "$site" ] || [ -L "$site" ] || continue
+      base_site=$(basename "$site")
+      if [ "$base_site" != "pterodactyl.conf" ]; then
+        mv -f "$site" "/etc/nginx/sites-disabled-by-vertex/${base_site}" 2>/dev/null || true
+        log "Moved conflicting Nginx site '$base_site' to /etc/nginx/sites-disabled-by-vertex/"
+      fi
+    done
+  fi
+fi
+
 # Pre-download Panel & Wings in background while apt installs the stack
 PANEL_DL_PID=""
 WINGS_DL_PID=""
@@ -323,15 +360,21 @@ systemctl enable --now mariadb redis-server docker php8.3-fpm nginx cron
 MYSQL_BIN=$(command -v mariadb || command -v mysql || true)
 [ -n "$MYSQL_BIN" ] || fail "MariaDB client binary not found after installation"
 
+MYSQL_ROOT_ARGS=()
 db_ready=0
 for i in $(seq 1 15); do
   if "$MYSQL_BIN" -u root -e "SELECT 1;" >/dev/null 2>&1; then
+    MYSQL_ROOT_ARGS=(-u root)
+    db_ready=1
+    break
+  elif [ -f /etc/mysql/debian.cnf ] && "$MYSQL_BIN" --defaults-file=/etc/mysql/debian.cnf -e "SELECT 1;" >/dev/null 2>&1; then
+    MYSQL_ROOT_ARGS=(--defaults-file=/etc/mysql/debian.cnf)
     db_ready=1
     break
   fi
   sleep 2
 done
-[ "$db_ready" = "1" ] || fail "MariaDB did not become ready within 30s"
+[ "$db_ready" = "1" ] || fail "MariaDB did not accept root unix_socket or /etc/mysql/debian.cnf authentication within 30s. If MariaDB root has a custom password on this VPS, restore unix_socket auth for root@localhost and retry."
 
 PHP_FPM_SOCK="/run/php/php8.3-fpm.sock"
 if [ ! -S "$PHP_FPM_SOCK" ]; then
@@ -343,7 +386,7 @@ fi
 CURRENT_STEP="3/7 database"
 log "[3/7] Configuring MariaDB database and pterodactyl user..."
 
-"$MYSQL_BIN" -u root <<MYSQL_SCRIPT
+"$MYSQL_BIN" "${MYSQL_ROOT_ARGS[@]}" <<MYSQL_SCRIPT
 CREATE DATABASE IF NOT EXISTS panel;
 CREATE USER IF NOT EXISTS 'pterodactyl'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
 ALTER USER 'pterodactyl'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
@@ -436,7 +479,22 @@ if ! "$MYSQL_BIN" -u pterodactyl -p"$DB_PASSWORD" -N -B -e "SELECT 1 FROM panel.
     --admin=1 \
     --no-interaction
 else
-  log "Admin user $ADMIN_EMAIL already exists — skipping creation."
+  log "Admin user $ADMIN_EMAIL already exists — updating password and ensuring root_admin=1..."
+  ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PASSWORD="$ADMIN_PASSWORD" /usr/bin/php -r '
+require "/var/www/pterodactyl/vendor/autoload.php";
+$app = require "/var/www/pterodactyl/bootstrap/app.php";
+$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+$kernel->bootstrap();
+
+$user = Pterodactyl\Models\User::where("email", getenv("ADMIN_EMAIL"))->first();
+if (! $user) {
+    fwrite(STDERR, "Admin user not found for password update.\n");
+    exit(1);
+}
+$user->password = Illuminate\Support\Facades\Hash::make(getenv("ADMIN_PASSWORD"));
+$user->root_admin = true;
+$user->save();
+'
 fi
 
 chown -R www-data:www-data /var/www/pterodactyl
@@ -460,7 +518,8 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now pteroq.service
+systemctl enable pteroq.service
+systemctl restart pteroq.service
 
 (crontab -l 2>/dev/null || true; echo "* * * * * /usr/bin/php /var/www/pterodactyl/artisan schedule:run >> /dev/null 2>&1") | sort -u | crontab -
 
@@ -621,7 +680,8 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now wings
+systemctl enable wings
+systemctl restart wings
 
 # ── Step 7: Save Credentials & Post Completion Webhook ───────────────────────
 CURRENT_STEP="7/7 webhook"
