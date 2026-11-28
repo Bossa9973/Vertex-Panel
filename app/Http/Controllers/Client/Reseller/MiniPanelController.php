@@ -127,6 +127,10 @@ class MiniPanelController extends Controller
 
         $server = $record->server()->with('node.coterm')->first();
 
+        if ($lock = app(\Convoy\Services\Apps\AppInstallTerminalLockService::class)->getActiveLock($server)) {
+            return response()->json(['message' => $lock['message']], 423);
+        }
+
         try {
             if ($coterm = $server->node->coterm ?? null) {
                 // Coterm-based console (not available in token-only context without user — skip)

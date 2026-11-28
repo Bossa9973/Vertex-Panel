@@ -17,9 +17,9 @@ export interface ActivityRenewalSession {
 export interface ActivityVerificationResult {
     success: boolean
     auto_granted: boolean
-    session_type: 'active_renewal' | 'reactivation_step'
+    session_type: 'active_renewal' | 'reactivation_step' | 'app_unlock'
     step_number: number
-    status: string
+    status?: string
     server_id: number
     // Grant details (set when auto_granted = true)
     restored?: boolean

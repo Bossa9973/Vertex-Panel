@@ -32,6 +32,201 @@ class PterodactylInstallService
         'buster', 'stretch', 'jessie', 'wheezy', 'squeeze',
     ];
 
+    /**
+     * Legacy / backward-compatibility IANA timezone aliases that browsers
+     * (especially Chromium on Windows) still emit, which modern Debian 12+ /
+     * Ubuntu 24.04+ minimal images omit unless `tzdata-legacy` is installed.
+     *
+     * @var array<string, string>
+     */
+    private const LEGACY_TIMEZONE_ALIASES = [
+        'africa/asmera'          => 'Africa/Asmara',
+        'africa/timbuktu'        => 'Africa/Bamako',
+        'america/argentina/comodrivadavia' => 'America/Argentina/Catamarca',
+        'america/atka'           => 'America/Adak',
+        'america/buenos_aires'   => 'America/Argentina/Buenos_Aires',
+        'america/catamarca'      => 'America/Argentina/Catamarca',
+        'america/coral_harbour'  => 'America/Atikokan',
+        'america/cordoba'        => 'America/Argentina/Cordoba',
+        'america/ensenada'       => 'America/Tijuana',
+        'america/fort_wayne'     => 'America/Indiana/Indianapolis',
+        'america/godthab'        => 'America/Nuuk',
+        'america/indianapolis'   => 'America/Indiana/Indianapolis',
+        'america/jujuy'          => 'America/Argentina/Jujuy',
+        'america/knox_in'        => 'America/Indiana/Knox',
+        'america/louisville'     => 'America/Kentucky/Louisville',
+        'america/mendoza'        => 'America/Argentina/Mendoza',
+        'america/montreal'       => 'America/Toronto',
+        'america/porto_acre'     => 'America/Rio_Branco',
+        'america/rosario'        => 'America/Argentina/Cordoba',
+        'america/santa_isabel'   => 'America/Tijuana',
+        'america/shiprock'       => 'America/Denver',
+        'america/virgin'         => 'America/Port_of_Spain',
+        'antarctica/south_pole'  => 'Pacific/Auckland',
+        'asia/ashkhabad'         => 'Asia/Ashgabat',
+        'asia/calcutta'          => 'Asia/Kolkata',
+        'asia/chongqing'         => 'Asia/Shanghai',
+        'asia/chungking'         => 'Asia/Shanghai',
+        'asia/dacca'             => 'Asia/Dhaka',
+        'asia/harbin'            => 'Asia/Shanghai',
+        'asia/istanbul'          => 'Europe/Istanbul',
+        'asia/kashgar'           => 'Asia/Urumqi',
+        'asia/katmandu'          => 'Asia/Kathmandu',
+        'asia/macao'             => 'Asia/Macau',
+        'asia/rangoon'           => 'Asia/Yangon',
+        'asia/saigon'            => 'Asia/Ho_Chi_Minh',
+        'asia/tel_aviv'          => 'Asia/Jerusalem',
+        'asia/thimbu'            => 'Asia/Thimphu',
+        'asia/ujung_pandang'     => 'Asia/Makassar',
+        'asia/ulan_bator'        => 'Asia/Ulaanbaatar',
+        'atlantic/faeroe'        => 'Atlantic/Faroe',
+        'atlantic/jan_mayen'     => 'Arctic/Longyearbyen',
+        'australia/act'          => 'Australia/Sydney',
+        'australia/canberra'     => 'Australia/Sydney',
+        'australia/currie'       => 'Australia/Hobart',
+        'australia/lhi'          => 'Australia/Lord_Howe',
+        'australia/nsw'          => 'Australia/Sydney',
+        'australia/north'        => 'Australia/Darwin',
+        'australia/queensland'   => 'Australia/Brisbane',
+        'australia/south'        => 'Australia/Adelaide',
+        'australia/tasmania'     => 'Australia/Hobart',
+        'australia/victoria'     => 'Australia/Melbourne',
+        'australia/west'         => 'Australia/Perth',
+        'australia/yancowinna'   => 'Australia/Broken_Hill',
+        'brazil/acre'            => 'America/Rio_Branco',
+        'brazil/denoronha'       => 'America/Noronha',
+        'brazil/east'            => 'America/Sao_Paulo',
+        'brazil/west'            => 'America/Manaus',
+        'canada/atlantic'        => 'America/Halifax',
+        'canada/central'         => 'America/Winnipeg',
+        'canada/eastern'         => 'America/Toronto',
+        'canada/mountain'        => 'America/Edmonton',
+        'canada/newfoundland'    => 'America/St_Johns',
+        'canada/pacific'         => 'America/Vancouver',
+        'canada/saskatchewan'    => 'America/Regina',
+        'canada/yukon'           => 'America/Whitehorse',
+        'chile/continental'      => 'America/Santiago',
+        'chile/easterisland'     => 'Pacific/Easter',
+        'cuba'                   => 'America/Havana',
+        'egypt'                  => 'Africa/Cairo',
+        'eire'                   => 'Europe/Dublin',
+        'etc/gmt'                => 'UTC',
+        'etc/gmt+0'              => 'UTC',
+        'etc/gmt-0'              => 'UTC',
+        'etc/gmt0'               => 'UTC',
+        'etc/greenwich'          => 'UTC',
+        'etc/uct'                => 'UTC',
+        'etc/universal'          => 'UTC',
+        'etc/utc'                => 'UTC',
+        'etc/zulu'               => 'UTC',
+        'europe/belfast'         => 'Europe/London',
+        'europe/kiev'            => 'Europe/Kyiv',
+        'europe/nicosia'         => 'Asia/Nicosia',
+        'europe/tiraspol'        => 'Europe/Chisinau',
+        'europe/uzhgorod'        => 'Europe/Kyiv',
+        'europe/zaporozhye'      => 'Europe/Kyiv',
+        'gb'                     => 'Europe/London',
+        'gb-eire'                => 'Europe/London',
+        'gmt'                    => 'UTC',
+        'gmt+0'                  => 'UTC',
+        'gmt-0'                  => 'UTC',
+        'gmt0'                   => 'UTC',
+        'greenwich'              => 'UTC',
+        'hongkong'               => 'Asia/Hong_Kong',
+        'iceland'                => 'Atlantic/Reykjavik',
+        'iran'                   => 'Asia/Tehran',
+        'israel'                 => 'Asia/Jerusalem',
+        'jamaica'                => 'America/Jamaica',
+        'japan'                  => 'Asia/Tokyo',
+        'kwajalein'              => 'Pacific/Kwajalein',
+        'libya'                  => 'Africa/Tripoli',
+        'mexico/bajanorte'       => 'America/Tijuana',
+        'mexico/bajasur'         => 'America/Mazatlan',
+        'mexico/general'         => 'America/Mexico_City',
+        'nz'                     => 'Pacific/Auckland',
+        'nz-chat'                => 'Pacific/Chatham',
+        'navajo'                 => 'America/Denver',
+        'prc'                    => 'Asia/Shanghai',
+        'pacific/enderbury'      => 'Pacific/Kanton',
+        'pacific/johnston'       => 'Pacific/Honolulu',
+        'pacific/ponape'         => 'Pacific/Pohnpei',
+        'pacific/samoa'          => 'Pacific/Pago_Pago',
+        'pacific/truk'           => 'Pacific/Chuuk',
+        'pacific/yap'            => 'Pacific/Chuuk',
+        'poland'                 => 'Europe/Warsaw',
+        'portugal'               => 'Europe/Lisbon',
+        'roc'                    => 'Asia/Taipei',
+        'rok'                    => 'Asia/Seoul',
+        'singapore'              => 'Asia/Singapore',
+        'turkey'                 => 'Europe/Istanbul',
+        'uct'                    => 'UTC',
+        'us/alaska'              => 'America/Anchorage',
+        'us/aleutian'            => 'America/Adak',
+        'us/arizona'             => 'America/Phoenix',
+        'us/central'             => 'America/Chicago',
+        'us/east-indiana'        => 'America/Indiana/Indianapolis',
+        'us/eastern'             => 'America/New_York',
+        'us/hawaii'              => 'Pacific/Honolulu',
+        'us/indiana-starke'      => 'America/Indiana/Knox',
+        'us/michigan'            => 'America/Detroit',
+        'us/mountain'            => 'America/Denver',
+        'us/pacific'             => 'America/Los_Angeles',
+        'us/samoa'               => 'Pacific/Pago_Pago',
+        'universal'              => 'UTC',
+        'w-su'                   => 'Europe/Moscow',
+        'zulu'                   => 'UTC',
+    ];
+
+    /** @var array<string, string>|null */
+    private static ?array $canonicalTimezones = null;
+
+    /**
+     * Canonicalize and validate an IANA timezone so deprecated browser aliases
+     * (like Asia/Calcutta) never break PHP DateTimeZone on Debian 12+ / Ubuntu 24.04+.
+     */
+    public static function normalizeTimezone(?string $timezone): string
+    {
+        $raw = trim((string) $timezone);
+        if ($raw === '') {
+            return 'UTC';
+        }
+
+        $lower = strtolower($raw);
+        if (isset(self::LEGACY_TIMEZONE_ALIASES[$lower])) {
+            $raw = self::LEGACY_TIMEZONE_ALIASES[$lower];
+            $lower = strtolower($raw);
+        }
+
+        if (self::$canonicalTimezones === null) {
+            self::$canonicalTimezones = [];
+            foreach (\DateTimeZone::listIdentifiers() as $identifier) {
+                self::$canonicalTimezones[strtolower($identifier)] = $identifier;
+            }
+        }
+
+        if (isset(self::$canonicalTimezones[$lower])) {
+            return self::$canonicalTimezones[$lower];
+        }
+
+        return 'UTC';
+    }
+
+    /**
+     * Extract the installer step tag (e.g. "4/7 panel") from a webhook failure message.
+     */
+    public static function extractFailedStep(?string $error): ?string
+    {
+        if (!$error) {
+            return null;
+        }
+
+        if (preg_match('/^\[(\d+\/\d+\s+[a-z0-9_-]+)\]/i', trim($error), $m)) {
+            return trim($m[1]);
+        }
+
+        return null;
+    }
+
     public function __construct(
         private CloudflareTunnelService $cloudflare,
         private CloudInitTemplateService $templates,
@@ -135,14 +330,22 @@ class PterodactylInstallService
             return null;
         }
 
+        $config = is_array($deploy->config) ? $deploy->config : [];
+        $isManaged = !empty($deploy->cf_tunnel_id) || !empty($deploy->subdomain_slug);
+        $hasResumeConfig = !empty($config['panel_fqdn'] ?? $deploy->panel_fqdn)
+            && !empty($config['wings_fqdn'] ?? $deploy->wings_fqdn)
+            && ($isManaged || !empty($config['cf_tunnel_token']));
+
         $data = [
             'id'             => $deploy->id,
             'status'         => $deploy->status,
             'panel_fqdn'     => $deploy->panel_fqdn,
             'wings_fqdn'     => $deploy->wings_fqdn,
             'subdomain_slug' => $deploy->subdomain_slug,
-            'is_managed'     => !empty($deploy->cf_tunnel_id) || !empty($deploy->subdomain_slug),
+            'is_managed'     => $isManaged,
             'error'          => $deploy->error,
+            'failed_step'    => $deploy->status === 'failed' ? self::extractFailedStep($deploy->error) : null,
+            'can_resume'     => $deploy->status === 'failed' && $hasResumeConfig,
             'created_at'     => $deploy->created_at?->toIso8601String(),
             'updated_at'     => $deploy->updated_at?->toIso8601String(),
         ];
@@ -370,12 +573,13 @@ class PterodactylInstallService
             'admin_password'   => PasswordHelper::generate(),
             'db_password'      => PasswordHelper::generate(),
             'db_root_password' => PasswordHelper::generate(),
-            'timezone'         => !empty($input['timezone']) ? (string) $input['timezone'] : 'UTC',
+            'timezone'         => self::normalizeTimezone($input['timezone'] ?? 'UTC'),
             'node_name'        => 'vertex-node-' . $server->id,
             'node_memory'      => $nodeMemory,
             'node_disk'        => $nodeDisk,
             'location_short'   => $locationShort,
             'force_overwrite'  => !empty($input['force_overwrite']),
+            'resume_mode'      => !empty($input['resume_mode']),
         ];
     }
 
@@ -541,6 +745,9 @@ class PterodactylInstallService
                 $deploy->id,
             );
 
+            // Immediately sever any running Coterm, noVNC, xTerm.js, tmate, or guest TTY sessions
+            app(\Convoy\Services\Apps\AppInstallTerminalLockService::class)->terminateActiveSessions($server);
+
             InstallPterodactylOnServerJob::dispatch(
                 $server->id,
                 $deploy->id,
@@ -554,6 +761,153 @@ class PterodactylInstallService
                     $provisionedCf['cf_tunnel_id'] ?? null,
                     $provisionedCf['cf_panel_record_id'] ?? null,
                     $provisionedCf['cf_wings_record_id'] ?? null,
+                );
+            }
+
+            throw $e;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Resume the latest failed Pterodactyl deployment in-place without forcing
+     * the user to re-enter tunnel tokens/domains or clear conflict warnings from
+     * the half-completed install. Already-completed steps are verified and skipped
+     * inside pterodactyl-install.sh when RESUME_MODE=1.
+     *
+     * @throws HttpException
+     */
+    public function resumeFailedInstall(Server $server, User $user, ?string $timezone = null): PterodactylDeploy
+    {
+        if (!$this->isAppInstallEnabled()) {
+            throw new HttpException(403, 'Application auto-installation is currently disabled by the administrator.');
+        }
+
+        $lock = Cache::lock("ptero_server_install_{$server->id}", 20);
+        if (!$lock->get()) {
+            throw new HttpException(429, 'A Pterodactyl installation is already being processed for this server. Please wait a few seconds before trying again.');
+        }
+
+        $reprovisionedCf = null;
+
+        try {
+            $this->expireStaleDeploys(serverId: $server->id);
+
+            $hasActiveDeploy = PterodactylDeploy::where('server_id', $server->id)
+                ->whereIn('status', ['pending', 'provisioning', 'installing'])
+                ->exists();
+
+            if ($hasActiveDeploy) {
+                throw new HttpException(409, 'A Pterodactyl installation is already in progress on this server.');
+            }
+
+            $deploy = PterodactylDeploy::where('server_id', $server->id)
+                ->where('status', '!=', 'removed')
+                ->latest('id')
+                ->first();
+
+            if (!$deploy || $deploy->status !== 'failed') {
+                throw new HttpException(422, 'There is no failed Pterodactyl installation available to continue on this server.');
+            }
+
+            $config = is_array($deploy->config) ? $deploy->config : [];
+            $isManaged = !empty($deploy->subdomain_slug);
+            $panelFqdn = (string) ($config['panel_fqdn'] ?? $deploy->panel_fqdn ?? '');
+            $wingsFqdn = (string) ($config['wings_fqdn'] ?? $deploy->wings_fqdn ?? '');
+            $cfToken = (string) ($config['cf_tunnel_token'] ?? '');
+
+            if ($panelFqdn === '' || $wingsFqdn === '' || (!$isManaged && $cfToken === '')) {
+                throw new HttpException(422, 'Saved configuration for this failed deploy is incomplete. Please use Edit Settings & Retry instead.');
+            }
+
+            // Check VM power state, QGA responsiveness, and OS support without failing on
+            // conflicts caused by the previous half-finished installation.
+            $preflight = $this->preflight($server);
+            if (!$preflight['can_install']) {
+                throw new HttpException(422, $preflight['blocking_reason'] ?: 'This VPS failed pre-flight checks and cannot resume Pterodactyl right now.');
+            }
+
+            $defaults = $this->buildUserDefaults($user, $server);
+            $resolvedTimezone = self::normalizeTimezone(
+                ($timezone !== null && trim($timezone) !== '') ? $timezone : ($config['timezone'] ?? 'UTC')
+            );
+
+            $updatedConfig = array_merge($config, [
+                'panel_fqdn'       => $panelFqdn,
+                'wings_fqdn'       => $wingsFqdn,
+                'admin_email'      => !empty($config['admin_email']) ? (string) $config['admin_email'] : $defaults['admin_email'],
+                'admin_username'   => !empty($config['admin_username']) ? (string) $config['admin_username'] : $defaults['admin_username'],
+                'admin_firstname'  => !empty($config['admin_firstname']) ? (string) $config['admin_firstname'] : $defaults['admin_firstname'],
+                'admin_lastname'   => !empty($config['admin_lastname']) ? (string) $config['admin_lastname'] : $defaults['admin_lastname'],
+                'admin_password'   => !empty($config['admin_password']) ? (string) $config['admin_password'] : PasswordHelper::generate(),
+                'db_password'      => !empty($config['db_password']) ? (string) $config['db_password'] : PasswordHelper::generate(),
+                'db_root_password' => !empty($config['db_root_password']) ? (string) $config['db_root_password'] : PasswordHelper::generate(),
+                'timezone'         => $resolvedTimezone,
+                'node_name'        => !empty($config['node_name']) ? (string) $config['node_name'] : ('vertex-node-' . $server->id),
+                'force_overwrite'  => true,
+                'resume_mode'      => true,
+            ]);
+
+            $cfUpdates = [];
+            if ($isManaged && (empty($deploy->cf_tunnel_id) || $cfToken === '')) {
+                if (!$this->cloudflare->isConfigured()) {
+                    throw new HttpException(422, 'Managed Vertex subdomains are not configured. Please use Edit Settings & Retry with your own Cloudflare Tunnel.');
+                }
+
+                $availability = $this->cloudflare->validateAndCheckAvailability((string) $deploy->subdomain_slug, $server->id);
+                if (!$availability['available']) {
+                    throw new HttpException(422, $availability['reason'] ?? 'Previously selected subdomain is no longer available. Please use Edit Settings & Retry.');
+                }
+
+                try {
+                    $reprovisionedCf = $this->cloudflare->provision($availability['slug']);
+                    $updatedConfig['cf_tunnel_token'] = $reprovisionedCf['cf_tunnel_token'];
+                    $updatedConfig['panel_fqdn'] = $reprovisionedCf['panel_fqdn'];
+                    $updatedConfig['wings_fqdn'] = $reprovisionedCf['wings_fqdn'];
+                    $cfUpdates = [
+                        'panel_fqdn'         => $reprovisionedCf['panel_fqdn'],
+                        'wings_fqdn'         => $reprovisionedCf['wings_fqdn'],
+                        'subdomain_slug'     => $reprovisionedCf['slug'],
+                        'cf_tunnel_id'       => $reprovisionedCf['cf_tunnel_id'],
+                        'cf_panel_record_id' => $reprovisionedCf['cf_panel_record_id'],
+                        'cf_wings_record_id' => $reprovisionedCf['cf_wings_record_id'],
+                    ];
+                } catch (\Throwable $e) {
+                    throw new HttpException(502, 'Failed to re-provision Cloudflare Tunnel & DNS: ' . $e->getMessage());
+                }
+            }
+
+            // Pre-validate script rendering before transitioning status
+            try {
+                $this->renderInstallScript($server, $updatedConfig, $deploy->id, $deploy->deploy_secret);
+            } catch (\Throwable $e) {
+                throw new HttpException(422, 'Pterodactyl install template validation failed: ' . $e->getMessage());
+            }
+
+            $deploy->update(array_merge($cfUpdates, [
+                'status' => 'pending',
+                'error'  => null,
+                'vmid'   => $server->vmid,
+                'config' => $updatedConfig,
+            ]));
+
+            // Immediately sever any running Coterm, noVNC, xTerm.js, tmate, or guest TTY sessions
+            app(\Convoy\Services\Apps\AppInstallTerminalLockService::class)->terminateActiveSessions($server);
+
+            InstallPterodactylOnServerJob::dispatch(
+                $server->id,
+                $deploy->id,
+                (bool) $preflight['will_auto_start'],
+            );
+
+            return $deploy->fresh();
+        } catch (\Throwable $e) {
+            if ($reprovisionedCf !== null && isset($deploy) && $deploy->status === 'failed') {
+                $this->cloudflare->deleteResources(
+                    $reprovisionedCf['cf_tunnel_id'] ?? null,
+                    $reprovisionedCf['cf_panel_record_id'] ?? null,
+                    $reprovisionedCf['cf_wings_record_id'] ?? null,
                 );
             }
 
@@ -579,7 +933,7 @@ class PterodactylInstallService
             'ADMIN_PASSWORD'   => $config['admin_password'] ?? '',
             'DB_PASSWORD'      => $config['db_password'] ?? '',
             'DB_ROOT_PASSWORD' => $config['db_root_password'] ?? '',
-            'TIMEZONE'         => $config['timezone'] ?? 'UTC',
+            'TIMEZONE'         => self::normalizeTimezone($config['timezone'] ?? 'UTC'),
             'NODE_NAME'        => $config['node_name'] ?? ('vertex-node-' . $server->id),
             'NODE_MEMORY'      => (string) ($config['node_memory'] ?? 4096),
             'NODE_DISK'        => (string) ($config['node_disk'] ?? 51200),
@@ -588,6 +942,7 @@ class PterodactylInstallService
             'DEPLOY_SECRET'    => $deploySecret,
             'WEBHOOK_URL'      => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
             'FORCE_OVERWRITE'  => !empty($config['force_overwrite']) ? '1' : '0',
+            'RESUME_MODE'      => !empty($config['resume_mode']) ? '1' : '0',
         ]);
     }
 

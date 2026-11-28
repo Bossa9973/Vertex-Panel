@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ServerContext } from '@/state/server'
 import { ArrowTopRightOnSquareIcon } from '@heroicons/react/20/solid'
-import { CheckIcon, ClipboardDocumentIcon, SparklesIcon, CommandLineIcon, LockClosedIcon } from '@heroicons/react/24/outline'
+import { CheckIcon, ClipboardDocumentIcon, SparklesIcon, CommandLineIcon, LockClosedIcon, ArrowPathIcon } from '@heroicons/react/24/outline'
 import { Button, Modal } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import http from '@/api/http'
+import getServer, { type AppInstallLock } from '@/api/server/getServer'
 import Card from '@/components/elements/Card'
 
 const ServerTerminalBlock = () => {
     const serverData = ServerContext.useStoreState(state => state.server.data)
+    const setServer = ServerContext.useStoreActions(actions => actions.server.setServer)
     const uuid = serverData!.uuid
+    const shortId = serverData!.id
     const rawCreatedAt = (serverData as any)?.createdAt || (serverData as any)?.created_at
     const { t } = useTranslation('server.overview')
     const { t: tStrings } = useTranslation('strings')
@@ -20,6 +24,36 @@ const ServerTerminalBlock = () => {
     const [modalOpened, setModalOpened] = useState<boolean>(false)
     const [copiedSsh, setCopiedSsh] = useState<boolean>(false)
     const [secondsLeft, setSecondsLeft] = useState<number>(0)
+    const [installLock, setInstallLock] = useState<AppInstallLock | null>(serverData?.appInstallLock ?? null)
+
+    useEffect(() => {
+        setInstallLock(serverData?.appInstallLock ?? null)
+    }, [serverData?.appInstallLock])
+
+    // Live-poll server lock state every 4s while an app installation is active so terminal unlocks automatically on completion
+    useEffect(() => {
+        if (!installLock?.locked || !uuid) return
+        let cancelled = false
+        const poll = async () => {
+            try {
+                const fresh = await getServer(uuid)
+                if (cancelled) return
+                setInstallLock(fresh.appInstallLock ?? null)
+                if (!fresh.appInstallLock?.locked) {
+                    setServer(fresh)
+                }
+            } catch {
+                // Keep polling on transient network blip
+            }
+        }
+        const timer = setInterval(poll, 4000)
+        return () => {
+            cancelled = true
+            clearInterval(timer)
+        }
+    }, [installLock?.locked, uuid])
+
+    const isInstallLocked = Boolean(installLock?.locked)
 
     useEffect(() => {
         if (!rawCreatedAt) return
@@ -64,11 +98,24 @@ const ServerTerminalBlock = () => {
     }, [])
 
     const handleFetchTmateSession = async () => {
+        if (isInstallLocked) return
         setTmateLoading(true)
         try {
             const res = await http.post(`/api/client/servers/${uuid}/create-sshx-session`)
             if (res.data?.data) {
                 const data = res.data.data
+                if (data.app_install_lock?.locked) {
+                    setInstallLock({
+                        locked: true,
+                        app: data.app_install_lock.app,
+                        appLabel: data.app_install_lock.app_label,
+                        deployId: data.app_install_lock.deploy_id,
+                        status: data.app_install_lock.status,
+                        message: data.app_install_lock.message,
+                    })
+                    setSshCmd(null)
+                    return
+                }
                 if (data.restricted) {
                     setSshCmd(null)
                     return
@@ -80,6 +127,13 @@ const ServerTerminalBlock = () => {
                 }
             }
         } catch (err: any) {
+            if (err?.response?.status === 423) {
+                getServer(uuid).then(fresh => {
+                    setInstallLock(fresh.appInstallLock ?? null)
+                    setServer(fresh)
+                }).catch(() => {})
+                return
+            }
             console.error('Failed to fetch tmate session:', err)
             const errorMsg = err?.response?.data?.errors?.[0]?.detail || err?.response?.data?.message || err?.message || 'Error executing Proxmox guest agent request.'
             setSshCmd(`Error: ${errorMsg}`)
@@ -96,6 +150,7 @@ const ServerTerminalBlock = () => {
     }
 
     const launch = (type: 'novnc' | 'xtermjs' | 'sshx' = 'novnc', popup: boolean = false) => {
+        if (isInstallLocked) return
         if (type === 'sshx') {
             handleFetchTmateSession()
             return
@@ -118,8 +173,42 @@ const ServerTerminalBlock = () => {
     return (
         <>
             <Card className='relative flex flex-col col-span-10 md:col-span-5 font-sans overflow-hidden'>
+                {/* Active App Installation Terminal Lock Overlay (takes priority over 5-min Cloud-Init shield) */}
+                {isInstallLocked && installLock && (
+                    <div className='absolute inset-0 z-40 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-neutral-950/90 via-indigo-950/80 to-neutral-950/95 backdrop-blur-xl border border-indigo-500/35 rounded-2xl shadow-2xl transition-all duration-300 space-y-4 overflow-hidden'>
+                        <div className='absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-600/20 blur-3xl pointer-events-none' />
+                        <div className='absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-blue-500/15 blur-3xl pointer-events-none' />
+
+                        <div className='relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500/20 to-blue-500/20 border border-indigo-400/40 text-indigo-300 shadow-[0_0_30px_rgba(99,102,241,0.35)] backdrop-blur-md z-10'>
+                            <LockClosedIcon className='h-7 w-7 text-indigo-300' />
+                        </div>
+
+                        <div className='relative z-10 space-y-1.5 max-w-sm'>
+                            <h6 className='text-lg font-extrabold text-white tracking-tight'>
+                                Terminal Locked During App Install
+                            </h6>
+                            <p className='text-xs text-slate-300 leading-relaxed font-sans'>
+                                {installLock.message}
+                            </p>
+                        </div>
+
+                        <div className='relative z-10 flex flex-wrap items-center justify-center gap-2'>
+                            <span className='inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-neutral-900/90 border border-indigo-500/40 text-[11px] font-bold text-indigo-200'>
+                                <ArrowPathIcon className='w-3.5 h-3.5 animate-spin text-indigo-400' />
+                                {installLock.appLabel} ({installLock.status})
+                            </span>
+                            <Link
+                                to={`/servers/${shortId}/apps`}
+                                className='inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold border border-indigo-400/70 transition'
+                            >
+                                View Install Progress
+                            </Link>
+                        </div>
+                    </div>
+                )}
+
                 {/* 5-minute Liquid Glass Blur Full Component Popup Overlay after Deploy */}
-                {secondsLeft > 0 && (
+                {!isInstallLocked && secondsLeft > 0 && (
                     <div className='absolute inset-0 z-30 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-neutral-950/85 via-blue-950/70 to-neutral-950/90 backdrop-blur-xl border border-blue-500/30 rounded-2xl shadow-2xl transition-all duration-300 space-y-4 overflow-hidden'>
                         {/* Abstract Radial Glow Backgrounds */}
                         <div className='absolute -right-16 -top-16 h-48 w-48 rounded-full bg-blue-600/20 blur-3xl pointer-events-none' />
@@ -247,12 +336,14 @@ const ServerTerminalBlock = () => {
                                 <Button
                                     className='grow'
                                     variant='outline'
+                                    disabled={isInstallLocked}
                                     onClick={() => launch('novnc')}
                                 >
                                     {tStrings('launch')}
                                 </Button>
                                 <Button
                                     variant='outline'
+                                    disabled={isInstallLocked}
                                     onClick={() => launch('novnc', true)}
                                 >
                                     <ArrowTopRightOnSquareIcon className='w-4 h-4' />
@@ -270,12 +361,14 @@ const ServerTerminalBlock = () => {
                                 <Button
                                     variant='outline'
                                     className='grow'
+                                    disabled={isInstallLocked}
                                     onClick={() => launch('xtermjs')}
                                 >
                                     {tStrings('launch')}
                                 </Button>
                                 <Button
                                     variant='outline'
+                                    disabled={isInstallLocked}
                                     onClick={() => launch('xtermjs', true)}
                                 >
                                     <ArrowTopRightOnSquareIcon className='w-4 h-4' />

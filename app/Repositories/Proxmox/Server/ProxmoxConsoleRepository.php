@@ -72,4 +72,56 @@ class ProxmoxConsoleRepository extends ProxmoxRepository
             'pve_auth_cookie' => $credentials->ticket,
         ]);
     }
+
+    /**
+     * Immediately terminate any running Proxmox console proxy tasks (vncproxy / termproxy)
+     * for this specific VM. Dropping those hypervisor tasks instantly severs live Coterm
+     * WebSockets as well as direct noVNC and xTerm.js browser sessions.
+     *
+     * @return array<int, string> List of terminated UPIDs
+     */
+    public function terminateActiveConsoleTasks(): array
+    {
+        Assert::isInstanceOf($this->server, Server::class);
+
+        $response = $this->getHttpClient()
+            ->withUrlParameters([
+                'node' => $this->node->cluster,
+            ])
+            ->get('/api2/json/nodes/{node}/tasks', [
+                'vmid'   => $this->server->vmid,
+                'source' => 'active',
+            ])
+            ->json();
+
+        $tasks = $this->getData($response);
+        if (!is_array($tasks)) {
+            return [];
+        }
+
+        $terminated = [];
+        foreach ($tasks as $task) {
+            if (!is_array($task)) {
+                continue;
+            }
+            $type = strtolower((string) ($task['type'] ?? ''));
+            $upid = (string) ($task['upid'] ?? '');
+            if ($upid === '' || !in_array($type, ['vncproxy', 'termproxy'], true)) {
+                continue;
+            }
+
+            try {
+                $this->getHttpClient()
+                    ->delete(
+                        '/api2/json/nodes/' . rawurlencode((string) $this->node->cluster)
+                        . '/tasks/' . rawurlencode($upid)
+                    );
+                $terminated[] = $upid;
+            } catch (\Throwable $e) {
+                // Task may have already exited between list and delete — continue killing others
+            }
+        }
+
+        return $terminated;
+    }
 }

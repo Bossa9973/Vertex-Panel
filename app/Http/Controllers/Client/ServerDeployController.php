@@ -3,6 +3,7 @@
 namespace Convoy\Http\Controllers\Client;
 
 use Convoy\Http\Controllers\Controller;
+use Convoy\Models\IncusBotDeploy;
 use Convoy\Models\Location;
 use Convoy\Models\Node;
 use Convoy\Models\PterodactylDeploy;
@@ -269,10 +270,29 @@ class ServerDeployController extends Controller
             'admin_username'      => 'nullable|string|alpha_num|max:32',
             'admin_firstname'     => 'nullable|string|max:64',
             'admin_lastname'      => 'nullable|string|max:64',
+            // Incus Discord VPS Bot + VMGuard fields — only required when install_incus_bot=true
+            'install_incus_bot'             => 'nullable|boolean',
+            'incus_discord_token'           => 'nullable|string|min:40|max:200',
+            'incus_guild_id'                => ['nullable', 'string', 'regex:/^\d{15,21}$/'],
+            'incus_main_admin_id'           => ['nullable', 'string', 'regex:/^\d{15,21}$/'],
+            'incus_admin_role_id'           => ['nullable', 'string', 'regex:/^\d{15,21}$/'],
+            'incus_log_channel_id'          => ['nullable', 'string', 'regex:/^\d{15,21}$/'],
+            'incus_free_uptime_seconds'     => 'nullable|integer|min:0|max:604800',
+            'incus_prefix_commands_enabled' => 'nullable|boolean',
+            'incus_command_prefix'          => 'nullable|string|min:1|max:3',
+            'incus_install_vmguard'         => 'nullable|boolean',
+            'incus_vmguard_webhook_url'     => 'nullable|url|max:512',
+            'incus_vmguard_mode'            => 'nullable|string|in:ALERT_ONLY,TERMINATE_CONFIRMED',
         ]);
 
         /** @var User $user */
         $user = $request->user();
+
+        if (!empty($validated['install_pterodactyl']) && !empty($validated['install_incus_bot'])) {
+            return response()->json([
+                'message' => 'Select either Pterodactyl or Incus Discord Bot during initial VPS deploy (you can install additional apps later from the Server Apps tab).',
+            ], 422);
+        }
 
         $pteroDomainMode = 'custom';
         $pteroAvailability = null;
@@ -357,6 +377,7 @@ class ServerDeployController extends Controller
         }
 
         $pteroDeployPayload = null;
+        $incusBotDeployPayload = null;
         $provisionedCf = null;
 
         if ((float) $user->credits < (float) $plan->price) {
@@ -401,7 +422,7 @@ class ServerDeployController extends Controller
                 'admin_password'   => PasswordHelper::generate(),
                 'db_password'      => PasswordHelper::generate(),
                 'db_root_password' => PasswordHelper::generate(),
-                'timezone'         => $validated['timezone'] ?? 'UTC',
+                'timezone'         => \Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone($validated['timezone'] ?? 'UTC'),
                 'node_name'        => 'vertex-node-pending',
                 'node_memory'      => (int) round(($plan->ram ?? 4096) * 0.8),
                 'node_disk'        => (int) round((($plan->disk ?? 50) * 1024) * 0.8),
@@ -430,6 +451,7 @@ class ServerDeployController extends Controller
                     'DEPLOY_SECRET'    => $deploySecret,
                     'WEBHOOK_URL'      => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
                     'FORCE_OVERWRITE'  => '0',
+                    'RESUME_MODE'      => '0',
                 ]);
             } catch (\Throwable $e) {
                 return response()->json([
@@ -460,6 +482,67 @@ class ServerDeployController extends Controller
             ];
         }
 
+        if (!empty($validated['install_incus_bot'])) {
+            $incusService = app(\Convoy\Services\IncusBot\IncusBotInstallService::class);
+            if (!$incusService->isAppInstallEnabled()) {
+                return response()->json([
+                    'message' => 'Application auto-installation is currently disabled by the administrator.',
+                ], 403);
+            }
+
+            $adUnlock = app(\Convoy\Services\Apps\AppAdUnlockService::class)
+                ->getUnlockStatus($user, null, \Convoy\Models\AppAdUnlock::APP_INCUS_BOT);
+            if (!$adUnlock['unlocked']) {
+                return response()->json([
+                    'message' => "Complete all {$adUnlock['links_required']} sponsored links ({$adUnlock['display']} completed) to unlock the Incus Discord Bot auto-installer.",
+                ], 402);
+            }
+
+            foreach (['incus_discord_token', 'incus_guild_id', 'incus_main_admin_id', 'incus_admin_role_id'] as $field) {
+                if (empty($validated[$field])) {
+                    return response()->json([
+                        'message' => "Field '{$field}' is required for Incus Discord Bot installation.",
+                    ], 422);
+                }
+            }
+
+            $tplName = (string) ($template->name ?? '');
+            $isEolDistro = preg_match('/ubuntu[\s._-]*(14|16|18|20)\b|\b(16|18|20)[\s._-]*04\b|debian[\s._-]*(8|9|10)\b/i', $tplName);
+            if (!preg_match('/ubuntu|debian/i', $tplName) || $isEolDistro) {
+                return response()->json([
+                    'message' => 'Incus Discord Bot auto-installer requires Ubuntu 22.04+, Ubuntu 24.04+, or Debian 12+.',
+                ], 422);
+            }
+
+            $incusSecret = bin2hex(random_bytes(32));
+            $incusConfig = $incusService->buildInstallConfig([
+                'discord_token'           => $validated['incus_discord_token'],
+                'guild_id'                => $validated['incus_guild_id'],
+                'main_admin_id'           => $validated['incus_main_admin_id'],
+                'admin_role_id'           => $validated['incus_admin_role_id'],
+                'log_channel_id'          => $validated['incus_log_channel_id'] ?? '',
+                'free_uptime_seconds'     => $validated['incus_free_uptime_seconds'] ?? 3600,
+                'prefix_commands_enabled' => $validated['incus_prefix_commands_enabled'] ?? true,
+                'command_prefix'          => $validated['incus_command_prefix'] ?? '!',
+                'install_vmguard'         => $validated['incus_install_vmguard'] ?? true,
+                'vmguard_webhook_url'     => $validated['incus_vmguard_webhook_url'] ?? '',
+                'vmguard_mode'            => $validated['incus_vmguard_mode'] ?? 'ALERT_ONLY',
+            ]);
+
+            try {
+                $incusService->prevalidateTemplate($incusConfig, $incusSecret);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'message' => 'Incus Bot install template validation failed: ' . $e->getMessage(),
+                ], 422);
+            }
+
+            $incusBotDeployPayload = [
+                'deploy_secret' => $incusSecret,
+                'config'        => $incusConfig,
+            ];
+        }
+
         $hostname = !empty($validated['hostname'])
             ? $validated['hostname']
             : Str::slug($validated['name']) . '.vertexnodes.net';
@@ -487,8 +570,9 @@ class ServerDeployController extends Controller
             'account_password'    => $validated['account_password'],
             'should_create_server'=> true,
             'template_uuid'       => $template->uuid,
-            'start_on_completion' => !empty($validated['install_pterodactyl']) ? true : (bool) ($validated['start_on_completion'] ?? true),
+            'start_on_completion' => (!empty($validated['install_pterodactyl']) || !empty($validated['install_incus_bot'])) ? true : (bool) ($validated['start_on_completion'] ?? true),
             'pterodactyl_deploy'  => $pteroDeployPayload,
+            'incus_bot_deploy'    => $incusBotDeployPayload,
         ];
 
         try {
@@ -605,6 +689,10 @@ class ServerDeployController extends Controller
                 ? PterodactylDeploy::where('server_id', $server->id)->latest('id')->first()
                 : null;
 
+            $incusBotDeploy = !empty($validated['install_incus_bot'])
+                ? IncusBotDeploy::where('server_id', $server->id)->latest('id')->first()
+                : null;
+
             try {
                 \Convoy\Facades\Activity::event('server:create')
                     ->actor($user)
@@ -645,8 +733,9 @@ class ServerDeployController extends Controller
                     'price'       => $plan->price,
                     'expires_at'  => $server->expires_at->toIso8601String(),
                 ],
-                'user_credits'    => (float) $user->credits,
-                'ptero_deploy_id' => $pteroDeploy?->id,
+                'user_credits'        => (float) $user->credits,
+                'ptero_deploy_id'     => $pteroDeploy?->id,
+                'incus_bot_deploy_id' => $incusBotDeploy?->id,
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             if ($provisionedCf) {

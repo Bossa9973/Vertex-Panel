@@ -4,7 +4,9 @@ import { useStoreState } from '@/state'
 import { ServerContext } from '@/state/server'
 
 import {
+    getServerIncusBot,
     getServerPterodactyl,
+    type ServerIncusBotDeploy,
     type ServerPterodactylDeploy,
 } from '@/api/server/apps'
 import ServerContentBlock from '@/components/servers/ServerContentBlock'
@@ -28,6 +30,7 @@ import {
     Loader2,
     CheckCircle2,
     XCircle,
+    Terminal,
 } from 'lucide-react'
 
 const formatTimeRemaining = (totalSecs: number): string => {
@@ -51,12 +54,14 @@ const ServerOverviewContainer = () => {
     const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
     const [countdown, setCountdown] = useState<number | null>(null)
     const [pteroDeploy, setPteroDeploy] = useState<ServerPterodactylDeploy | null>(null)
+    const [incusDeploy, setIncusDeploy] = useState<ServerIncusBotDeploy | null>(null)
 
     const isFree = server && server.planTier !== 'paid'
 
     useEffect(() => {
         if (!server?.uuid) {
             setPteroDeploy(null)
+            setIncusDeploy(null)
             return
         }
         let cancelled = false
@@ -64,6 +69,15 @@ const ServerOverviewContainer = () => {
             .then(res => {
                 if (!cancelled) {
                     setPteroDeploy(res.deploy ?? null)
+                }
+            })
+            .catch(() => {
+                // Non-blocking: ignore errors on Overview
+            })
+        getServerIncusBot(server.uuid)
+            .then(res => {
+                if (!cancelled) {
+                    setIncusDeploy(res.deploy ?? null)
                 }
             })
             .catch(() => {
@@ -327,6 +341,86 @@ const ServerOverviewContainer = () => {
                                             : 'Manage in Apps'}
                                     </span>
                                     <ArrowRight className='w-3.5 h-3.5 text-blue-400' />
+                                </Link>
+                            </div>
+                        </div>
+                    )
+                })()}
+
+                {server && incusDeploy && (() => {
+                    const isIncusActive =
+                        incusDeploy.status === 'pending' ||
+                        incusDeploy.status === 'provisioning' ||
+                        incusDeploy.status === 'installing'
+                    const isIncusComplete = incusDeploy.status === 'complete'
+                    const isIncusFailed = incusDeploy.status === 'failed'
+
+                    return (
+                        <div className='mb-6 p-4 rounded-2xl bg-neutral-900/70 border border-neutral-800 shadow-[0px_0px_50px_-15px_rgba(99,102,241,0.18)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 backdrop-blur-xl'>
+                            <div className='flex items-center gap-3 min-w-0'>
+                                <div
+                                    className={`p-2 rounded-xl border shrink-0 ${
+                                        isIncusComplete
+                                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                                            : isIncusFailed
+                                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+                                            : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/25'
+                                    }`}
+                                >
+                                    <Terminal className='w-5 h-5' />
+                                </div>
+                                <div className='min-w-0'>
+                                    <div className='flex flex-wrap items-center gap-2'>
+                                        <span className='text-xs font-bold uppercase tracking-wider text-white'>
+                                            Incus Discord VPS Bot
+                                        </span>
+                                        {incusDeploy.install_vmguard && (
+                                            <span className='text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 font-semibold'>
+                                                VMGuard ({incusDeploy.vmguard_mode === 'TERMINATE_CONFIRMED' ? 'Auto-Terminate' : 'Alert-Only'})
+                                            </span>
+                                        )}
+                                        {isIncusComplete && (
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-semibold'>
+                                                <CheckCircle2 className='w-3 h-3' />
+                                                Running
+                                            </span>
+                                        )}
+                                        {isIncusActive && (
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 font-semibold'>
+                                                <Loader2 className='w-3 h-3 animate-spin' />
+                                                Installing
+                                            </span>
+                                        )}
+                                        {isIncusFailed && (
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/25 font-semibold'>
+                                                <XCircle className='w-3 h-3' />
+                                                Failed
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className='text-xs text-gray-400 mt-0.5 truncate'>
+                                        {isIncusComplete
+                                            ? `Incus + Discord Bot online${incusDeploy.guild_id ? ` · Guild ${incusDeploy.guild_id}` : ''} · tmate terminal enabled`
+                                            : isIncusActive
+                                            ? 'Automated Incus + Discord Bot installation is currently running on this VPS.'
+                                            : 'Installation encountered an error — open Apps for details and retry.'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className='flex items-center gap-2 shrink-0'>
+                                <Link
+                                    to={`/servers/${server.id}/apps`}
+                                    className='py-2 px-3.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 hover:border-indigo-500/50 text-gray-200 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95'
+                                >
+                                    <span>
+                                        {isIncusActive
+                                            ? 'View Progress'
+                                            : isIncusFailed
+                                            ? 'Inspect & Retry'
+                                            : 'Manage in Apps'}
+                                    </span>
+                                    <ArrowRight className='w-3.5 h-3.5 text-indigo-400' />
                                 </Link>
                             </div>
                         </div>

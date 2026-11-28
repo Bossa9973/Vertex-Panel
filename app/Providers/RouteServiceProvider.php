@@ -135,6 +135,15 @@ class RouteServiceProvider extends ServiceProvider
                 Route::post('/api/deploy/pterodactyl/webhook',
                     [\Convoy\Http\Controllers\PterodactylWebhookController::class, 'handle']
                 )->middleware('throttle:10,1')->name('deploy.pterodactyl.webhook');
+
+                // Encrypted Incus Bot + VMGuard bundle download & completion webhook
+                Route::get('/api/deploy/incus-bot/bundle',
+                    [\Convoy\Http\Controllers\IncusBotWebhookController::class, 'bundle']
+                )->middleware('throttle:20,1')->name('deploy.incus-bot.bundle');
+
+                Route::post('/api/deploy/incus-bot/webhook',
+                    [\Convoy\Http\Controllers\IncusBotWebhookController::class, 'handle']
+                )->middleware('throttle:10,1')->name('deploy.incus-bot.webhook');
             });
         });
     }

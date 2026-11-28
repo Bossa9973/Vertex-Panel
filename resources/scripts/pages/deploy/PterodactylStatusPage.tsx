@@ -361,6 +361,17 @@ export default function PterodactylStatusPage() {
                         </a>
                     )}
 
+                    {failed && status?.server_uuid && (
+                        <button
+                            type='button'
+                            onClick={() => navigate(`/servers/${status.server_uuid}/apps`)}
+                            className='px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-t from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 shadow-lg shadow-emerald-950/50 border border-emerald-400 transition-all flex items-center gap-2 cursor-pointer'
+                        >
+                            <ServerStackIcon className='w-4 h-4' />
+                            Continue from Failed Step
+                        </button>
+                    )}
+
                     {failed && (
                         <button
                             type='button'

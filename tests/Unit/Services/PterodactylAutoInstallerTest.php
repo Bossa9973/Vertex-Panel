@@ -33,6 +33,7 @@ it('renders pterodactyl-install.sh with LF endings, no unreplaced vars, and esca
         'DEPLOY_SECRET'    => 'deadbeef',
         'WEBHOOK_URL'      => 'https://panel.example.com/api/deploy/pterodactyl/webhook',
         'FORCE_OVERWRITE'  => '0',
+        'RESUME_MODE'      => '0',
     ];
 
     $rendered = app(CloudInitTemplateService::class)->render('pterodactyl-install.sh', $baseVars);
@@ -40,16 +41,31 @@ it('renders pterodactyl-install.sh with LF endings, no unreplaced vars, and esca
     expect($rendered)->not->toContain("\r");
     expect($rendered)->toContain('CF_TUNNEL_TOKEN="tok\\$en\\"value"');
     expect($rendered)->toContain('FORCE_OVERWRITE="0"');
+    expect($rendered)->toContain('RESUME_MODE="0"');
     expect(preg_match('/##[A-Z_]+##/', $rendered))->toBe(0);
 
     $renderedOverwrite = app(CloudInitTemplateService::class)->render('pterodactyl-install.sh', [
         ...$baseVars,
         'FORCE_OVERWRITE' => '1',
+        'RESUME_MODE'     => '1',
     ]);
 
     expect($renderedOverwrite)->not->toContain("\r");
     expect($renderedOverwrite)->toContain('FORCE_OVERWRITE="1"');
+    expect($renderedOverwrite)->toContain('RESUME_MODE="1"');
     expect(preg_match('/##[A-Z_]+##/', $renderedOverwrite))->toBe(0);
+});
+
+it('normalizes legacy IANA timezone aliases and invalid timezones safely', function () {
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone('Asia/Calcutta'))->toBe('Asia/Kolkata');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone('asia/calcutta'))->toBe('Asia/Kolkata');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone('Asia/Kolkata'))->toBe('Asia/Kolkata');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone('Europe/Kiev'))->toBe('Europe/Kyiv');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone('Asia/Saigon'))->toBe('Asia/Ho_Chi_Minh');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone('Etc/UTC'))->toBe('UTC');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone('Not/A_Real_Zone'))->toBe('UTC');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone(''))->toBe('UTC');
+    expect(\Convoy\Services\Pterodactyl\PterodactylInstallService::normalizeTimezone(null))->toBe('UTC');
 });
 
 it('uses supplied plain password and ignores masked proxmox cipassword in cloud-init user data', function () {

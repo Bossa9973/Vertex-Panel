@@ -76,6 +76,7 @@ class ServerTransformer extends TransformerAbstract
             ? (int) max(0, \Carbon\Carbon::parse($server->deletion_deadline_at)->getTimestamp() - $nowTs)
             : null;
         $data['reactivation_progress'] = $server->getReactivationProgress();
+        $data['app_install_lock'] = app(\Convoy\Services\Apps\AppInstallTerminalLockService::class)->getActiveLock($server);
 
         return $data;
     }

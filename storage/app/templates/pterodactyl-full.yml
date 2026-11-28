@@ -347,6 +347,30 @@ write_files:
         fi
       fi
 
+      SAFE_TIMEZONE=$(RAW_TZ="$TIMEZONE" /usr/bin/php -r '
+        $raw = trim((string) getenv("RAW_TZ"));
+        $aliases = [
+            "asia/calcutta" => "Asia/Kolkata",
+            "asia/saigon" => "Asia/Ho_Chi_Minh",
+            "asia/katmandu" => "Asia/Kathmandu",
+            "asia/rangoon" => "Asia/Yangon",
+            "europe/kiev" => "Europe/Kyiv",
+            "etc/utc" => "UTC",
+        ];
+        $candidate = $raw !== "" ? $raw : "UTC";
+        $lower = strtolower($candidate);
+        if (isset($aliases[$lower])) {
+            $candidate = $aliases[$lower];
+        }
+        try {
+            echo (new DateTimeZone($candidate))->getName();
+        } catch (Throwable $e) {
+            echo "UTC";
+        }
+      ' 2>/dev/null || echo "UTC")
+      [ -n "$SAFE_TIMEZONE" ] || SAFE_TIMEZONE="UTC"
+      TIMEZONE="$SAFE_TIMEZONE"
+
       set_env "APP_ENV" "production"
       set_env "APP_DEBUG" "false"
       set_env "APP_URL" "https://$PANEL_FQDN"
@@ -366,8 +390,11 @@ write_files:
       set_env "REDIS_PORT" "6379"
 
       if ! grep -q '^APP_KEY=base64:' .env 2>/dev/null; then
-        /usr/bin/php artisan key:generate --force --no-interaction
+        GENERATED_APP_KEY="base64:$(/usr/bin/php -r 'echo base64_encode(random_bytes(32));')"
+        set_env "APP_KEY" "$GENERATED_APP_KEY"
       fi
+
+      rm -f /var/www/pterodactyl/bootstrap/cache/config.php /var/www/pterodactyl/bootstrap/cache/routes-*.php /var/www/pterodactyl/bootstrap/cache/events.php 2>/dev/null || true
 
       /usr/bin/php artisan migrate --seed --force --no-interaction
 

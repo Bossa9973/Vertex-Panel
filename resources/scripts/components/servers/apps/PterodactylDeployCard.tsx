@@ -17,6 +17,7 @@ import {
     WrenchScrewdriverIcon,
     CpuChipIcon,
     EnvelopeIcon,
+    PlayIcon,
 } from '@heroicons/react/24/outline'
 import type { ServerPterodactylDeploy } from '@/api/server/apps'
 import { cn } from '@/lib/utils'
@@ -149,6 +150,9 @@ export interface PterodactylDeployCardProps {
     appInstallationEnabled: boolean
     onReconfigure?: () => void
     onRetry?: () => void
+    onResume?: () => void
+    resuming?: boolean
+    resumeError?: string | null
     onRefresh?: () => void
     refreshing?: boolean
 }
@@ -158,6 +162,9 @@ const PterodactylDeployCard = ({
     appInstallationEnabled,
     onReconfigure,
     onRetry,
+    onResume,
+    resuming = false,
+    resumeError = null,
     onRefresh,
     refreshing = false,
 }: PterodactylDeployCardProps) => {
@@ -373,24 +380,72 @@ const PterodactylDeployCard = ({
                             'An unexpected error occurred during installation. Check /var/log/ptero-install.log on your VPS.'}
                     </pre>
 
-                    <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-neutral-800/80'>
-                        <p className='text-xs text-gray-400'>
-                            Your VPS remains accessible so you can inspect{' '}
-                            <code className='text-gray-200 font-mono'>
-                                /var/log/ptero-install.log
-                            </code>{' '}
-                            via SSH or console.
-                        </p>
+                    {resumeError && (
+                        <div className='flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/35 px-3.5 py-2.5 text-xs text-rose-200'>
+                            <XCircleIcon className='w-4 h-4 text-rose-400 shrink-0 mt-0.5' />
+                            <span>{resumeError}</span>
+                        </div>
+                    )}
 
-                        {appInstallationEnabled && onRetry ? (
-                            <button
-                                type='button'
-                                onClick={onRetry}
-                                className='py-2.5 px-5 rounded-xl bg-gradient-to-t from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 border border-blue-400 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-blue-900/40 transition cursor-pointer active:scale-95 shrink-0'
-                            >
-                                <ArrowPathIcon className='w-4 h-4' />
-                                Retry Installation
-                            </button>
+                    <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-neutral-800/80'>
+                        <div className='text-xs text-gray-400 space-y-0.5'>
+                            <p>
+                                Your VPS remains accessible so you can inspect{' '}
+                                <code className='text-gray-200 font-mono'>
+                                    /var/log/ptero-install.log
+                                </code>{' '}
+                                via SSH or console.
+                            </p>
+                            {deploy.can_resume && appInstallationEnabled && onResume && (
+                                <p className='text-[11px] text-emerald-300/90'>
+                                    Already-completed packages and steps will be skipped automatically when continuing.
+                                </p>
+                            )}
+                        </div>
+
+                        {appInstallationEnabled && (onResume || onRetry) ? (
+                            <div className='flex flex-wrap items-center gap-2 shrink-0'>
+                                {deploy.can_resume && onResume && (
+                                    <button
+                                        type='button'
+                                        onClick={onResume}
+                                        disabled={resuming}
+                                        className='py-2.5 px-5 rounded-xl bg-gradient-to-t from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 border border-emerald-400 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed'
+                                    >
+                                        {resuming ? (
+                                            <>
+                                                <ArrowPathIcon className='w-4 h-4 animate-spin' />
+                                                Continuing…
+                                            </>
+                                        ) : (
+                                            <>
+                                                <PlayIcon className='w-4 h-4' />
+                                                {deploy.failed_step
+                                                    ? `Continue from ${deploy.failed_step}`
+                                                    : 'Continue Installation'}
+                                            </>
+                                        )}
+                                    </button>
+                                )}
+                                {onRetry && (
+                                    <button
+                                        type='button'
+                                        onClick={onRetry}
+                                        disabled={resuming}
+                                        className={cn(
+                                            'py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer active:scale-95 disabled:opacity-50',
+                                            deploy.can_resume && onResume
+                                                ? 'bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-gray-200 hover:text-white'
+                                                : 'bg-gradient-to-t from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 border border-blue-400 text-white shadow-lg shadow-blue-900/40'
+                                        )}
+                                    >
+                                        <ArrowPathIcon className='w-4 h-4' />
+                                        {deploy.can_resume && onResume
+                                            ? 'Edit Settings & Retry'
+                                            : 'Retry Installation'}
+                                    </button>
+                                )}
+                            </div>
                         ) : (
                             <span className='text-xs text-gray-500'>
                                 Retries are currently disabled by administrator.

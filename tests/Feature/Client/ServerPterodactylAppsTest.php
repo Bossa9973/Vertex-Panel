@@ -759,3 +759,115 @@ it('cleans up managed cloudflare resources and marks prior deploy removed on Set
     Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/dns_records/rec-wipe-wings'));
     Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_contains($r->url(), '/cfd_tunnel/tun-wipe-1?cascade=true'));
 });
+
+it('normalizes legacy Asia/Calcutta timezone on install and supports 1-click resume from failed step despite partial install artifacts', function () {
+    [$owner, , , $server] = createServerModel();
+    $otherUser = User::factory()->create(['root_admin' => false]);
+
+    $failedDeploy = PterodactylDeploy::create([
+        'user_id'       => $owner->id,
+        'server_id'     => $server->id,
+        'vmid'          => $server->vmid,
+        'status'        => 'failed',
+        'deploy_secret' => str_repeat('9', 64),
+        'panel_fqdn'    => 'panel.henohost.site',
+        'wings_fqdn'    => 'wings.henohost.site',
+        'error'         => '[4/7 panel] Command failed (exit 255) at line 470: /usr/bin/php artisan migrate --seed --force --no-interaction',
+        'config'        => [
+            'panel_fqdn'       => 'panel.henohost.site',
+            'wings_fqdn'       => 'wings.henohost.site',
+            'cf_tunnel_token'  => str_repeat('T', 120),
+            'admin_email'      => 'admin@henohost.site',
+            'admin_username'   => 'admin',
+            'admin_firstname'  => 'Heno',
+            'admin_lastname'   => 'Admin',
+            'admin_password'   => 'AdminPass123456',
+            'db_password'      => 'DbPass12345678',
+            'db_root_password' => 'RootPass123456',
+            'timezone'         => 'Asia/Calcutta',
+            'node_name'        => 'vertex-node-' . $server->id,
+            'node_memory'      => 4096,
+            'node_disk'        => 51200,
+            'location_short'   => 'IN1',
+        ],
+    ]);
+
+    // Unauthorized user gets 404
+    $this->actingAs($otherUser)
+        ->postJson("/api/client/servers/{$server->uuid_short}/apps/pterodactyl/resume")
+        ->assertNotFound();
+
+    // GET exposes failed_step and can_resume=true
+    $this->actingAs($owner)
+        ->getJson("/api/client/servers/{$server->uuid_short}/apps/pterodactyl")
+        ->assertOk()
+        ->assertJsonPath('deploy.status', 'failed')
+        ->assertJsonPath('deploy.failed_step', '4/7 panel')
+        ->assertJsonPath('deploy.can_resume', true);
+
+    // VM already has half-installed Panel, Nginx on port 80, and active cloudflared
+    Http::fake(pteroRunningVmFakes(pteroBuildProbeStdout([
+        'PORTS'        => "LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:((\"nginx\",pid=901,fd=6))",
+        'PTERO_EXISTS' => "panel",
+        'CLOUDFLARED'  => "active",
+    ])));
+
+    // Resume succeeds without conflict error and normalizes Asia/Calcutta -> Asia/Kolkata
+    $this->actingAs($owner)
+        ->postJson("/api/client/servers/{$server->uuid_short}/apps/pterodactyl/resume", [
+            'timezone' => 'Asia/Calcutta',
+        ])
+        ->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('deploy_id', $failedDeploy->id)
+        ->assertJsonPath('deploy.status', 'pending');
+
+    $failedDeploy->refresh();
+    expect($failedDeploy->status)->toBe('pending');
+    expect($failedDeploy->error)->toBeNull();
+    expect($failedDeploy->config['timezone'])->toBe('Asia/Kolkata');
+    expect($failedDeploy->config['resume_mode'])->toBeTrue();
+    expect($failedDeploy->config['force_overwrite'])->toBeTrue();
+
+    Queue::assertPushed(InstallPterodactylOnServerJob::class);
+
+    // Running InstallPterodactylOnServerJob renders RESUME_MODE="1" and TIMEZONE="Asia/Kolkata"
+    Http::fake([
+        '*/status/current'     => Http::response(['data' => [
+            'status' => 'running',
+            'uptime' => 300,
+            'cpu'    => 0.1,
+            'maxmem' => 2147483648,
+            'mem'    => 400000000,
+        ]], 200),
+        '*/agent/ping'         => Http::response(['data' => ['result' => []]], 200),
+        '*/agent/exec'         => Http::response(['data' => ['pid' => 999]], 200),
+        '*/agent/exec-status*' => Http::response(['data' => [
+            'exited'   => 1,
+            'exitcode' => 0,
+            'out-data' => "ID=ubuntu\nVERSION_ID=\"24.04\"\nVERSION_CODENAME=noble\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n",
+        ]], 200),
+        '*/agent/file-write'   => Http::response(['data' => null], 200),
+    ]);
+
+    $job = new InstallPterodactylOnServerJob($server->id, $failedDeploy->id, false);
+    $job->handle(
+        app(ProxmoxServerRepository::class),
+        app(ProxmoxConfigRepository::class),
+        app(ProxmoxPowerRepository::class),
+        app(ProxmoxGuestAgentRepository::class),
+        app(CloudInitTemplateService::class),
+        app(CloudflareTunnelService::class),
+        app(PterodactylInstallService::class),
+    );
+
+    Http::assertSent(function (Request $r) {
+        if (!str_ends_with($r->url(), '/agent/file-write') || ($r->data()['file'] ?? null) !== '/root/ptero-install.sh') {
+            return false;
+        }
+        $decoded = (string) base64_decode((string) ($r->data()['content'] ?? ''), true);
+        return str_contains($decoded, 'TIMEZONE="Asia/Kolkata"')
+            && str_contains($decoded, 'RESUME_MODE="1"')
+            && str_contains($decoded, 'FORCE_OVERWRITE="1"');
+    });
+});

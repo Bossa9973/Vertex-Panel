@@ -105,6 +105,7 @@ class SettingsController extends ApiController
         });
 
         $this->pteroInstallService->cleanupServerDeploys($server, 'removed', 'Server OS was reinstalled.');
+        app(\Convoy\Services\IncusBot\IncusBotInstallService::class)->cleanupServerDeploys($server, 'removed', 'Server OS was reinstalled.');
 
         \Convoy\Facades\Activity::event('server:reinstall')
             ->subject($server)

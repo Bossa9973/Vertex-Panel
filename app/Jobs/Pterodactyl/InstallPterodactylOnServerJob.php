@@ -156,29 +156,20 @@ class InstallPterodactylOnServerJob implements ShouldQueue
                 return;
             }
 
-            // 4. Render pterodactyl-install.sh and write to /root/ptero-install.sh
-            $config = $deploy->config ?? [];
-            $installScript = $templateService->render('pterodactyl-install.sh', [
-                'PANEL_FQDN'       => $config['panel_fqdn'] ?? $deploy->panel_fqdn,
-                'WINGS_FQDN'       => $config['wings_fqdn'] ?? $deploy->wings_fqdn,
-                'CF_TUNNEL_TOKEN'  => $config['cf_tunnel_token'] ?? '',
-                'ADMIN_EMAIL'      => $config['admin_email'] ?? '',
-                'ADMIN_USERNAME'   => $config['admin_username'] ?? '',
-                'ADMIN_FIRSTNAME'  => $config['admin_firstname'] ?? '',
-                'ADMIN_LASTNAME'   => $config['admin_lastname'] ?? '',
-                'ADMIN_PASSWORD'   => $config['admin_password'] ?? '',
-                'DB_PASSWORD'      => $config['db_password'] ?? '',
-                'DB_ROOT_PASSWORD' => $config['db_root_password'] ?? '',
-                'TIMEZONE'         => $config['timezone'] ?? 'UTC',
-                'NODE_NAME'        => $config['node_name'] ?? ('vertex-node-' . $server->id),
-                'NODE_MEMORY'      => (string) ($config['node_memory'] ?? 4096),
-                'NODE_DISK'        => (string) ($config['node_disk'] ?? 51200),
-                'LOCATION_SHORT'   => $config['location_short'] ?? 'AUTO',
-                'DEPLOY_ID'        => (string) $deploy->id,
-                'DEPLOY_SECRET'    => $deploy->deploy_secret,
-                'WEBHOOK_URL'      => rtrim((string) config('app.url'), '/') . '/api/deploy/pterodactyl/webhook',
-                'FORCE_OVERWRITE'  => !empty($config['force_overwrite']) ? '1' : '0',
-            ]);
+            // 4. Terminate any lingering console/shell sessions right before pushing script
+            app(\Convoy\Services\Apps\AppInstallTerminalLockService::class)->terminateActiveSessions($server);
+
+            // 5. Render pterodactyl-install.sh and write to /root/ptero-install.sh
+            $config = is_array($deploy->config) ? $deploy->config : [];
+            $config['panel_fqdn'] = $config['panel_fqdn'] ?? $deploy->panel_fqdn;
+            $config['wings_fqdn'] = $config['wings_fqdn'] ?? $deploy->wings_fqdn;
+
+            $installScript = $installService->renderInstallScript(
+                $server,
+                $config,
+                $deploy->id,
+                $deploy->deploy_secret,
+            );
 
             $guestAgentRepo->fileWrite('/root/ptero-install.sh', $installScript);
 

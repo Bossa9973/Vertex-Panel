@@ -7,6 +7,7 @@ use Convoy\Enums\Server\Status;
 use Convoy\Exceptions\Service\Deployment\InvalidTemplateException;
 use Convoy\Exceptions\Service\Server\Allocation\NoUniqueUuidComboException;
 use Convoy\Exceptions\Service\Server\Allocation\NoUniqueVmidException;
+use Convoy\Models\IncusBotDeploy;
 use Convoy\Models\Node;
 use Convoy\Models\PterodactylDeploy;
 use Convoy\Models\Server;
@@ -208,6 +209,26 @@ class ServerCreationService
                 'cf_panel_record_id' => $pteroPayload['cf_panel_record_id'] ?? null,
                 'cf_wings_record_id' => $pteroPayload['cf_wings_record_id'] ?? null,
             ]);
+        }
+
+        $incusPayload = Arr::get($data, 'incus_bot_deploy');
+        if (is_array($incusPayload) && !empty($incusPayload)) {
+            $incusConfig = $incusPayload['config'] ?? [];
+            IncusBotDeploy::create([
+                'user_id'         => $server->user_id,
+                'server_id'       => $server->id,
+                'vmid'            => $server->vmid,
+                'status'          => 'pending',
+                'deploy_secret'   => $incusPayload['deploy_secret'] ?? bin2hex(random_bytes(32)),
+                'config'          => $incusConfig,
+                'guild_id'        => $incusConfig['guild_id'] ?? null,
+                'install_vmguard' => (bool) ($incusConfig['install_vmguard'] ?? true),
+                'vmguard_mode'    => $incusConfig['vmguard_mode'] ?? 'ALERT_ONLY',
+            ]);
+
+            if ($user) {
+                app(\Convoy\Services\Apps\AppAdUnlockService::class)->bindPreDeployUnlockToServer($user, $server);
+            }
         }
 
         $this->buildDispatchService->build($deployment);

@@ -31,6 +31,15 @@ export interface Server {
     planTier?: 'free' | 'paid'
 }
 
+export interface AppInstallLock {
+    locked: boolean
+    app: 'pterodactyl' | 'incus_bot'
+    appLabel: string
+    deployId: number
+    status: string
+    message: string
+}
+
 export interface ServerBuild {
     id: string
     internalId: number
@@ -41,6 +50,7 @@ export interface ServerBuild {
     description: string | null
     status: EloquentStatus
     planTier?: 'free' | 'paid'
+    appInstallLock?: AppInstallLock | null
     activityRemainingSeconds?: number | null
     deletionRemainingSeconds?: number | null
     lifecyclePhase?: string
@@ -106,6 +116,16 @@ export const rawDataToServerBuild = (data: any): ServerBuild => ({
     name: data.name,
     status: data.status,
     planTier: data.plan_tier ?? 'free',
+    appInstallLock: data.app_install_lock
+        ? {
+              locked: Boolean(data.app_install_lock.locked),
+              app: data.app_install_lock.app,
+              appLabel: data.app_install_lock.app_label,
+              deployId: data.app_install_lock.deploy_id,
+              status: data.app_install_lock.status,
+              message: data.app_install_lock.message,
+          }
+        : null,
     activityRemainingSeconds: data.activity_remaining_seconds,
     deletionRemainingSeconds: data.deletion_remaining_seconds,
     lifecyclePhase: data.lifecycle_phase,

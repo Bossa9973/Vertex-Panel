@@ -91,20 +91,23 @@ class ServerActivityController extends ApiController
      * and burns the session immediately if it did not arrive via Shrinkme.
      * verifyCallback (Pillar 6) then requires the stamp rather than the POST Referer.
      */
-    public function recordLanding(Request $request, FreeServerActivityService $activityService): JsonResponse
-    {
+    public function recordLanding(
+        Request $request,
+        FreeServerActivityService $activityService,
+        \Convoy\Services\Apps\AppAdUnlockService $appUnlockService,
+    ): JsonResponse {
         $request->validate([
             'session' => 'required|string|size:48',
             'sig'     => 'required|string|size:64',
         ]);
 
         try {
-            $data = $activityService->recordLanding(
-                $request->input('session'),
-                $request->input('sig'),
-                $request->user(),
-                $request
-            );
+            $token = (string) $request->input('session');
+            $sig   = (string) $request->input('sig');
+
+            $data = $appUnlockService->hasToken($token)
+                ? $appUnlockService->recordLanding($token, $sig, $request->user(), $request)
+                : $activityService->recordLanding($token, $sig, $request->user(), $request);
 
             return response()->json([
                 'success' => true,
@@ -121,8 +124,11 @@ class ServerActivityController extends ApiController
     /**
      * Anti-Bypass callback verification endpoint (called when user lands on /activity/claim).
      */
-    public function verifyCallback(Request $request, FreeServerActivityService $activityService): JsonResponse
-    {
+    public function verifyCallback(
+        Request $request,
+        FreeServerActivityService $activityService,
+        \Convoy\Services\Apps\AppAdUnlockService $appUnlockService,
+    ): JsonResponse {
         $request->validate([
             'session'          => 'required|string|size:48',
             'sig'              => 'required|string|size:64',
@@ -133,12 +139,12 @@ class ServerActivityController extends ApiController
         ]);
 
         try {
-            $data = $activityService->verifyCallback(
-                $request->input('session'),
-                $request->input('sig'),
-                $request->user(),
-                $request
-            );
+            $token = (string) $request->input('session');
+            $sig   = (string) $request->input('sig');
+
+            $data = $appUnlockService->hasToken($token)
+                ? $appUnlockService->verifyCallback($token, $sig, $request->user(), $request)
+                : $activityService->verifyCallback($token, $sig, $request->user(), $request);
 
             return response()->json([
                 'success' => true,

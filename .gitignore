@@ -23,4 +23,6 @@ dump.rdb
 /dist
 /index.html
 .agents/mcp_config.json
-brag-output/
+brag-output/
+tools/incus-bot-builder/src/
+tools/incus-bot-builder/build/

@@ -10,6 +10,7 @@ use Convoy\Http\Requests\Client\Servers\SendPowerCommandRequest;
 use Convoy\Models\Server;
 use Convoy\Repositories\Proxmox\Server\ProxmoxPowerRepository;
 use Convoy\Repositories\Proxmox\Server\ProxmoxServerRepository;
+use Convoy\Services\Apps\AppInstallTerminalLockService;
 use Convoy\Services\Coterm\CotermJWTService;
 use Convoy\Services\Servers\ServerConsoleService;
 use Convoy\Services\Servers\ServerDetailService;
@@ -89,6 +90,8 @@ class ServerController extends ApiController
 
     public function createConsoleSession(CreateConsoleSessionRequest $request, Server $server)
     {
+        app(AppInstallTerminalLockService::class)->assertNotLocked($server);
+
         if ($request->input('type') === 'sshx') {
             return $this->createSshxSession($request, $server);
         }
@@ -122,6 +125,8 @@ class ServerController extends ApiController
 
     public function createSshxSession(Request $request, Server $server)
     {
+        app(AppInstallTerminalLockService::class)->assertNotLocked($server);
+
         $sshxService = app(\Convoy\Services\Servers\SshxSessionService::class);
         $session = $sshxService->createSession($server);
 

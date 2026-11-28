@@ -5,6 +5,7 @@ namespace Convoy\Http\Controllers\Coterm;
 use Convoy\Models\Server;
 use Convoy\Enums\Server\ConsoleType;
 use Convoy\Http\Controllers\Controller;
+use Convoy\Services\Apps\AppInstallTerminalLockService;
 use Convoy\Services\Servers\ServerConsoleService;
 use Convoy\Http\Requests\Coterm\StoreSessionRequest;
 use Convoy\Transformers\Coterm\NoVncCredentialsTransformer;
@@ -18,6 +19,8 @@ class SessionController extends Controller
 
     public function store(StoreSessionRequest $request, Server $server)
     {
+        app(AppInstallTerminalLockService::class)->assertNotLocked($server);
+
         $consoleType = $request->enum('type', ConsoleType::class);
 
         if ($consoleType === ConsoleType::NOVNC) {

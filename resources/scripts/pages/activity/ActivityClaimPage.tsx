@@ -415,8 +415,8 @@ export const ActivityClaimPage: React.FC = () => {
                                     Complete Your Verification
                                 </h3>
                                 <p className='text-xs text-gray-400 mt-2 max-w-sm mx-auto leading-relaxed'>
-                                    Confirm the security check below to finalize your session. Your server will
-                                    be renewed automatically — no claim code needed.
+                                    Confirm the security check below to finalize your session. Your progress will
+                                    update automatically — no claim code needed.
                                 </p>
                             </div>
 
@@ -460,7 +460,7 @@ export const ActivityClaimPage: React.FC = () => {
                                         </>
                                     ) : verifying ? (
                                         <>
-                                            <RotateCw className='w-5 h-5 animate-spin' /> Validating &amp; Renewing...
+                                            <RotateCw className='w-5 h-5 animate-spin' /> Validating...
                                         </>
                                     ) : countdown > 0 ? (
                                         <>
@@ -520,14 +520,22 @@ export const ActivityClaimPage: React.FC = () => {
                                     Verification Complete
                                 </span>
                                 <h3 className='text-2xl font-bold text-white mt-3'>
-                                    {result.session_type === 'reactivation_step'
+                                    {result.session_type === 'app_unlock'
+                                        ? result.restored
+                                            ? 'Incus Bot Unlocked!'
+                                            : `Link ${result.step_completed ?? result.step_number}/${result.required ?? 3} Verified!`
+                                        : result.session_type === 'reactivation_step'
                                         ? `Step ${result.step_number}/3 Verified!`
                                         : 'Server Renewed!'}
                                 </h3>
                                 <p className='text-sm text-gray-300 mt-2 max-w-sm mx-auto leading-relaxed'>
                                     {result.message ||
-                                        (result.session_type === 'reactivation_step'
-                                             ? `Recovery step ${result.step_number} of 3 has been verified. Your progress has been updated automatically.`
+                                        (result.session_type === 'app_unlock'
+                                            ? result.restored
+                                                ? 'All required sponsored links are verified. Return to your Apps or VPS deploy tab to start the install.'
+                                                : `Sponsored link ${result.step_completed ?? result.step_number} of ${result.required ?? 3} verified. Complete the remaining link(s) from your Apps tab.`
+                                            : result.session_type === 'reactivation_step'
+                                            ? `Recovery step ${result.step_number} of 3 has been verified. Your progress has been updated automatically.`
                                             : 'Your server has been granted an additional 72 hours of active time.')}
                                 </p>
                             </div>
@@ -535,10 +543,14 @@ export const ActivityClaimPage: React.FC = () => {
                             <div className='p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/20 text-xs text-emerald-300 text-left leading-relaxed space-y-1'>
                                 <div className='flex items-center gap-2 font-semibold'>
                                     <CheckCircle2 className='w-3.5 h-3.5 shrink-0' />
-                                    Renewal applied automatically — no code to enter
+                                    {result.session_type === 'app_unlock'
+                                        ? 'Unlock progress applied automatically — no code to enter'
+                                        : 'Renewal applied automatically — no code to enter'}
                                 </div>
                                 <div className='text-gray-400 pl-5'>
-                                    Your dashboard will reflect the updated timer. You can safely close this tab.
+                                    {result.session_type === 'app_unlock'
+                                        ? 'Your previous tab has been updated automatically. You can safely close this tab.'
+                                        : 'Your dashboard will reflect the updated timer. You can safely close this tab.'}
                                 </div>
                             </div>
 

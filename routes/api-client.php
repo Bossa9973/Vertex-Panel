@@ -35,6 +35,8 @@ Route::post('/email/resend-verification', [\Convoy\Http\Controllers\Auth\EmailVe
 
 Route::get('/plans', [Client\ServerDeployController::class, 'getOptions']);
 Route::post('/deploy', [Client\ServerDeployController::class, 'deploy']);
+Route::get('/deploy/incus-bot/unlock-status', [Client\Servers\ServerAppsController::class, 'getPreDeployIncusBotUnlock']);
+Route::post('/deploy/incus-bot/unlock/start', [Client\Servers\ServerAppsController::class, 'startPreDeployIncusBotUnlock']);
 Route::delete('/servers/{uuid}', [Client\ServerDeployController::class, 'destroy']);
 Route::post('/servers/{id}/renew', [Client\ServerDeployController::class, 'renew']);
 Route::get('/servers/{id}/upgrade-options', [Client\ServerUpgradeController::class, 'getUpgradeOptions']);
@@ -80,6 +82,14 @@ Route::prefix('/servers/{server}')->middleware(
         Route::get('/preflight', [Client\Servers\ServerAppsController::class, 'preflightPterodactyl']);
         Route::get('/check-subdomain', [Client\Servers\ServerAppsController::class, 'checkPterodactylSubdomain']);
         Route::post('/', [Client\Servers\ServerAppsController::class, 'installPterodactyl']);
+        Route::post('/resume', [Client\Servers\ServerAppsController::class, 'resumePterodactyl']);
+    });
+
+    Route::prefix('/apps/incus-bot')->group(function () {
+        Route::get('/', [Client\Servers\ServerAppsController::class, 'showIncusBot']);
+        Route::get('/preflight', [Client\Servers\ServerAppsController::class, 'preflightIncusBot']);
+        Route::post('/unlock/start', [Client\Servers\ServerAppsController::class, 'startIncusBotUnlock']);
+        Route::post('/', [Client\Servers\ServerAppsController::class, 'installIncusBot']);
     });
 
     Route::prefix('/settings')->group(function () {

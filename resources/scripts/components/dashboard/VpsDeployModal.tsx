@@ -26,9 +26,17 @@ import {
     CubeTransparentIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
+    CommandLineIcon,
+    LockClosedIcon,
 } from '@heroicons/react/24/outline'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 import { checkPterodactylSubdomain, type SubdomainAvailability } from '@/api/pterodactylDeploy'
+import {
+    getPreDeployIncusBotUnlock,
+    startPreDeployIncusBotUnlock,
+    type AppAdUnlockStatus,
+} from '@/api/server/apps'
+import { getBrowserTimezone } from '@/lib/timezone'
 import { Sparkles as SparklesComp } from '@/components/ui/sparkles'
 import { VerticalCutReveal } from '@/components/ui/vertical-cut-reveal'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -394,6 +402,29 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
     const [pteroAdminLastname, setPteroAdminLastname] = useState('')
     const [pteroShowToken, setPteroShowToken] = useState(false)
 
+    // ── Incus Discord VPS Bot + VMGuard installer state ──────────────────────
+    const [installIncusBot, setInstallIncusBot] = useState(false)
+    const [incusOsWarningAccepted, setIncusOsWarningAccepted] = useState(false)
+    const [incusDiscordToken, setIncusDiscordToken] = useState('')
+    const [incusShowToken, setIncusShowToken] = useState(false)
+    const [incusGuildId, setIncusGuildId] = useState('')
+    const [incusMainAdminId, setIncusMainAdminId] = useState('')
+    const [incusAdminRoleId, setIncusAdminRoleId] = useState('')
+    const [incusInstallVmguard, setIncusInstallVmguard] = useState(true)
+    const [incusVmguardMode, setIncusVmguardMode] = useState<'ALERT_ONLY' | 'TERMINATE_CONFIRMED'>('ALERT_ONLY')
+    const [incusVmguardWebhookUrl, setIncusVmguardWebhookUrl] = useState('')
+    const [incusShowAdvanced, setIncusShowAdvanced] = useState(false)
+    const [incusLogChannelId, setIncusLogChannelId] = useState('')
+    const [incusFreeUptimeSeconds, setIncusFreeUptimeSeconds] = useState('3600')
+    const [incusPrefixEnabled, setIncusPrefixEnabled] = useState(true)
+    const [incusCommandPrefix, setIncusCommandPrefix] = useState('!')
+    const [incusAdUnlock, setIncusAdUnlock] = useState<AppAdUnlockStatus | null>(null)
+    const [incusUnlockLoading, setIncusUnlockLoading] = useState(false)
+    const [incusUnlockError, setIncusUnlockError] = useState<string | null>(null)
+    const [incusWaitingForLink, setIncusWaitingForLink] = useState(false)
+    const incusNonceRef = useRef<string | null>(null)
+    const incusActiveTokenRef = useRef<string | null>(null)
+
     // Node-filtered templates & Ubuntu 22.04 template detection for selected node
     const effectiveNodeId = selectedNodeId ?? (nodes[0]?.id ?? null)
     const nodeTemplates = templates.filter(t => t.node_id === null || t.node_id === effectiveNodeId)
@@ -443,6 +474,115 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
     const effectivePteroTemplate = installPterodactyl
         ? (selectedTemplateIsPteroSupported ? selectedTemplate : pteroFallbackTemplate)
         : selectedTemplate
+
+    const isIncusSupportedOs = (name: string) => {
+        const n = name || ''
+        if (!/ubuntu|debian/i.test(n)) return false
+        if (/ubuntu[\s._-]*(14|16|18|20)\b|\b(16|18|20)[\s._-]*04\b/i.test(n)) return false
+        if (/debian[\s._-]*(8|9|10|11)\b/i.test(n)) return false
+        return true
+    }
+    const incusFallbackTemplate =
+        nodeTemplates.find(t => /(ubuntu|ubutnu)[\s._-]*24[\s._-]*04|24\.04|ubuntu-24/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /(ubuntu|ubutnu)[\s._-]*22[\s._-]*04|22\.04|ubuntu-22/i.test(t.name || '')) ||
+        nodeTemplates.find(t => /debian[\s._-]*(12|13)/i.test(t.name || '')) ||
+        nodeTemplates.find(t => isIncusSupportedOs(t.name || '')) ||
+        null
+    const selectedTemplateIsIncusSupported = selectedTemplate ? isIncusSupportedOs(selectedTemplate.name) : false
+    const incusNoCompatibleTemplate = installIncusBot && !incusFallbackTemplate
+    const incusNeedsOsSwitch = installIncusBot && !incusNoCompatibleTemplate && !selectedTemplateIsIncusSupported
+    const effectiveSelectedTemplate = installPterodactyl
+        ? effectivePteroTemplate
+        : installIncusBot
+        ? (selectedTemplateIsIncusSupported ? selectedTemplate : incusFallbackTemplate)
+        : selectedTemplate
+
+    const snowflakeRe = /^\d{15,21}$/
+    const incusUnlocked = Boolean(incusAdUnlock?.unlocked)
+    const incusWebhookValid = !incusVmguardWebhookUrl.trim() || /^https?:\/\/.+/i.test(incusVmguardWebhookUrl.trim())
+    const incusLogChannelValid = !incusLogChannelId.trim() || snowflakeRe.test(incusLogChannelId.trim())
+    const incusBotFormComplete = !installIncusBot || (
+        !incusNoCompatibleTemplate &&
+        (!incusNeedsOsSwitch || incusOsWarningAccepted) &&
+        incusUnlocked &&
+        incusDiscordToken.trim().length >= 40 &&
+        snowflakeRe.test(incusGuildId.trim()) &&
+        snowflakeRe.test(incusMainAdminId.trim()) &&
+        snowflakeRe.test(incusAdminRoleId.trim()) &&
+        incusWebhookValid &&
+        incusLogChannelValid
+    )
+
+    const refreshIncusUnlockStatus = async () => {
+        try {
+            const res = await getPreDeployIncusBotUnlock()
+            setIncusAdUnlock(res.ad_unlock)
+            if (res.ad_unlock.unlocked) {
+                setIncusWaitingForLink(false)
+            }
+        } catch {
+            // Non-blocking; user can retry
+        }
+    }
+
+    const handleStartIncusUnlock = async () => {
+        setIncusUnlockLoading(true)
+        setIncusUnlockError(null)
+        try {
+            const nonceBytes = new Uint8Array(16)
+            crypto.getRandomValues(nonceBytes)
+            const nonce = Array.from(nonceBytes, b => b.toString(16).padStart(2, '0')).join('')
+            incusNonceRef.current = nonce
+
+            const session = await startPreDeployIncusBotUnlock(nonce)
+            incusActiveTokenRef.current = session.token
+            try {
+                localStorage.setItem(`vertex_activity_client_nonce_${session.token}`, nonce)
+                localStorage.setItem('vertex_activity_client_nonce', nonce)
+            } catch {}
+
+            setIncusWaitingForLink(true)
+            window.open(session.shrinkme_url, '_blank', 'noopener')
+        } catch (e: any) {
+            setIncusUnlockError(e?.response?.data?.message || 'Unable to generate sponsored unlock link.')
+        } finally {
+            setIncusUnlockLoading(false)
+        }
+    }
+
+    useEffect(() => {
+        if (!opened || !installIncusBot) return
+        refreshIncusUnlockStatus()
+    }, [opened, installIncusBot])
+
+    useEffect(() => {
+        if (!opened || !installIncusBot || typeof BroadcastChannel === 'undefined') return
+        const channel = new BroadcastChannel('vertex_activity_handshake')
+        channel.onmessage = evt => {
+            if (
+                evt.data?.type === 'CHALLENGE_REQUEST' &&
+                incusNonceRef.current &&
+                (!incusActiveTokenRef.current || evt.data?.session === incusActiveTokenRef.current)
+            ) {
+                channel.postMessage({
+                    type: 'CHALLENGE_RESPONSE',
+                    clientNonce: incusNonceRef.current,
+                    session: evt.data?.session,
+                })
+            } else if (evt.data?.type === 'GRANT_COMPLETE' && evt.data?.session_type === 'app_unlock') {
+                refreshIncusUnlockStatus()
+            }
+        }
+        return () => channel.close()
+    }, [opened, installIncusBot])
+
+    useEffect(() => {
+        if (!opened || !installIncusBot || !incusWaitingForLink || incusUnlocked) return
+        const timer = setInterval(() => {
+            refreshIncusUnlockStatus()
+        }, 3000)
+        return () => clearInterval(timer)
+    }, [opened, installIncusBot, incusWaitingForLink, incusUnlocked])
     const cleanPteroToken = (() => {
         const trimmed = pteroCfToken.trim()
         if (!trimmed) return ''
@@ -667,11 +807,13 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
             return
         }
 
-        const effectiveTemplate = effectivePteroTemplate
+        const effectiveTemplate = effectiveSelectedTemplate
         if (!effectiveTemplate) {
             setError(
                 installPterodactyl
                     ? 'No Ubuntu or Debian OS template is available on the selected node for Pterodactyl.'
+                    : installIncusBot
+                    ? 'No Ubuntu 22.04+, Ubuntu 24.04+, or Debian 12+ template is available on the selected node for Incus Discord Bot.'
                     : 'No suitable OS template found. Please select an OS or contact support.'
             )
             return
@@ -690,7 +832,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                 name: computedServerName,
                 hostname: computedFullHostname,
                 account_password: rootPassword,
-                start_on_completion: installPterodactyl ? true : startOnCompletion,
+                start_on_completion: (installPterodactyl || installIncusBot) ? true : startOnCompletion,
                 ...(installPterodactyl && appInstallEnabled ? {
                     install_pterodactyl: true,
                     ptero_domain_mode: pteroDomainMode,
@@ -705,6 +847,21 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                     admin_username: pteroAdminUsername.trim(),
                     admin_firstname: pteroAdminFirstname.trim(),
                     admin_lastname: pteroAdminLastname.trim(),
+                    timezone: getBrowserTimezone(),
+                } : {}),
+                ...(installIncusBot && appInstallEnabled ? {
+                    install_incus_bot: true,
+                    incus_discord_token: incusDiscordToken.trim(),
+                    incus_guild_id: incusGuildId.trim(),
+                    incus_main_admin_id: incusMainAdminId.trim(),
+                    incus_admin_role_id: incusAdminRoleId.trim(),
+                    incus_log_channel_id: incusLogChannelId.trim() || undefined,
+                    incus_free_uptime_seconds: Math.max(0, parseInt(incusFreeUptimeSeconds, 10) || 0),
+                    incus_prefix_commands_enabled: incusPrefixEnabled,
+                    incus_command_prefix: (incusCommandPrefix.trim() || '!').slice(0, 3),
+                    incus_install_vmguard: incusInstallVmguard,
+                    incus_vmguard_webhook_url: incusInstallVmguard && incusVmguardWebhookUrl.trim() ? incusVmguardWebhookUrl.trim() : undefined,
+                    incus_vmguard_mode: incusVmguardMode,
                 } : {}),
             })
 
@@ -714,6 +871,13 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
             if (installPterodactyl && appInstallEnabled && res.data.ptero_deploy_id) {
                 onClose()
                 navigate(`/deploy/pterodactyl/${res.data.ptero_deploy_id}`)
+                return
+            }
+
+            // If Incus Discord Bot was requested, navigate to the server's Apps tab
+            if (installIncusBot && appInstallEnabled && res.data.incus_bot_deploy_id && res.data.server?.id) {
+                onClose()
+                navigate(`/servers/${res.data.server.id}/apps`)
                 return
             }
 
@@ -1379,7 +1543,11 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
                                         <div
                                             onClick={() => {
-                                                setInstallPterodactyl(v => !v)
+                                                setInstallPterodactyl(v => {
+                                                    const next = !v
+                                                    if (next) setInstallIncusBot(false)
+                                                    return next
+                                                })
                                                 setPteroOsWarningAccepted(false)
                                             }}
                                             className={cn(
@@ -1716,6 +1884,364 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                             )}
                                         </AnimatePresence>
 
+                                        {/* ── App 2: Incus Discord VPS Bot + VMGuard ── */}
+                                        <div
+                                            onClick={() => {
+                                                setInstallIncusBot(v => {
+                                                    const next = !v
+                                                    if (next) setInstallPterodactyl(false)
+                                                    return next
+                                                })
+                                                setIncusOsWarningAccepted(false)
+                                            }}
+                                            className={cn(
+                                                'relative cursor-pointer rounded-2xl border p-4 transition-all duration-200 flex items-start gap-4 group',
+                                                installIncusBot
+                                                    ? 'bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border-indigo-500 shadow-[0px_0px_20px_0px_rgba(99,102,241,0.55)] ring-1 ring-indigo-500/50'
+                                                    : 'bg-neutral-900/60 border-neutral-800 hover:bg-neutral-800/80 hover:border-neutral-700'
+                                            )}
+                                        >
+                                            <div className={cn(
+                                                'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-colors',
+                                                installIncusBot
+                                                    ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-400 shadow-[0_0_15px_rgba(99,102,241,0.25)]'
+                                                    : 'bg-neutral-800/90 border-neutral-700/80 text-indigo-400/80 group-hover:border-indigo-500/30 group-hover:text-indigo-400'
+                                            )}>
+                                                <CommandLineIcon className='w-5 h-5' />
+                                            </div>
+                                            <div className='flex-1 min-w-0'>
+                                                <div className='flex items-center justify-between gap-2'>
+                                                    <span className='text-sm font-bold text-white'>Incus Discord VPS Bot + VMGuard</span>
+                                                    {installIncusBot ? (
+                                                        <CheckCircleIcon className='w-5 h-5 text-indigo-400 shrink-0' />
+                                                    ) : (
+                                                        <span className='w-5 h-5 rounded-full border border-neutral-700 group-hover:border-neutral-500 shrink-0 transition-colors' />
+                                                    )}
+                                                </div>
+                                                <p className='text-xs text-gray-400 mt-1 leading-relaxed'>
+                                                    Turn your VPS into a Discord-managed Incus container/VM host with instant tmate web/SSH terminals, strict no-host-port-forwarding isolation, and optional VMGuard anti-miner protection.
+                                                </p>
+                                                <div className='flex flex-wrap items-center gap-2 mt-2.5'>
+                                                    <span className='text-[10px] bg-amber-500/10 text-amber-300 px-2 py-0.5 rounded-md border border-amber-500/30 font-semibold'>
+                                                        {user?.rootAdmin ? 'Free (Admin)' : '3 Sponsored Links'}
+                                                    </span>
+                                                    <span className='text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-md border border-emerald-500/30 font-semibold'>tmate Terminal · No Host Ports</span>
+                                                    <span className='text-[10px] bg-neutral-800/90 text-gray-300 px-2 py-0.5 rounded-md border border-neutral-700 font-semibold'>Ubuntu 22.04+ / Debian 12+</span>
+                                                    <span className='text-[10px] bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded-md border border-indigo-500/25 font-semibold'>~4 min setup</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <AnimatePresence>
+                                            {incusNoCompatibleTemplate && (
+                                                <motion.div
+                                                    initial={{ opacity: 0, y: -8 }}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    exit={{ opacity: 0, y: -8 }}
+                                                    className='flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-neutral-900/90 p-4'
+                                                >
+                                                    <div className='w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/25 flex items-center justify-center shrink-0'>
+                                                        <ExclamationTriangleIcon className='w-4 h-4 text-rose-400' />
+                                                    </div>
+                                                    <div className='flex-1 min-w-0'>
+                                                        <p className='text-xs font-bold text-white mb-1'>No compatible OS template on this node</p>
+                                                        <p className='text-xs text-gray-400 leading-relaxed'>
+                                                            The Incus Discord Bot auto-installer requires <strong className='text-gray-200'>Ubuntu 22.04+, Ubuntu 24.04+, or Debian 12+</strong>, and none are available on <strong className='text-white'>{selectedNode?.name ?? 'this node'}</strong>. Please switch nodes or deselect Incus Bot.
+                                                        </p>
+                                                    </div>
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
+
+                                        <AnimatePresence>
+                                            {installIncusBot && incusNeedsOsSwitch && !incusOsWarningAccepted && incusFallbackTemplate && (
+                                                <motion.div
+                                                    initial={{ opacity: 0, y: -8 }}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    exit={{ opacity: 0, y: -8 }}
+                                                    className='flex items-start gap-3.5 rounded-2xl border border-amber-500/35 bg-neutral-900/90 backdrop-blur-sm p-4 shadow-lg'
+                                                >
+                                                    <div className='w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0 mt-0.5'>
+                                                        <ExclamationTriangleIcon className='w-4 h-4 text-amber-400' />
+                                                    </div>
+                                                    <div className='flex-1 min-w-0'>
+                                                        <p className='text-xs font-bold text-white mb-1'>Switch OS to {incusFallbackTemplate.name}?</p>
+                                                        <p className='text-xs text-gray-400 leading-relaxed'>
+                                                            You selected <strong className='text-white'>{selectedTemplate?.name ?? 'an incompatible OS'}</strong>.
+                                                            Incus requires <strong className='text-gray-200'>Ubuntu 22.04+, Ubuntu 24.04+, or Debian 12+</strong>. Confirm to deploy with <strong className='text-indigo-300'>{incusFallbackTemplate.name}</strong> instead.
+                                                        </p>
+                                                        <div className='flex flex-wrap gap-2 mt-3'>
+                                                            <button
+                                                                type='button'
+                                                                onClick={e => { e.stopPropagation(); setIncusOsWarningAccepted(true) }}
+                                                                className='text-xs font-bold px-3.5 py-1.5 rounded-xl bg-gradient-to-t from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 border border-indigo-400/80 text-white shadow-md shadow-indigo-900/40 transition cursor-pointer active:scale-95'
+                                                            >
+                                                                Yes, switch to {incusFallbackTemplate.name}
+                                                            </button>
+                                                            <button
+                                                                type='button'
+                                                                onClick={e => { e.stopPropagation(); setInstallIncusBot(false) }}
+                                                                className='text-xs font-semibold px-3.5 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-gray-300 hover:text-white transition cursor-pointer'
+                                                            >
+                                                                No, deselect Incus Bot
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
+
+                                        <AnimatePresence>
+                                            {installIncusBot && !incusNoCompatibleTemplate && (!incusNeedsOsSwitch || incusOsWarningAccepted) && (
+                                                <motion.div
+                                                    initial={{ opacity: 0, height: 0 }}
+                                                    animate={{ opacity: 1, height: 'auto' }}
+                                                    exit={{ opacity: 0, height: 0 }}
+                                                    className='overflow-hidden'
+                                                >
+                                                    <div className='rounded-2xl border border-neutral-800 bg-gradient-to-r from-neutral-900 via-neutral-800/90 to-neutral-900 p-5 space-y-4'>
+                                                        <div className='flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-800'>
+                                                            <h4 className='text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-2'>
+                                                                <CommandLineIcon className='w-4 h-4 text-indigo-400' />
+                                                                Incus Discord Bot Configuration
+                                                            </h4>
+                                                            <div className='flex flex-wrap items-center gap-2'>
+                                                                {incusNeedsOsSwitch && incusFallbackTemplate && (
+                                                                    <span className='text-[10px] text-indigo-300 font-semibold px-2 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/25'>
+                                                                        OS: {incusFallbackTemplate.name}
+                                                                    </span>
+                                                                )}
+                                                                <span className='text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/25'>
+                                                                    Port Forwarding Locked OFF
+                                                                </span>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* 3-Link Shrinkme Ad Unlock Gate (Free non-admin users) */}
+                                                        {incusAdUnlock && !incusAdUnlock.unlocked && (
+                                                            <div className='rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 space-y-3'>
+                                                                <div className='flex items-start justify-between gap-3'>
+                                                                    <div className='flex items-start gap-2.5'>
+                                                                        <LockClosedIcon className='w-4 h-4 text-amber-400 shrink-0 mt-0.5' />
+                                                                        <div>
+                                                                            <p className='text-xs font-bold text-amber-200'>
+                                                                                Unlock Free-Tier Auto-Install ({incusAdUnlock.display} links)
+                                                                            </p>
+                                                                            <p className='text-[11px] text-amber-200/75 mt-0.5 leading-relaxed'>
+                                                                                Complete {incusAdUnlock.links_required} sponsored links to unlock the Incus Discord Bot installer. Keep this tab open while verifying.
+                                                                            </p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <span className='text-xs font-mono font-bold text-amber-300 shrink-0'>
+                                                                        {incusAdUnlock.display}
+                                                                    </span>
+                                                                </div>
+                                                                <div className='w-full h-1.5 rounded-full bg-black/50 overflow-hidden'>
+                                                                    <div
+                                                                        className='h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-300'
+                                                                        style={{ width: `${Math.min(100, Math.round((incusAdUnlock.completed / Math.max(1, incusAdUnlock.links_required)) * 100))}%` }}
+                                                                    />
+                                                                </div>
+                                                                {incusUnlockError && (
+                                                                    <p className='text-[11px] text-rose-300'>{incusUnlockError}</p>
+                                                                )}
+                                                                <div className='flex flex-wrap items-center gap-2'>
+                                                                    <button
+                                                                        type='button'
+                                                                        onClick={handleStartIncusUnlock}
+                                                                        disabled={incusUnlockLoading}
+                                                                        className='px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-neutral-950 font-bold text-xs transition cursor-pointer active:scale-95 disabled:opacity-50'
+                                                                    >
+                                                                        {incusUnlockLoading
+                                                                            ? 'Generating Link…'
+                                                                            : `Complete Link ${incusAdUnlock.completed + 1} of ${incusAdUnlock.links_required}`}
+                                                                    </button>
+                                                                    <button
+                                                                        type='button'
+                                                                        onClick={refreshIncusUnlockStatus}
+                                                                        className='px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-gray-200 text-xs font-semibold transition cursor-pointer'
+                                                                    >
+                                                                        Refresh Progress
+                                                                    </button>
+                                                                    {incusWaitingForLink && (
+                                                                        <span className='text-[11px] text-amber-300/90 flex items-center gap-1'>
+                                                                            <ArrowPathIcon className='w-3.5 h-3.5 animate-spin' /> Waiting for verification…
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        <div className='space-y-1.5'>
+                                                            <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                                                Discord Bot Token <span className='text-indigo-400'>*</span>
+                                                            </label>
+                                                            <div className='relative'>
+                                                                <input
+                                                                    type={incusShowToken ? 'text' : 'password'}
+                                                                    value={incusDiscordToken}
+                                                                    onChange={e => setIncusDiscordToken(e.target.value)}
+                                                                    placeholder='MTIzNDU2Nzg5MDEyMzQ1Njc4OQ...'
+                                                                    className='w-full px-4 pr-11 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs placeholder:text-gray-500 focus:outline-none focus:border-indigo-500 transition'
+                                                                />
+                                                                <button
+                                                                    type='button'
+                                                                    onClick={() => setIncusShowToken(v => !v)}
+                                                                    className='absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition cursor-pointer'
+                                                                >
+                                                                    {incusShowToken ? <EyeSlashIcon className='w-4 h-4' /> : <EyeIcon className='w-4 h-4' />}
+                                                                </button>
+                                                            </div>
+                                                            <p className='text-[10px] text-gray-500'>
+                                                                Enable <strong className='text-gray-300'>Server Members</strong> &amp; <strong className='text-gray-300'>Message Content</strong> intents in Discord Developer Portal.
+                                                            </p>
+                                                        </div>
+
+                                                        <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
+                                                            {[
+                                                                { label: 'Discord Guild ID', value: incusGuildId, onChange: setIncusGuildId, placeholder: '123456789012345678' },
+                                                                { label: 'Main Admin User ID', value: incusMainAdminId, onChange: setIncusMainAdminId, placeholder: '123456789012345678' },
+                                                                { label: 'Admin Role ID', value: incusAdminRoleId, onChange: setIncusAdminRoleId, placeholder: '123456789012345678' },
+                                                            ].map(field => (
+                                                                <div key={field.label} className='space-y-1.5'>
+                                                                    <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                                                        {field.label} <span className='text-indigo-400'>*</span>
+                                                                    </label>
+                                                                    <input
+                                                                        type='text'
+                                                                        value={field.value}
+                                                                        onChange={e => field.onChange(e.target.value.replace(/[^\d]/g, ''))}
+                                                                        placeholder={field.placeholder}
+                                                                        className='w-full px-3.5 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs placeholder:text-gray-500 focus:outline-none focus:border-indigo-500 transition'
+                                                                    />
+                                                                </div>
+                                                            ))}
+                                                        </div>
+
+                                                        {/* Optional VMGuard block */}
+                                                        <div className='pt-3 border-t border-neutral-800 space-y-3'>
+                                                            <label className='flex items-start gap-2.5 cursor-pointer'>
+                                                                <input
+                                                                    type='checkbox'
+                                                                    checked={incusInstallVmguard}
+                                                                    onChange={e => setIncusInstallVmguard(e.target.checked)}
+                                                                    className='mt-0.5 rounded border-neutral-700 text-indigo-600 focus:ring-indigo-500 bg-black'
+                                                                />
+                                                                <span className='text-xs text-gray-200 font-semibold'>
+                                                                    Install VMGuard Anti-Abuse Monitor <span className='text-[10px] text-indigo-300 font-normal'>(Recommended)</span>
+                                                                    <span className='block text-[11px] text-gray-400 font-normal mt-0.5'>
+                                                                        Detects crypto miners, stratum pools, and sustained CPU abuse inside Incus containers.
+                                                                    </span>
+                                                                </span>
+                                                            </label>
+
+                                                            {incusInstallVmguard && (
+                                                                <div className='grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6'>
+                                                                    <div className='space-y-1.5'>
+                                                                        <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                                                            Enforcement Mode
+                                                                        </label>
+                                                                        <select
+                                                                            value={incusVmguardMode}
+                                                                            onChange={e => setIncusVmguardMode(e.target.value as 'ALERT_ONLY' | 'TERMINATE_CONFIRMED')}
+                                                                            className='w-full px-3.5 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white text-xs focus:outline-none focus:border-indigo-500 transition'
+                                                                        >
+                                                                            <option value='ALERT_ONLY'>Alert Only (Safe Default)</option>
+                                                                            <option value='TERMINATE_CONFIRMED'>Auto-Terminate Confirmed Abuse</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div className='space-y-1.5'>
+                                                                        <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                                                            Discord Alert Webhook (Optional)
+                                                                        </label>
+                                                                        <input
+                                                                            type='url'
+                                                                            value={incusVmguardWebhookUrl}
+                                                                            onChange={e => setIncusVmguardWebhookUrl(e.target.value)}
+                                                                            placeholder='https://discord.com/api/webhooks/...'
+                                                                            className='w-full px-3.5 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white text-xs placeholder:text-gray-500 focus:outline-none focus:border-indigo-500 transition'
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Optional Advanced Settings */}
+                                                        <div className='pt-2 border-t border-neutral-800 space-y-3'>
+                                                            <div className='flex items-center justify-between text-xs'>
+                                                                <span className='text-gray-400'>
+                                                                    Defaults: Free uptime <span className='font-mono text-white'>{incusFreeUptimeSeconds}s</span> · Prefix <span className='font-mono text-white'>{incusPrefixEnabled ? incusCommandPrefix : 'off'}</span>
+                                                                </span>
+                                                                <button
+                                                                    type='button'
+                                                                    onClick={() => setIncusShowAdvanced(v => !v)}
+                                                                    className='px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-[11px] font-semibold text-indigo-300 hover:text-white transition cursor-pointer'
+                                                                >
+                                                                    {incusShowAdvanced ? 'Hide' : 'Advanced'}
+                                                                </button>
+                                                            </div>
+
+                                                            {incusShowAdvanced && (
+                                                                <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
+                                                                    <div className='space-y-1.5'>
+                                                                        <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>Log Channel ID</label>
+                                                                        <input
+                                                                            type='text'
+                                                                            value={incusLogChannelId}
+                                                                            onChange={e => setIncusLogChannelId(e.target.value.replace(/[^\d]/g, ''))}
+                                                                            placeholder='Optional'
+                                                                            className='w-full px-3.5 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs placeholder:text-gray-500 focus:outline-none focus:border-indigo-500 transition'
+                                                                        />
+                                                                    </div>
+                                                                    <div className='space-y-1.5'>
+                                                                        <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>Free Uptime (sec)</label>
+                                                                        <input
+                                                                            type='number'
+                                                                            min={0}
+                                                                            max={604800}
+                                                                            value={incusFreeUptimeSeconds}
+                                                                            onChange={e => setIncusFreeUptimeSeconds(e.target.value)}
+                                                                            className='w-full px-3.5 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs focus:outline-none focus:border-indigo-500 transition'
+                                                                        />
+                                                                    </div>
+                                                                    <div className='space-y-1.5'>
+                                                                        <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>Command Prefix</label>
+                                                                        <div className='flex items-center gap-2'>
+                                                                            <input
+                                                                                type='checkbox'
+                                                                                checked={incusPrefixEnabled}
+                                                                                onChange={e => setIncusPrefixEnabled(e.target.checked)}
+                                                                                className='rounded border-neutral-700 text-indigo-600 bg-black'
+                                                                            />
+                                                                            <input
+                                                                                type='text'
+                                                                                maxLength={3}
+                                                                                disabled={!incusPrefixEnabled}
+                                                                                value={incusCommandPrefix}
+                                                                                onChange={e => setIncusCommandPrefix(e.target.value)}
+                                                                                className='w-full px-3 py-2 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs disabled:opacity-40 focus:outline-none focus:border-indigo-500 transition'
+                                                                            />
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </div>
+
+                                                        <div className={cn(
+                                                            'flex items-center gap-2 text-xs font-medium rounded-xl px-3.5 py-2.5 border transition-colors',
+                                                            incusBotFormComplete
+                                                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 font-semibold'
+                                                                : 'bg-black/40 border-neutral-800 text-gray-400'
+                                                        )}>
+                                                            {incusBotFormComplete
+                                                                ? <><CheckCircleIcon className='w-4 h-4 shrink-0 text-emerald-400' /> Ready to deploy Incus Discord Bot{incusInstallVmguard ? ' + VMGuard' : ''}</>
+                                                                : <><ShieldCheckIcon className='w-4 h-4 shrink-0 text-indigo-400/80' /> {!incusUnlocked ? 'Complete the 3 sponsored links above to unlock installation' : 'Enter your Discord Bot Token, Guild ID, Main Admin ID, and Admin Role ID above'}</>}
+                                                        </div>
+                                                    </div>
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
+
                                         <div className='flex justify-between items-center pt-3 border-t border-neutral-800'>
                                             <button
                                                 type='button'
@@ -1727,8 +2253,8 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                             <button
                                                 type='button'
                                                 onClick={() => goToStep(4)}
-                                                disabled={!pterodactylFormComplete}
-                                                title={!pterodactylFormComplete ? 'Complete or deselect Pterodactyl to proceed' : undefined}
+                                                disabled={!(pterodactylFormComplete && incusBotFormComplete)}
+                                                title={!(pterodactylFormComplete && incusBotFormComplete) ? 'Complete or deselect the selected app to proceed' : undefined}
                                                 className='py-2.5 px-6 rounded-xl bg-gradient-to-t from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 shadow-lg shadow-blue-800/50 border border-blue-400 text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed'
                                             >
                                                 Next: Credentials <ArrowRightIcon className='w-4 h-4' />
@@ -1866,8 +2392,8 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
                                         <Card className='p-6 bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border-neutral-800 shadow-[0px_-13px_300px_0px_#0900ff] text-white relative overflow-hidden'>
                                             <div className='flex items-center gap-4 pb-4 border-b border-neutral-700 mb-4'>
-                                                {effectivePteroTemplate && (
-                                                    <img src={effectivePteroTemplate.icon_svg} alt={effectivePteroTemplate.name} className='w-10 h-10 object-contain shrink-0' />
+                                                {effectiveSelectedTemplate && (
+                                                    <img src={effectiveSelectedTemplate.icon_svg} alt={effectiveSelectedTemplate.name} className='w-10 h-10 object-contain shrink-0' />
                                                 )}
                                                 <div>
                                                     <h3 className='text-xl font-bold text-white'>{computedServerName}</h3>
@@ -1875,11 +2401,16 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                 </div>
                                                 <div className='ml-auto flex flex-col items-end gap-1'>
                                                     <span className='px-3 py-1 rounded-full text-xs font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30'>
-                                                        {effectivePteroTemplate?.name}
+                                                        {effectiveSelectedTemplate?.name}
                                                     </span>
                                                     {installPterodactyl && appInstallEnabled && (
                                                         <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1'>
                                                             <ServerStackIcon className='w-3 h-3' /> Pterodactyl
+                                                        </span>
+                                                    )}
+                                                    {installIncusBot && appInstallEnabled && (
+                                                        <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1'>
+                                                            <CommandLineIcon className='w-3 h-3' /> Incus Bot{incusInstallVmguard ? ' + VMGuard' : ''}
                                                         </span>
                                                     )}
                                                 </div>
@@ -1905,6 +2436,15 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                         Pterodactyl Panel + Wings
                                                     </span>
                                                     <span className='text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-md'>Included</span>
+                                                </div>
+                                            )}
+                                            {installIncusBot && appInstallEnabled && (
+                                                <div className='flex items-center justify-between bg-black/50 border border-indigo-500/30 rounded-xl px-3.5 py-2.5 mb-3'>
+                                                    <span className='text-xs flex items-center gap-2 font-semibold text-indigo-300'>
+                                                        <CommandLineIcon className='w-4 h-4 text-indigo-400 shrink-0' />
+                                                        Incus Discord VPS Bot{incusInstallVmguard ? ` + VMGuard (${incusVmguardMode === 'TERMINATE_CONFIRMED' ? 'Auto-Terminate' : 'Alert-Only'})` : ''}
+                                                    </span>
+                                                    <span className='text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-md'>Unlocked</span>
                                                 </div>
                                             )}
 

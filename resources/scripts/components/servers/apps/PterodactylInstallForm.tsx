@@ -25,6 +25,7 @@ import {
     type SubdomainAvailability,
 } from '@/api/server/apps'
 import { cn } from '@/lib/utils'
+import { getBrowserTimezone, normalizeIanaTimezone } from '@/lib/timezone'
 
 const QGA_INSTALL_CMD =
     'apt update && apt install -y qemu-guest-agent && systemctl enable --now qemu-guest-agent'
@@ -106,6 +107,7 @@ const PterodactylInstallForm = ({
     const [adminUsername, setAdminUsername] = useState(defaults.admin_username || 'admin')
     const [adminFirstname, setAdminFirstname] = useState(defaults.admin_firstname || 'Admin')
     const [adminLastname, setAdminLastname] = useState(defaults.admin_lastname || 'User')
+    const [timezone, setTimezone] = useState(() => getBrowserTimezone())
 
     const [forceOverwrite, setForceOverwrite] = useState(false)
     const [confirmReinstall, setConfirmReinstall] = useState(false)
@@ -225,8 +227,7 @@ const PterodactylInstallForm = ({
         setSubmitError(null)
 
         try {
-            const timezone =
-                Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+            const safeTimezone = normalizeIanaTimezone(timezone || getBrowserTimezone())
 
             const res = await installServerPterodactyl(serverUuid, {
                 domain_mode: domainMode,
@@ -241,7 +242,7 @@ const PterodactylInstallForm = ({
                 admin_username: adminUsername.trim(),
                 admin_firstname: adminFirstname.trim(),
                 admin_lastname: adminLastname.trim(),
-                timezone,
+                timezone: safeTimezone,
                 force_overwrite: preflight?.has_conflicts ? forceOverwrite : false,
                 confirm_reinstall: isReinstall ? confirmReinstall : false,
             })
@@ -851,6 +852,21 @@ const PterodactylInstallForm = ({
                                     )}
                                 </div>
                             ))}
+                            <div className='space-y-1.5 sm:col-span-2'>
+                                <label className='block text-[10px] font-bold uppercase tracking-wider text-gray-400'>
+                                    Panel Timezone
+                                </label>
+                                <input
+                                    type='text'
+                                    value={timezone}
+                                    onChange={e => setTimezone(e.target.value)}
+                                    placeholder='UTC'
+                                    className='w-full px-4 py-2.5 rounded-xl border border-neutral-700 bg-black/60 text-white font-mono text-xs placeholder:text-gray-500 focus:outline-none focus:border-blue-500 transition'
+                                />
+                                <p className='text-[10px] text-gray-500'>
+                                    Canonical IANA timezone (e.g. UTC, Asia/Kolkata, America/New_York). Legacy aliases like Asia/Calcutta are normalized automatically.
+                                </p>
+                            </div>
                         </div>
                     )}
                 </div>

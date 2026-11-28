@@ -4,6 +4,7 @@ namespace Convoy\Services\Servers;
 
 use Convoy\Models\Server;
 use Convoy\Repositories\Proxmox\Server\ProxmoxGuestAgentRepository;
+use Convoy\Services\Apps\AppInstallTerminalLockService;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -19,6 +20,17 @@ class TmateSessionService
      */
     public function createSession(Server $server): array
     {
+        // 0. Hard lock during any active 1-click app install (Pterodactyl / Incus Bot)
+        if ($installLock = app(AppInstallTerminalLockService::class)->getActiveLock($server)) {
+            return [
+                'ssh_cmd'           => null,
+                'url'               => null,
+                'notice'            => $installLock['message'],
+                'restricted'        => true,
+                'app_install_lock'  => $installLock,
+            ];
+        }
+
         // 0a. Restrict tmate session launch during first 5 minutes (300 seconds) after server creation
         if ($server->created_at) {
             $secondsSinceCreation = $server->created_at->diffInSeconds(now(), false);
