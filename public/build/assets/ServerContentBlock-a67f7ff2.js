@@ -1,0 +1,1 @@
+import{D as n}from"./vendor-react-c45e89b7.js";import{aA as s,P as m}from"./main-245b1908.js";const i=({title:e,children:t,...r})=>{const o=s.useStoreState(a=>a.server.data.name);return n(m,{title:`${e} | ${o}`,...r,children:t})};export{i as S};

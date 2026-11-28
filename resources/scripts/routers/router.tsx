@@ -103,9 +103,9 @@ const router = createBrowserRouter([
     {
         path: '/guides/pterodactyl',
         element: (
-            <div className='bg-black relative min-h-screen text-stone-100 selection:bg-blue-500/30'>
+            <div className='bg-black relative min-h-screen w-full overflow-x-clip text-stone-100 selection:bg-blue-500/30'>
                 <GlobalBackground />
-                <div className='relative z-10'>
+                <div className='relative z-10 w-full min-w-0'>
                     {lazyLoad(lazy(() => import('@/pages/guides/PterodactylGuidePage')))}
                 </div>
             </div>

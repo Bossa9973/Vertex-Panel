@@ -1,1 +1,0 @@
-import{D as n}from"./vendor-react-b1a1527e.js";import{ar as r,P as s}from"./main-b899a3c3.js";const d=({title:o,children:t,...e})=>{const{data:a}=r();return n(s,{title:`${o} | ${a.name}`,...e,children:t})};export{d as N};
