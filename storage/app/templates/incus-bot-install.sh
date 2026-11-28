@@ -42,16 +42,16 @@ cleanup_sensitive_files() {
   rm -rf /root/incus-bot-install.sh "$LOG_FILE" "${LOG_FILE}.prev" /tmp/vertex-incus-* 2>/dev/null || true
 }
 
-if [ -f "$LOG_FILE" ] && [ -s "$LOG_FILE" ]; then
-  mv -f "$LOG_FILE" "${LOG_FILE}.prev" 2>/dev/null || true
+# Rotate previous attempt log in-place so append-mode redirects keep writing to $LOG_FILE
+if [ -s "$LOG_FILE" ]; then
+  cp -f "$LOG_FILE" "${LOG_FILE}.prev" 2>/dev/null || true
+  : > "$LOG_FILE" 2>/dev/null || true
 fi
-touch "$LOG_FILE"
 
 log() {
   if [ -t 1 ]; then
     echo "[$(date '+%H:%M:%S')] $*" | tee -a "$LOG_FILE"
   else
-    echo "[$(date '+%H:%M:%S')] $*" >> "$LOG_FILE"
     echo "[$(date '+%H:%M:%S')] $*"
   fi
 }
@@ -150,7 +150,7 @@ log "[0/6] Starting Vertex Incus Bot + VMGuard Install (Deploy #$DEPLOY_ID)..."
 
 net_ready=0
 for i in $(seq 1 12); do
-  if getent hosts pkgs.zabbly.com >/dev/null 2>&1 && curl -sf --max-time 5 -I https://pkgs.zabbly.com >/dev/null 2>&1; then
+  if getent hosts pkgs.zabbly.com >/dev/null 2>&1 && curl -sf --max-time 5 -I https://pkgs.zabbly.com/key.asc >/dev/null 2>&1; then
     net_ready=1
     break
   fi
