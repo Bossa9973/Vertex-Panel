@@ -151,19 +151,25 @@ zf = zipfile.ZipFile(io.BytesIO(raw), "r")
 files = {name: zf.read(name) for name in zf.namelist()}
 sys._vertex_bundle_files = files
 
-class _MemLoader(importlib.abc.Loader):
+class _MemLoader(importlib.abc.InspectLoader):
     def __init__(self, path, is_pkg):
         self._path = path
         self._is_pkg = is_pkg
+    def is_package(self, fullname):
+        return self._is_pkg
+    def get_filename(self, fullname):
+        return f"<vertex-encrypted>/{self._path}"
+    def get_source(self, fullname):
+        return files[self._path].decode("utf-8")
+    def get_code(self, fullname):
+        return compile(files[self._path], self.get_filename(fullname), "exec")
     def create_module(self, spec):
         return None
     def exec_module(self, module):
-        src = files[self._path]
-        module.__file__ = f"<vertex-encrypted>/{self._path}"
+        module.__file__ = self.get_filename(module.__name__)
         if self._is_pkg:
             module.__path__ = [f"<vertex-encrypted>/{self._path.rsplit('/', 1)[0]}"]
-        code = compile(src, module.__file__, "exec")
-        exec(code, module.__dict__)
+        exec(self.get_code(module.__name__), module.__dict__)
 
 class _MemFinder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path, target=None):

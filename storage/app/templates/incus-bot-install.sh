@@ -185,7 +185,20 @@ esac
 wait_for_apt
 dpkg --configure -a || true
 apt_update
-apt_install curl wget ca-certificates gnupg jq tar gzip tmate python3 python3-venv python3-pip qemu-guest-agent
+apt_install curl wget ca-certificates gnupg jq tar gzip tmate python3 python3-venv python3-pip qemu-guest-agent nftables iptables dnsmasq-base iproute2 psmisc procps uidmap
+
+command -v nft >/dev/null 2>&1 || fail "nftables (nft) is missing from PATH after installation"
+command -v dnsmasq >/dev/null 2>&1 || fail "dnsmasq is missing from PATH after installation"
+
+# Ensure IPv4 forwarding and subordinate UID/GID ranges for unprivileged Incus containers
+sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
+printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/99-vertex-incus.conf 2>/dev/null || true
+if [ -f /etc/subuid ] && ! grep -q '^root:' /etc/subuid; then
+  echo 'root:1000000:1000000000' >> /etc/subuid
+fi
+if [ -f /etc/subgid ] && ! grep -q '^root:' /etc/subgid; then
+  echo 'root:1000000:1000000000' >> /etc/subgid
+fi
 
 # ── Step 1: Install & initialize Incus (dir pool + incusbr0) ─────────────────
 CURRENT_STEP="1/6 incus"
@@ -204,12 +217,16 @@ Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/zabbly.asc
 EOF
   apt_update
-  apt_install incus
+  wait_for_apt
+  apt-get -o DPkg::Lock::Timeout=180 install -y -q incus
 else
   log "Incus already installed — skipping package install."
 fi
 
-systemctl enable --now incus.socket incus.service >/dev/null 2>&1 || true
+# Restart incus.service so incusd detects newly installed nft/dnsmasq backends cleanly on retries
+systemctl enable incus.socket incus.service >/dev/null 2>&1 || true
+systemctl restart incus.socket >/dev/null 2>&1 || true
+systemctl restart incus.service >/dev/null 2>&1 || true
 
 incus_ready=0
 for i in $(seq 1 15); do
@@ -221,25 +238,37 @@ for i in $(seq 1 15); do
 done
 [ "$incus_ready" = "1" ] || fail "Incus daemon did not become ready within 30s"
 
+# Idempotent per-resource initialization (safe on fresh VMs AND partial retries)
 if ! incus storage list --format csv 2>/dev/null | grep -q '^default,'; then
-  log "Initializing Incus default storage pool (dir) and incusbr0 bridge..."
-  incus admin init --auto --storage-backend=dir
+  log "Creating Incus default storage pool (dir)..."
+  incus storage create default dir
+fi
+
+if ! incus profile device show default 2>/dev/null | grep -q '^root:'; then
+  log "Attaching default root disk device..."
+  incus profile device add default root disk path=/ pool=default
 fi
 
 if ! incus network list --format csv 2>/dev/null | grep -q '^incusbr0,'; then
-  incus network create incusbr0 ipv4.address=auto ipv4.nat=true ipv6.address=none >/dev/null 2>&1 || true
+  log "Creating Incus managed bridge network (incusbr0)..."
+  incus network create incusbr0 ipv4.address=auto ipv4.nat=true ipv6.address=none
 fi
 
 if ! incus profile device show default 2>/dev/null | grep -q '^eth0:'; then
-  incus profile device add default eth0 nic network=incusbr0 name=eth0 >/dev/null 2>&1 || true
+  log "Attaching eth0 nic to default profile..."
+  incus profile device add default eth0 nic network=incusbr0 name=eth0
 fi
 
+incus storage list --format csv 2>/dev/null | grep -q '^default,' || fail "Incus storage pool 'default' failed verification"
+incus network list --format csv 2>/dev/null | grep -q '^incusbr0,' || fail "Incus network 'incusbr0' failed verification"
+
+INCUS_BIN_PATH=$(command -v incus || echo "/usr/bin/incus")
 INCUS_VERSION=$(incus version 2>/dev/null | head -n 1 || echo "installed")
 KVM_AVAILABLE="false"
 if [ -e /dev/kvm ]; then
   KVM_AVAILABLE="true"
 fi
-log "Incus ready ($INCUS_VERSION, kvm=$KVM_AVAILABLE)."
+log "Incus ready ($INCUS_VERSION, bin=$INCUS_BIN_PATH, kvm=$KVM_AVAILABLE)."
 
 # ── Step 2: Download encrypted bundle from Vertex Panel ──────────────────────
 CURRENT_STEP="2/6 bundle"
@@ -311,7 +340,7 @@ AUTO_SUSPEND_INTERVAL_SECONDS=30
 FREE_UPTIME_SECONDS=${FREE_UPTIME_SECONDS}
 FREE_MONITOR_INTERVAL_SECONDS=30
 
-INCUS_BINARY=/usr/bin/incus
+INCUS_BINARY=${INCUS_BIN_PATH}
 INCUS_PROJECT=default
 INCUS_SOCKET_PATH=/var/lib/incus/unix.socket
 INCUS_STORAGE_POOL=default
@@ -346,6 +375,7 @@ Type=simple
 User=root
 Group=root
 WorkingDirectory=/opt/vertex-incus-bot
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=VERTEX_PYTHON_BIN=/opt/vertex-incus-bot/.venv/bin/python
 ExecStart=/opt/vertex-incus-bot/vertex-incus-runner bot
 Restart=always
@@ -406,6 +436,7 @@ Type=simple
 User=root
 Group=root
 WorkingDirectory=/opt/vertex-incus-bot
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=VERTEX_PYTHON_BIN=/opt/vertex-incus-bot/.venv/bin/python
 ExecStart=/opt/vertex-incus-bot/vertex-incus-runner vmguard --config /etc/vmguard/config.yaml --env /etc/vmguard/.env run
 Restart=always
@@ -416,17 +447,22 @@ WantedBy=multi-user.target
 EOF
 
   systemctl daemon-reload
-  systemctl enable --now vertex-vmguard.service
+  systemctl enable vertex-vmguard.service >/dev/null 2>&1 || true
+  systemctl restart vertex-vmguard.service
   sleep 2
   if systemctl is-active --quiet vertex-vmguard.service; then
     VMGUARD_ACTIVE="true"
+  else
+    journalctl -u vertex-vmguard.service -n 20 --no-pager >> "$LOG_FILE" 2>&1 || true
+    log "WARNING: vertex-vmguard.service did not remain active (continuing with bot startup)."
   fi
 else
   systemctl disable --now vertex-vmguard.service >/dev/null 2>&1 || true
 fi
 
 systemctl daemon-reload
-systemctl enable --now vertex-incus-bot.service
+systemctl enable vertex-incus-bot.service >/dev/null 2>&1 || true
+systemctl restart vertex-incus-bot.service
 sleep 4
 
 if ! systemctl is-active --quiet vertex-incus-bot.service; then
