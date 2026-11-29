@@ -25,4 +25,14 @@ dump.rdb
 .agents/mcp_config.json
 brag-output/
 tools/incus-bot-builder/src/
-tools/incus-bot-builder/build/
+tools/incus-bot-builder/build/
+
+# Nested website repository (tracked at github.com/Bossa9973/vertex-website)
+vertex-website/
+
+# Video & Coanimator raw assets and render projects
+raw/
+transcript/
+video-project/
+coanimator-project/
+
