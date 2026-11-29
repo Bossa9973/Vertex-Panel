@@ -95,6 +95,11 @@ class RouteServiceProvider extends ServiceProvider
                     ->group(base_path('routes/api-bot.php'));
             });
 
+            Route::prefix('api/public')
+                ->middleware(['api', 'throttle:60,1'])
+                ->as('public.')
+                ->group(base_path('routes/api-public.php'));
+
             Route::middleware(['api'])->group(function () {
                 Route::prefix('/api/eon')->group(function () {
                     Route::post('/login', [\Convoy\Http\Controllers\Api\EonIntegrationController::class, 'login'])
