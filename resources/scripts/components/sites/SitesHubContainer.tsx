@@ -4,7 +4,9 @@ import { Modal } from '@mantine/core'
 import {
     ArrowLeft,
     Check,
+    Clock,
     ExternalLink,
+    Eye,
     Globe,
     Inbox,
     LayoutTemplate,
@@ -15,6 +17,7 @@ import {
     Rocket,
     Save,
     Smartphone,
+    Sparkles,
     Trash2,
 } from 'lucide-react'
 import PageContentBlock from '@/components/elements/PageContentBlock'
@@ -31,6 +34,8 @@ import {
 } from '@/api/sites'
 import SchemaFormPanel from './SchemaFormPanel'
 import SiteLivePreview from './SiteLivePreview'
+import SiteThumbnailPreview from './SiteThumbnailPreview'
+import TemplatePreviewModal from './TemplatePreviewModal'
 import CustomDomainModal from './CustomDomainModal'
 import ShrinkmeUnlockModal from './ShrinkmeUnlockModal'
 import SubmissionsModal from './SubmissionsModal'
@@ -70,6 +75,7 @@ export default function SitesHubContainer() {
     const [domainModalSite, setDomainModalSite] = useState<UserSiteRecord | null>(null)
     const [submissionsSite, setSubmissionsSite] = useState<UserSiteRecord | null>(null)
     const [unlockModalSiteUuid, setUnlockModalSiteUuid] = useState<string | null>(null)
+    const [previewTemplate, setPreviewTemplate] = useState<SiteTemplateDefinition | null>(null)
 
     const loadOverview = async () => {
         setLoading(true)
@@ -540,39 +546,67 @@ export default function SitesHubContainer() {
                         </div>
 
                         {/* Available Templates Gallery */}
-                        <div className='space-y-3'>
-                            <h2 className='text-sm font-semibold uppercase tracking-wider text-neutral-400'>
-                                Available Templates
-                            </h2>
-                            <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
+                        <div className='space-y-4'>
+                            <div className='flex items-center justify-between'>
+                                <h2 className='text-sm font-semibold uppercase tracking-wider text-neutral-400'>
+                                    Available Templates
+                                </h2>
+                                <span className='text-xs text-neutral-500'>{templates.length} templates ready to customize</span>
+                            </div>
+                            <div className='grid gap-6 md:grid-cols-2 lg:grid-cols-3'>
                                 {templates.map(tpl => (
                                     <div
                                         key={tpl.id}
-                                        className='flex flex-col justify-between rounded-2xl border border-white/10 bg-neutral-900/50 p-5 space-y-4'
+                                        className='group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/50 transition hover:border-white/20 hover:bg-neutral-900/75'
                                     >
-                                        <div className='space-y-2'>
-                                            <div className='flex items-center justify-between gap-2'>
-                                                <span className='text-xs font-medium text-blue-400'>{tpl.category}</span>
-                                                {tpl.badge && (
-                                                    <span className='rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-neutral-300'>
-                                                        {tpl.badge}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <h3 className='text-base font-semibold text-white'>{tpl.name}</h3>
-                                            <p className='text-xs text-neutral-400 leading-relaxed'>{tpl.description}</p>
+                                        <div className='relative border-b border-white/10'>
+                                            <SiteThumbnailPreview templateId={tpl.id} config={tpl.defaults} />
+                                            {tpl.badge && (
+                                                <span className='absolute right-3 top-3 rounded-full border border-white/15 bg-black/75 px-2.5 py-0.5 text-[10px] font-medium text-neutral-200 backdrop-blur-md'>
+                                                    {tpl.badge}
+                                                </span>
+                                            )}
+                                            <button
+                                                type='button'
+                                                onClick={() => setPreviewTemplate(tpl)}
+                                                className='absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition group-hover:opacity-100'
+                                            >
+                                                <span className='inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-neutral-950/90 px-3.5 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md'>
+                                                    <Eye className='h-3.5 w-3.5 text-blue-400' />
+                                                    Live Preview
+                                                </span>
+                                            </button>
                                         </div>
-                                        <button
-                                            type='button'
-                                            onClick={() => {
-                                                setSelectedTemplateId(tpl.id)
-                                                setSelectedPresetId('')
-                                                setCreateModalOpen(true)
-                                            }}
-                                            className='w-full rounded-xl border border-white/10 bg-neutral-950 py-2 text-xs font-semibold text-white hover:border-blue-500/40 hover:bg-blue-600/15 transition'
-                                        >
-                                            Use Template
-                                        </button>
+
+                                        <div className='flex flex-1 flex-col justify-between p-5 space-y-4'>
+                                            <div className='space-y-1.5'>
+                                                <span className='text-xs font-medium text-blue-400'>{tpl.category}</span>
+                                                <h3 className='text-base font-semibold text-white'>{tpl.name}</h3>
+                                                <p className='text-xs text-neutral-400 leading-relaxed line-clamp-2'>{tpl.description}</p>
+                                            </div>
+                                            <div className='flex items-center gap-2'>
+                                                <button
+                                                    type='button'
+                                                    onClick={() => setPreviewTemplate(tpl)}
+                                                    className='inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-neutral-950 px-3 py-2 text-xs font-medium text-neutral-200 hover:border-white/25 hover:text-white transition'
+                                                >
+                                                    <Eye className='h-3.5 w-3.5' />
+                                                    <span>Preview</span>
+                                                </button>
+                                                <button
+                                                    type='button'
+                                                    onClick={() => {
+                                                        setSelectedTemplateId(tpl.id)
+                                                        setSelectedPresetId('')
+                                                        setCreateModalOpen(true)
+                                                    }}
+                                                    className='flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition'
+                                                >
+                                                    <Sparkles className='h-3.5 w-3.5' />
+                                                    <span>Use Template</span>
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -662,6 +696,16 @@ export default function SitesHubContainer() {
                     </button>
                 </form>
             </Modal>
+
+            <TemplatePreviewModal
+                template={previewTemplate}
+                onClose={() => setPreviewTemplate(null)}
+                onUseTemplate={(templateId, presetId) => {
+                    setSelectedTemplateId(templateId)
+                    setSelectedPresetId(presetId || '')
+                    setCreateModalOpen(true)
+                }}
+            />
 
             {domainModalSite && (
                 <CustomDomainModal

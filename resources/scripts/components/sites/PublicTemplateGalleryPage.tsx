@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Globe, LayoutTemplate, Loader2, Monitor, Smartphone } from 'lucide-react'
+import { ArrowRight, Eye, Globe, LayoutTemplate, Loader2, Monitor, Smartphone } from 'lucide-react'
 import { SiteTemplateDefinition, getPublicTemplates } from '@/api/sites'
 import { useStoreState } from '@/state'
 import SiteLivePreview from './SiteLivePreview'
+import SiteThumbnailPreview from './SiteThumbnailPreview'
 
 export default function PublicTemplateGalleryPage() {
     const navigate = useNavigate()
@@ -95,33 +96,44 @@ export default function PublicTemplateGalleryPage() {
                                     <div
                                         key={tpl.id}
                                         onClick={() => setPreviewTemplate(tpl)}
-                                        className={`cursor-pointer rounded-2xl border p-5 transition space-y-3 ${
+                                        className={`group cursor-pointer overflow-hidden rounded-2xl border transition ${
                                             selected
-                                                ? 'border-blue-500/50 bg-neutral-900/90 shadow-lg shadow-blue-950/30'
-                                                : 'border-white/10 bg-neutral-950/70 hover:border-white/20'
+                                                ? 'border-blue-500/60 bg-neutral-900/90 shadow-lg shadow-blue-950/30'
+                                                : 'border-white/10 bg-neutral-950/70 hover:border-white/25'
                                         }`}
                                     >
-                                        <div className='flex items-center justify-between'>
-                                            <span className='text-[11px] font-medium text-blue-400'>{tpl.category}</span>
-                                            {tpl.badge && (
-                                                <span className='rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-neutral-300'>
-                                                    {tpl.badge}
-                                                </span>
-                                            )}
+                                        <div className='relative border-b border-white/10'>
+                                            <SiteThumbnailPreview templateId={tpl.id} config={tpl.defaults} />
+                                            <div className='absolute right-3 top-3 flex items-center gap-1.5'>
+                                                {tpl.badge && (
+                                                    <span className='rounded-full border border-white/15 bg-black/75 px-2.5 py-0.5 text-[10px] font-medium text-neutral-200 backdrop-blur-md'>
+                                                        {tpl.badge}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className='absolute bottom-2.5 left-3 flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-medium text-neutral-200 backdrop-blur-md'>
+                                                <Eye className='h-3 w-3 text-blue-400' />
+                                                <span>{selected ? 'Previewing' : 'Click to Preview'}</span>
+                                            </div>
                                         </div>
-                                        <h2 className='text-base font-semibold'>{tpl.name}</h2>
-                                        <p className='text-xs text-neutral-400'>{tpl.description}</p>
-                                        <button
-                                            type='button'
-                                            onClick={e => {
-                                                e.stopPropagation()
-                                                handleUseTemplate(tpl.id)
-                                            }}
-                                            className='inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2 text-xs font-semibold text-white hover:bg-blue-500'
-                                        >
-                                            <span>Use This Template</span>
-                                            <ArrowRight className='h-3.5 w-3.5' />
-                                        </button>
+                                        <div className='p-4 space-y-2.5'>
+                                            <div className='flex items-center justify-between'>
+                                                <span className='text-[11px] font-medium text-blue-400'>{tpl.category}</span>
+                                            </div>
+                                            <h2 className='text-base font-semibold text-white'>{tpl.name}</h2>
+                                            <p className='text-xs text-neutral-400 line-clamp-2'>{tpl.description}</p>
+                                            <button
+                                                type='button'
+                                                onClick={e => {
+                                                    e.stopPropagation()
+                                                    handleUseTemplate(tpl.id)
+                                                }}
+                                                className='inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition'
+                                            >
+                                                <span>Use This Template</span>
+                                                <ArrowRight className='h-3.5 w-3.5' />
+                                            </button>
+                                        </div>
                                     </div>
                                 )
                             })}
