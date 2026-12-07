@@ -3,6 +3,9 @@ import { SiteRuntimePayload, TemplateSchema } from './shared/types'
 import starterSchema from './starter-showcase/schema.json'
 import starterDefaults from './starter-showcase/defaults.json'
 import { StarterShowcaseTemplate } from './starter-showcase/StarterShowcaseTemplate'
+import eclipseSchema from './eclipse-hosting/schema.json'
+import eclipseDefaults from './eclipse-hosting/defaults.json'
+import { EclipseHostingTemplate } from './eclipse-hosting/EclipseHostingTemplate'
 
 export interface RegisteredTemplateEntry {
   schema: TemplateSchema
@@ -15,6 +18,11 @@ export const TEMPLATE_REGISTRY: Record<string, RegisteredTemplateEntry> = {
     schema: starterSchema as TemplateSchema,
     defaults: starterDefaults as Record<string, any>,
     Component: StarterShowcaseTemplate,
+  },
+  'eclipse-hosting': {
+    schema: eclipseSchema as TemplateSchema,
+    defaults: eclipseDefaults as Record<string, any>,
+    Component: EclipseHostingTemplate,
   },
 }
 

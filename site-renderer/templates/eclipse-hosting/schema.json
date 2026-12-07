@@ -1,0 +1,607 @@
+{
+  "id": "eclipse-hosting",
+  "name": "Eclipse Game Hosting",
+  "category": "Game Hosting & VPS",
+  "description": "High-contrast obsidian game hosting storefront with spotlight hero, partner marquee, domain TLD finder, searchable game catalog, interactive global ping map, competitor comparison table, reviews carousel, blog filter, countdown CTA, and Turnstile contact form.",
+  "badge": "New",
+  "groups": [
+    { "id": "brand", "label": "Brand & Theme" },
+    { "id": "hero", "label": "Header & Hero" },
+    { "id": "catalog", "label": "Games & Comparison" },
+    { "id": "sections", "label": "Domain, Map & Features" },
+    { "id": "community", "label": "Reviews, Blog & Promo" },
+    { "id": "faq_contact", "label": "FAQ, Contact & SEO" }
+  ],
+  "fields": [
+    {
+      "key": "brand.name",
+      "label": "Brand / Host Name",
+      "type": "text",
+      "group": "brand",
+      "required": true,
+      "maxLength": 60,
+      "placeholder": "DezerX Eclipse"
+    },
+    {
+      "key": "brand.tagline",
+      "label": "Footer Brand Description",
+      "type": "textarea",
+      "group": "brand",
+      "maxLength": 200
+    },
+    {
+      "key": "brand.logoUrl",
+      "label": "Brand Logo Image",
+      "type": "image",
+      "group": "brand",
+      "help": "Leave blank to use the bundled Eclipse logo, or upload/paste an image URL."
+    },
+    {
+      "key": "theme.mode",
+      "label": "Color Mode",
+      "type": "select",
+      "group": "brand",
+      "options": [
+        { "label": "Obsidian Dark", "value": "dark" },
+        { "label": "Clean Light", "value": "light" }
+      ]
+    },
+    {
+      "key": "theme.preset",
+      "label": "Color Preset",
+      "type": "select",
+      "group": "brand",
+      "options": [
+        { "label": "Monochrome White", "value": "default" },
+        { "label": "Cyan Electric", "value": "cyan" },
+        { "label": "Amber Gold", "value": "amber" },
+        { "label": "Violet Pulse", "value": "violet" },
+        { "label": "Emerald", "value": "green" },
+        { "label": "Crimson", "value": "red" },
+        { "label": "Rose Pink", "value": "pink" },
+        { "label": "Teal", "value": "teal" },
+        { "label": "Custom Accent Hex", "value": "custom" }
+      ]
+    },
+    {
+      "key": "theme.accentColor",
+      "label": "Custom Accent Color",
+      "type": "color",
+      "group": "brand",
+      "help": "Applied when Color Preset is set to Custom Accent Hex."
+    },
+    {
+      "key": "coupon.enabled",
+      "label": "Show Top Promo Coupon Bar",
+      "type": "boolean",
+      "group": "brand"
+    },
+    {
+      "key": "coupon.text",
+      "label": "Promo Bar Text",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 120
+    },
+    {
+      "key": "coupon.code",
+      "label": "Coupon Code",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 32
+    },
+    {
+      "key": "coupon.dismissible",
+      "label": "Allow Dismissing Promo Bar",
+      "type": "boolean",
+      "group": "brand"
+    },
+
+    {
+      "key": "nav.ctaLabel",
+      "label": "Navbar Primary CTA Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 32
+    },
+    {
+      "key": "nav.ctaUrl",
+      "label": "Navbar Primary CTA Link",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "nav.discordUrl",
+      "label": "Discord Invite URL",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "hero.spotlightEnabled",
+      "label": "Show Top Hero Spotlight Banner",
+      "type": "boolean",
+      "group": "hero"
+    },
+    {
+      "key": "hero.spotlightTitle",
+      "label": "Spotlight Banner Title",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 60
+    },
+    {
+      "key": "hero.spotlightCtaLabel",
+      "label": "Spotlight Button Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 24
+    },
+    {
+      "key": "hero.spotlightCtaUrl",
+      "label": "Spotlight Button Link",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "hero.spotlightImageUrl",
+      "label": "Spotlight Banner Image",
+      "type": "image",
+      "group": "hero"
+    },
+    {
+      "key": "hero.headline",
+      "label": "Hero Headline",
+      "type": "text",
+      "group": "hero",
+      "required": true,
+      "maxLength": 120
+    },
+    {
+      "key": "hero.subheadline",
+      "label": "Hero Subheadline",
+      "type": "textarea",
+      "group": "hero",
+      "maxLength": 320
+    },
+    {
+      "key": "hero.ctaLabel",
+      "label": "Hero Primary CTA Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 32
+    },
+    {
+      "key": "hero.ctaUrl",
+      "label": "Hero Primary CTA Link",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "hero.secondaryCtaLabel",
+      "label": "Hero Secondary Link Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 32
+    },
+    {
+      "key": "hero.secondaryCtaUrl",
+      "label": "Hero Secondary Link URL",
+      "type": "url",
+      "group": "hero"
+    },
+
+    {
+      "key": "gamesSection.enabled",
+      "label": "Show Games Catalog Section",
+      "type": "boolean",
+      "group": "catalog"
+    },
+    {
+      "key": "gamesSection.title",
+      "label": "Games Section Title",
+      "type": "text",
+      "group": "catalog",
+      "maxLength": 80
+    },
+    {
+      "key": "gamesSection.subtitle",
+      "label": "Games Section Subtitle",
+      "type": "textarea",
+      "group": "catalog",
+      "maxLength": 200
+    },
+    {
+      "key": "games",
+      "label": "Supported Games",
+      "type": "list",
+      "group": "catalog",
+      "minItems": 1,
+      "maxItems": 12,
+      "itemLabelKey": "name",
+      "itemFields": [
+        { "key": "name", "label": "Game Name", "type": "text", "required": true, "maxLength": 48 },
+        { "key": "description", "label": "Hover Subtitle", "type": "text", "maxLength": 120 },
+        { "key": "category", "label": "Category", "type": "select", "options": [
+          { "label": "Sandbox", "value": "sandbox" },
+          { "label": "Survival", "value": "survival" },
+          { "label": "FPS", "value": "fps" },
+          { "label": "RPG", "value": "rpg" }
+        ]},
+        { "key": "price", "label": "Starting Price Label", "type": "text", "maxLength": 24 },
+        { "key": "imageUrl", "label": "Card Banner Image", "type": "image" },
+        { "key": "ctaUrl", "label": "Order Link", "type": "url" }
+      ]
+    },
+    {
+      "key": "comparisonSection.enabled",
+      "label": "Show Speed & Value Comparison Table",
+      "type": "boolean",
+      "group": "catalog"
+    },
+    {
+      "key": "comparisonSection.title",
+      "label": "Comparison Heading",
+      "type": "text",
+      "group": "catalog",
+      "maxLength": 80
+    },
+    {
+      "key": "comparisonSection.subtitle",
+      "label": "Comparison Subtitle",
+      "type": "textarea",
+      "group": "catalog",
+      "maxLength": 280
+    },
+    {
+      "key": "competitors",
+      "label": "Provider Comparison Rows",
+      "type": "list",
+      "group": "catalog",
+      "minItems": 1,
+      "maxItems": 8,
+      "itemLabelKey": "provider",
+      "itemFields": [
+        { "key": "provider", "label": "Provider Name", "type": "text", "required": true, "maxLength": 48 },
+        { "key": "price", "label": "Price Label", "type": "text", "required": true, "maxLength": 24 },
+        { "key": "cpu", "label": "Processor", "type": "text", "maxLength": 48 },
+        { "key": "cpuBrand", "label": "CPU Icon", "type": "select", "options": [
+          { "label": "AMD", "value": "amd" },
+          { "label": "Intel", "value": "intel" }
+        ]},
+        { "key": "storage", "label": "Storage", "type": "text", "maxLength": 32 },
+        { "key": "support247", "label": "24/7 Support Included", "type": "boolean" },
+        { "key": "ddosProtection", "label": "DDoS Protection Included", "type": "boolean" },
+        { "key": "isBest", "label": "Highlight as Best", "type": "boolean" },
+        { "key": "logoUrl", "label": "Provider Logo", "type": "image" }
+      ]
+    },
+
+    {
+      "key": "domainSection.enabled",
+      "label": "Show Domain Registration Band",
+      "type": "boolean",
+      "group": "sections"
+    },
+    {
+      "key": "domainSection.title",
+      "label": "Domain Band Heading",
+      "type": "text",
+      "group": "sections",
+      "maxLength": 80
+    },
+    {
+      "key": "domainSection.subtitle",
+      "label": "Domain Band Subtitle",
+      "type": "textarea",
+      "group": "sections",
+      "maxLength": 180
+    },
+    {
+      "key": "domainSection.tlds",
+      "label": "TLD Pills",
+      "type": "string_list",
+      "group": "sections",
+      "maxItems": 8,
+      "maxLength": 12
+    },
+    {
+      "key": "locationsSection.enabled",
+      "label": "Show Global Server Map",
+      "type": "boolean",
+      "group": "sections"
+    },
+    {
+      "key": "locationsSection.title",
+      "label": "Locations Heading",
+      "type": "text",
+      "group": "sections",
+      "maxLength": 80
+    },
+    {
+      "key": "locationsSection.subtitle",
+      "label": "Locations Subtitle",
+      "type": "textarea",
+      "group": "sections",
+      "maxLength": 200
+    },
+    {
+      "key": "locations",
+      "label": "Server Locations",
+      "type": "list",
+      "group": "sections",
+      "minItems": 0,
+      "maxItems": 8,
+      "itemLabelKey": "country",
+      "itemFields": [
+        { "key": "country", "label": "Country / Region", "type": "text", "required": true, "maxLength": 40 },
+        { "key": "name", "label": "Node Name", "type": "text", "maxLength": 48 },
+        { "key": "codeName", "label": "Node Code", "type": "text", "maxLength": 24 },
+        { "key": "ipAddress", "label": "IP Address", "type": "text", "maxLength": 32 },
+        { "key": "cpu", "label": "CPU", "type": "text", "maxLength": 40 },
+        { "key": "ram", "label": "RAM", "type": "text", "maxLength": 24 },
+        { "key": "flagKey", "label": "Flag", "type": "select", "options": [
+          { "label": "Germany (DE)", "value": "de" },
+          { "label": "United States (US)", "value": "us" },
+          { "label": "Singapore (SG)", "value": "sg" },
+          { "label": "Australia (AU)", "value": "au" }
+        ]},
+        { "key": "pingLabel", "label": "Typical Ping (ms)", "type": "text", "maxLength": 16 }
+      ]
+    },
+    {
+      "key": "featuresSection.enabled",
+      "label": "Show Infrastructure Feature Cards",
+      "type": "boolean",
+      "group": "sections"
+    },
+    {
+      "key": "features",
+      "label": "Feature Cards",
+      "type": "list",
+      "group": "sections",
+      "minItems": 0,
+      "maxItems": 9,
+      "itemLabelKey": "title",
+      "itemFields": [
+        { "key": "title", "label": "Feature Title", "type": "text", "required": true, "maxLength": 48 },
+        { "key": "description", "label": "Description", "type": "textarea", "maxLength": 180 },
+        { "key": "icon", "label": "Icon", "type": "select", "options": [
+          { "label": "Control Panel", "value": "panel" },
+          { "label": "DDoS Shield", "value": "ddos" },
+          { "label": "Performance", "value": "performance" },
+          { "label": "24/7 Support", "value": "support" },
+          { "label": "Hardware Security", "value": "secure" },
+          { "label": "Global Network", "value": "network" }
+        ]},
+        { "key": "highlighted", "label": "Highlight With Stars", "type": "boolean" }
+      ]
+    },
+
+    {
+      "key": "reviewsSection.enabled",
+      "label": "Show Customer Reviews Carousel",
+      "type": "boolean",
+      "group": "community"
+    },
+    {
+      "key": "reviewsSection.title",
+      "label": "Reviews Heading",
+      "type": "text",
+      "group": "community",
+      "maxLength": 60
+    },
+    {
+      "key": "reviewsSection.subtitle",
+      "label": "Reviews Subtitle",
+      "type": "textarea",
+      "group": "community",
+      "maxLength": 160
+    },
+    {
+      "key": "reviews",
+      "label": "Testimonials",
+      "type": "list",
+      "group": "community",
+      "minItems": 0,
+      "maxItems": 10,
+      "itemLabelKey": "author",
+      "itemFields": [
+        { "key": "author", "label": "Author Name", "type": "text", "required": true, "maxLength": 48 },
+        { "key": "role", "label": "Role / Community", "type": "text", "maxLength": 60 },
+        { "key": "quote", "label": "Quote", "type": "textarea", "required": true, "maxLength": 320 }
+      ]
+    },
+    {
+      "key": "blogSection.enabled",
+      "label": "Show Blog / Guides Section",
+      "type": "boolean",
+      "group": "community"
+    },
+    {
+      "key": "blogSection.title",
+      "label": "Blog Heading",
+      "type": "text",
+      "group": "community",
+      "maxLength": 80
+    },
+    {
+      "key": "blogSection.subtitle",
+      "label": "Blog Subtitle",
+      "type": "textarea",
+      "group": "community",
+      "maxLength": 180
+    },
+    {
+      "key": "blogPosts",
+      "label": "Blog Articles",
+      "type": "list",
+      "group": "community",
+      "minItems": 0,
+      "maxItems": 9,
+      "itemLabelKey": "title",
+      "itemFields": [
+        { "key": "title", "label": "Article Title", "type": "text", "required": true, "maxLength": 100 },
+        { "key": "category", "label": "Category", "type": "select", "options": [
+          { "label": "Guides", "value": "Guides" },
+          { "label": "Security", "value": "Security" },
+          { "label": "Updates", "value": "Updates" }
+        ]},
+        { "key": "date", "label": "Publish Date", "type": "text", "maxLength": 24 },
+        { "key": "readTime", "label": "Read Time", "type": "text", "maxLength": 24 },
+        { "key": "excerpt", "label": "Summary", "type": "textarea", "maxLength": 220 },
+        { "key": "author", "label": "Author", "type": "text", "maxLength": 40 },
+        { "key": "imageUrl", "label": "Cover Image", "type": "image" },
+        { "key": "url", "label": "Article Link", "type": "url" }
+      ]
+    },
+    {
+      "key": "ctaBand.enabled",
+      "label": "Show Bottom Switch CTA Band",
+      "type": "boolean",
+      "group": "community"
+    },
+    {
+      "key": "ctaBand.title",
+      "label": "CTA Heading",
+      "type": "text",
+      "group": "community",
+      "maxLength": 60
+    },
+    {
+      "key": "ctaBand.subtitle",
+      "label": "CTA Subtitle",
+      "type": "textarea",
+      "group": "community",
+      "maxLength": 200
+    },
+    {
+      "key": "ctaBand.badge",
+      "label": "Offer Headline",
+      "type": "text",
+      "group": "community",
+      "maxLength": 32
+    },
+    {
+      "key": "ctaBand.couponLabel",
+      "label": "Coupon Label",
+      "type": "text",
+      "group": "community",
+      "maxLength": 32
+    },
+    {
+      "key": "ctaBand.couponCode",
+      "label": "Coupon Code",
+      "type": "text",
+      "group": "community",
+      "maxLength": 32
+    },
+
+    {
+      "key": "faqsSection.title",
+      "label": "FAQ Heading",
+      "type": "text",
+      "group": "faq_contact",
+      "maxLength": 60
+    },
+    {
+      "key": "faqsSection.subtitle",
+      "label": "FAQ Subtitle",
+      "type": "textarea",
+      "group": "faq_contact",
+      "maxLength": 160
+    },
+    {
+      "key": "faqsSection.ctaLabel",
+      "label": "FAQ Button Label",
+      "type": "text",
+      "group": "faq_contact",
+      "maxLength": 32
+    },
+    {
+      "key": "faqsSection.ctaUrl",
+      "label": "FAQ Button Link",
+      "type": "url",
+      "group": "faq_contact"
+    },
+    {
+      "key": "faqs",
+      "label": "FAQ Items",
+      "type": "list",
+      "group": "faq_contact",
+      "minItems": 0,
+      "maxItems": 12,
+      "itemLabelKey": "question",
+      "itemFields": [
+        { "key": "question", "label": "Question", "type": "text", "required": true, "maxLength": 140 },
+        { "key": "answer", "label": "Answer", "type": "textarea", "required": true, "maxLength": 600 }
+      ]
+    },
+    {
+      "key": "contact.enabled",
+      "label": "Show Contact / Order Inquiry Form",
+      "type": "boolean",
+      "group": "faq_contact"
+    },
+    {
+      "key": "contact.title",
+      "label": "Contact Form Heading",
+      "type": "text",
+      "group": "faq_contact",
+      "maxLength": 80
+    },
+    {
+      "key": "contact.subtitle",
+      "label": "Contact Form Subtitle",
+      "type": "textarea",
+      "group": "faq_contact",
+      "maxLength": 200
+    },
+    {
+      "key": "contact.discordWebhookUrl",
+      "label": "Discord Webhook URL (Private — Never Exposed to Visitors)",
+      "type": "url",
+      "group": "faq_contact",
+      "help": "Stored securely in Cloudflare KV and used only by the Edge Worker on form submission."
+    },
+    {
+      "key": "footer.note",
+      "label": "Footer Copyright Text",
+      "type": "text",
+      "group": "faq_contact",
+      "maxLength": 120
+    },
+    {
+      "key": "footer.quote",
+      "label": "Footer Tagline Quote",
+      "type": "text",
+      "group": "faq_contact",
+      "maxLength": 100
+    },
+    {
+      "key": "footer.emailUrl",
+      "label": "Support Email (mailto:)",
+      "type": "url",
+      "group": "faq_contact"
+    },
+    {
+      "key": "seo.title",
+      "label": "Browser & SEO Title",
+      "type": "text",
+      "group": "faq_contact",
+      "maxLength": 70
+    },
+    {
+      "key": "seo.description",
+      "label": "Meta Description",
+      "type": "textarea",
+      "group": "faq_contact",
+      "maxLength": 160
+    },
+    {
+      "key": "seo.ogImageUrl",
+      "label": "Social Preview Image (OG)",
+      "type": "image",
+      "group": "faq_contact"
+    }
+  ]
+}

@@ -8,6 +8,15 @@
       "badge": "Starter",
       "schemaPath": "starter-showcase/schema.json",
       "defaultsPath": "starter-showcase/defaults.json"
+    },
+    {
+      "id": "eclipse-hosting",
+      "name": "Eclipse Game Hosting",
+      "category": "Game Hosting & VPS",
+      "description": "High-contrast obsidian game hosting storefront with spotlight hero, partner marquee, domain TLD finder, searchable game catalog, interactive global ping map, competitor comparison table, reviews carousel, blog filter, countdown CTA, and Turnstile contact form.",
+      "badge": "New",
+      "schemaPath": "eclipse-hosting/schema.json",
+      "defaultsPath": "eclipse-hosting/defaults.json"
     }
   ]
 }

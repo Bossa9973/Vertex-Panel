@@ -1,0 +1,353 @@
+{
+  "brand": {
+    "name": "DezerX Eclipse",
+    "tagline": "High-performance game hosting built for players who demand speed, stability, and total control.",
+    "logoUrl": ""
+  },
+  "theme": {
+    "mode": "dark",
+    "preset": "default",
+    "accentColor": "#137992"
+  },
+  "coupon": {
+    "enabled": true,
+    "text": "Get 10% off now using coupon code",
+    "code": "VOLTUS10",
+    "dismissible": true
+  },
+  "nav": {
+    "ctaLabel": "Get Started",
+    "ctaUrl": "https://discord.gg/mYb2kr37Fu",
+    "discordUrl": "https://discord.gg/UN4VVc2hWJ"
+  },
+  "hero": {
+    "spotlightEnabled": true,
+    "spotlightTitle": "VIEW HYTALE SERVERS",
+    "spotlightCtaLabel": "Learn More",
+    "spotlightCtaUrl": "#games",
+    "spotlightImageUrl": "",
+    "headline": "Build it, Host it. No interruptions.",
+    "subheadline": "High-performance game hosting built for players who demand speed, stability, and total control no lag, no limits.",
+    "ctaLabel": "Get Started",
+    "ctaUrl": "#games",
+    "secondaryCtaLabel": "View Prices",
+    "secondaryCtaUrl": "#comparison"
+  },
+  "gamesSection": {
+    "enabled": true,
+    "title": "Hundreds of Games",
+    "subtitle": "Host any games that comes to your mind here at Eclipse."
+  },
+  "games": [
+    {
+      "name": "Minecraft",
+      "description": "Minecraft",
+      "category": "sandbox",
+      "price": "$3/GB",
+      "imageUrl": "",
+      "ctaUrl": "#contact"
+    },
+    {
+      "name": "Rust",
+      "description": "Rust",
+      "category": "survival",
+      "price": "$3/GB",
+      "imageUrl": "",
+      "ctaUrl": "#contact"
+    },
+    {
+      "name": "Ark",
+      "description": "Ark",
+      "category": "survival",
+      "price": "$3/GB",
+      "imageUrl": "",
+      "ctaUrl": "#contact"
+    },
+    {
+      "name": "Hytale",
+      "description": "Hytale",
+      "category": "rpg",
+      "price": "$3/GB",
+      "imageUrl": "",
+      "ctaUrl": "#contact"
+    },
+    {
+      "name": "CSGO",
+      "description": "CSGO",
+      "category": "fps",
+      "price": "$3/GB",
+      "imageUrl": "",
+      "ctaUrl": "#contact"
+    },
+    {
+      "name": "Gmod",
+      "description": "Gmod",
+      "category": "sandbox",
+      "price": "$3/GB",
+      "imageUrl": "",
+      "ctaUrl": "#contact"
+    }
+  ],
+  "comparisonSection": {
+    "enabled": true,
+    "title": "Unmatched Speed, Incredible Value.",
+    "subtitle": "Experience powerhouse performance with our AMD Ryzen 9950X™ servers. Lightning-fast spin-ups, unbeatable uptime, and ultra low latency make every gaming session seamless all for just $3 per gigabyte."
+  },
+  "competitors": [
+    {
+      "provider": "DezerX Eclipse",
+      "price": "$3/GB",
+      "cpu": "AMD Ryzen™ 9 9950x",
+      "cpuBrand": "amd",
+      "storage": "NVMe SSD",
+      "support247": true,
+      "ddosProtection": true,
+      "isBest": true,
+      "logoUrl": ""
+    },
+    {
+      "provider": "Aplex Hosting",
+      "price": "$5/GB",
+      "cpu": "AMD Ryzen 5800X",
+      "cpuBrand": "amd",
+      "storage": "NVMe SSD",
+      "support247": true,
+      "ddosProtection": true,
+      "isBest": false,
+      "logoUrl": ""
+    },
+    {
+      "provider": "Bibsect Hosting",
+      "price": "$5/GB",
+      "cpu": "Intel Xeon E5-2643",
+      "cpuBrand": "intel",
+      "storage": "SATA SSD",
+      "support247": false,
+      "ddosProtection": true,
+      "isBest": false,
+      "logoUrl": ""
+    },
+    {
+      "provider": "Shlock Byte",
+      "price": "$6/GB",
+      "cpu": "Unknown Ryzen",
+      "cpuBrand": "amd",
+      "storage": "SATA SSD",
+      "support247": false,
+      "ddosProtection": false,
+      "isBest": false,
+      "logoUrl": ""
+    }
+  ],
+  "domainSection": {
+    "enabled": true,
+    "title": "Register Your Domain",
+    "subtitle": "Secure the perfect domain for your game server or community.",
+    "tlds": [".com", ".net", ".org", ".io", ".gg", ".dev"]
+  },
+  "locationsSection": {
+    "enabled": true,
+    "title": "Global Server Locations",
+    "subtitle": "Strategically placed servers worldwide for minimal latency and maximum performance."
+  },
+  "locations": [
+    {
+      "country": "Germany",
+      "name": "Berlin Server",
+      "codeName": "DE-BER-01",
+      "ipAddress": "192.168.1.1",
+      "cpu": "Intel Xeon E5",
+      "ram": "32GB",
+      "flagKey": "de",
+      "pingLabel": "24"
+    },
+    {
+      "country": "United States",
+      "name": "New York Server",
+      "codeName": "US-NYC-01",
+      "ipAddress": "192.168.1.3",
+      "cpu": "Intel Xeon E5",
+      "ram": "32GB",
+      "flagKey": "us",
+      "pingLabel": "38"
+    },
+    {
+      "country": "Singapore",
+      "name": "Singapore Server",
+      "codeName": "SG-SIN-01",
+      "ipAddress": "192.168.1.6",
+      "cpu": "Intel Xeon E5",
+      "ram": "32GB",
+      "flagKey": "sg",
+      "pingLabel": "92"
+    },
+    {
+      "country": "Australia",
+      "name": "Sydney Server",
+      "codeName": "AU-SYD-01",
+      "ipAddress": "192.168.1.7",
+      "cpu": "Intel Xeon E5",
+      "ram": "32GB",
+      "flagKey": "au",
+      "pingLabel": "148"
+    }
+  ],
+  "featuresSection": {
+    "enabled": true
+  },
+  "features": [
+    {
+      "title": "Instant Setup",
+      "description": "Get your server up and running in seconds. No complicated configurations.",
+      "icon": "panel",
+      "highlighted": false
+    },
+    {
+      "title": "DDoS Protection",
+      "description": "Enterprise protection keeps your server online and secure against any attack.",
+      "icon": "ddos",
+      "highlighted": true
+    },
+    {
+      "title": "99.9% Uptime",
+      "description": "Our redundant infrastructure ensures your server stays online.",
+      "icon": "performance",
+      "highlighted": false
+    },
+    {
+      "title": "24/7 Support",
+      "description": "Expert support team available around the clock to help with any issues.",
+      "icon": "support",
+      "highlighted": false
+    },
+    {
+      "title": "Powerful Hardware",
+      "description": "High-performance NVMe SSDs and latest-gen CPUs for lag-free gaming.",
+      "icon": "secure",
+      "highlighted": false
+    },
+    {
+      "title": "Global Locations",
+      "description": "Multiple data centers worldwide to ensure low latency for all players.",
+      "icon": "network",
+      "highlighted": false
+    }
+  ],
+  "reviewsSection": {
+    "enabled": true,
+    "title": "Reputable Servers.",
+    "subtitle": "See what our community has to say about their experience with Eclipse."
+  },
+  "reviews": [
+    {
+      "author": "Alex Johnson",
+      "role": "Minecraft Server Admin",
+      "quote": "“Eclipse has completely transformed our gaming experience. Zero lag, instant deployment, and their support team is incredibly responsive. Best hosting decision we've made!”"
+    },
+    {
+      "author": "Sarah Chen",
+      "role": "Rust Community Leader",
+      "quote": "“We switched from another provider and the difference is night and day. Server performance is rock solid and the control panel is intuitive. Highly recommend!”"
+    },
+    {
+      "author": "Marcus Williams",
+      "role": "Ark Tribe Owner",
+      "quote": "“Running a large Ark server requires serious hardware. Eclipse delivers on every front - performance, reliability, and excellent customer service.”"
+    },
+    {
+      "author": "Emily Rodriguez",
+      "role": "Valheim Guild Master",
+      "quote": "“Our guild has been with Eclipse for over a year now. The uptime is incredible and mod support is seamless. Wouldn't host anywhere else!”"
+    },
+    {
+      "author": "David Kim",
+      "role": "Terraria Server Host",
+      "quote": "“Affordable pricing without compromising on quality. Setup was a breeze and my players have noticed the improved performance immediately.”"
+    }
+  ],
+  "blogSection": {
+    "enabled": true,
+    "title": "Latest from Our Blog",
+    "subtitle": "Stay updated with tutorials, tips, and news about game server hosting"
+  },
+  "blogPosts": [
+    {
+      "title": "Getting Started with Minecraft Server Hosting",
+      "category": "Guides",
+      "date": "Jan 15, 2025",
+      "readTime": "6 min read",
+      "excerpt": "Learn how to set up your first Minecraft server and customize it for your friends.",
+      "author": "Anthony S",
+      "imageUrl": "",
+      "url": "#"
+    },
+    {
+      "title": "Top 100 Minecraft Plugins for 2025",
+      "category": "Guides",
+      "date": "Jan 12, 2025",
+      "readTime": "7 min read",
+      "excerpt": "Discover the best plugins to enhance your Minecraft server experience this year.",
+      "author": "Mike Tyson",
+      "imageUrl": "",
+      "url": "#"
+    },
+    {
+      "title": "How to defend yourself from a DDoS attack",
+      "category": "Security",
+      "date": "Jan 10, 2025",
+      "readTime": "4 min read",
+      "excerpt": "Why DDoS protection is crucial for your game server and how it works.",
+      "author": "Kevine Levrone",
+      "imageUrl": "",
+      "url": "#"
+    }
+  ],
+  "ctaBand": {
+    "enabled": true,
+    "title": "Make The Switch",
+    "subtitle": "Join thousands of gamers who switched to faster, more reliable hosting. Experience the difference today.",
+    "badge": "SAVE 10%",
+    "couponLabel": "USE COUPON CODE",
+    "couponCode": "WELCOME10"
+  },
+  "faqsSection": {
+    "title": "Frequently Asked Questions",
+    "subtitle": "Everything you need to know about our game hosting services.",
+    "ctaLabel": "Contact Support",
+    "ctaUrl": "#contact"
+  },
+  "faqs": [
+    {
+      "question": "What games do you support?",
+      "answer": "We support a wide range of popular games including Minecraft, Rust, Ark, Valheim, CSGO, Terraria, Team Fortress 2, Gmod, and many more. Our platform is constantly expanding to include new titles."
+    },
+    {
+      "question": "How quickly can I get my server up and running?",
+      "answer": "Your server is deployed instantly after purchase. Within minutes, you'll have full access to your control panel and can start configuring your server right away."
+    },
+    {
+      "question": "What kind of support do you offer?",
+      "answer": "We provide 24/7 support through our ticket system and live chat. Our team of experienced technicians is always ready to help you with any issues or questions you may have."
+    },
+    {
+      "question": "Can I upgrade my server later?",
+      "answer": "Yes, you can upgrade your server at any time through your control panel. Upgrades are applied instantly without any data loss or downtime."
+    }
+  ],
+  "contact": {
+    "enabled": true,
+    "title": "Need a custom server setup?",
+    "subtitle": "Send us a message and our infrastructure team will reply promptly.",
+    "discordWebhookUrl": ""
+  },
+  "footer": {
+    "note": "© 2026 DezerX Eclipse. All rights reserved.",
+    "quote": "Reimagine how the world plays.",
+    "emailUrl": "mailto:support@dezerx.com"
+  },
+  "seo": {
+    "title": "EclipseTemplate - Game Hosting, VPS & Dedicated Servers",
+    "description": "Premium game hosting, VPS & dedicated servers. High-performance infrastructure with 99.9% uptime, DDoS protection & 24/7 support.",
+    "ogImageUrl": ""
+  }
+}
