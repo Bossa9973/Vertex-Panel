@@ -34,8 +34,7 @@ import {
   VerticalSideGlowLine,
 } from './eclipseIcons'
 
-import logoDezerxImg from './assets/logo-dezerx.png'
-import logoCircleImg from './assets/logo.png'
+import yourhostLogoSvg from './assets/yourhost-logo.svg'
 import hytaleHeroImg from './assets/hytale-hero.webp'
 import globeImg from './assets/globe.png'
 
@@ -197,7 +196,7 @@ const GAME_IMAGE_FALLBACKS = [
 const BLOG_IMAGE_FALLBACKS = [blog1Img, blog2Img, blog3Img]
 
 const COMPETITOR_LOGO_FALLBACKS = [
-  logoCircleImg,
+  yourhostLogoSvg,
   apexSvg,
   bisectSvg,
   shockbyteImg,
@@ -423,7 +422,7 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
   }, [runtime.previewMode])
 
   const handleCopyCoupon = () => {
-    const code = String(coupon.code || 'VOLTUS10')
+    const code = String(coupon.code || 'WELCOME10')
     try {
       navigator.clipboard?.writeText(code)
     } catch {
@@ -517,7 +516,7 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
   )
 
   const currencySymbol = currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : '$'
-  const logoSrc = resolveAsset(brand.logoUrl, logoDezerxImg)
+  const logoSrc = resolveAsset(brand.logoUrl, yourhostLogoSvg)
   const spotlightImgSrc = resolveAsset(hero.spotlightImageUrl, hytaleHeroImg)
   const tlds: string[] = Array.isArray(domainSection.tlds)
     ? domainSection.tlds
@@ -650,7 +649,7 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
                       onClick={handleCopyCoupon}
                       className="px-2.5 py-1 tpl-eclipse-surface-hi tpl-eclipse-text-primary font-semibold text-xs md:text-sm rounded-2xl hover:opacity-90 transition-all duration-200 cursor-pointer"
                     >
-                      {couponCopied ? 'Copied!' : coupon.code || 'VOLTUS10'}
+                      {couponCopied ? 'Copied!' : coupon.code || 'WELCOME10'}
                     </button>
                   </div>
                   {coupon.dismissible !== false && (
@@ -675,7 +674,7 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
                 <a href="#top" className="inline-flex items-center gap-2">
                   <img
                     src={logoSrc}
-                    alt={brand.name || 'Eclipse Logo'}
+                    alt={brand.name || 'YourHost Logo'}
                     width={32}
                     height={32}
                     className="w-8 h-8 object-contain rounded"
@@ -1097,7 +1096,7 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
                     {gamesSection.title || 'Hundreds of Games'}
                   </h2>
                   <p className="tpl-eclipse-text-muted text-base md:text-lg max-w-xl">
-                    {gamesSection.subtitle || 'Host any games that comes to your mind here at Eclipse.'}
+                    {gamesSection.subtitle || 'Host any game that comes to your mind here at YourHost.'}
                   </p>
                 </div>
 
@@ -1654,7 +1653,7 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
                     {reviewsSection.title || 'Reputable Servers.'}
                   </h2>
                   <p className="tpl-eclipse-text-muted text-base md:text-lg max-w-xl mx-auto">
-                    {reviewsSection.subtitle || 'See what our community has to say about their experience with Eclipse.'}
+                    {reviewsSection.subtitle || 'See what our community has to say about their experience with YourHost.'}
                   </p>
                 </div>
 
@@ -1994,9 +1993,9 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
               <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 mb-12">
                 <div className="col-span-2 md:col-span-4 lg:col-span-1 mb-4 lg:mb-0">
                   <a className="inline-flex items-center gap-3 mb-4" href="#top">
-                    <img src={logoSrc} alt={brand.name || 'Eclipse Logo'} width={32} height={32} className="w-8 h-8 object-contain rounded" />
+                    <img src={logoSrc} alt={brand.name || 'YourHost Logo'} width={32} height={32} className="w-8 h-8 object-contain rounded" />
                     <span className="text-2xl font-bold tpl-eclipse-gradient-heading">
-                      {brand.name || 'DezerX Eclipse'}
+                      {brand.name || 'YourHost'}
                     </span>
                   </a>
                   <p className="tpl-eclipse-text-muted text-sm leading-relaxed mb-6 max-w-xs">
@@ -2004,26 +2003,30 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
                       'High-performance game hosting built for players who demand speed, stability, and total control.'}
                   </p>
                   <div className="flex items-center gap-4">
-                    <a
-                      aria-label="Discord"
-                      href={sanitizeSafeUrl(nav.discordUrl || 'https://discord.gg/UN4VVc2hWJ')}
-                      className="p-2 rounded-lg tpl-eclipse-surface hover:opacity-80 transition-colors"
-                    >
-                      <DiscordIcon className="text-lg tpl-eclipse-text-secondary" />
-                    </a>
+                    {sanitizeSafeUrl(nav.discordUrl) !== '#' && (
+                      <a
+                        aria-label="Discord"
+                        href={sanitizeSafeUrl(nav.discordUrl)}
+                        className="p-2 rounded-lg tpl-eclipse-surface hover:opacity-80 transition-colors"
+                      >
+                        <DiscordIcon className="text-lg tpl-eclipse-text-secondary" />
+                      </a>
+                    )}
                     <a aria-label="Twitter" href="#top" className="p-2 rounded-lg tpl-eclipse-surface hover:opacity-80 transition-colors">
                       <TwitterIcon className="text-lg tpl-eclipse-text-secondary" />
                     </a>
                     <a aria-label="GitHub" href="#top" className="p-2 rounded-lg tpl-eclipse-surface hover:opacity-80 transition-colors">
                       <GitHubIcon className="text-lg tpl-eclipse-text-secondary" />
                     </a>
-                    <a
-                      aria-label="Email"
-                      href={sanitizeSafeUrl(footer.emailUrl || 'mailto:support@dezerx.com')}
-                      className="p-2 rounded-lg tpl-eclipse-surface hover:opacity-80 transition-colors"
-                    >
-                      <EmailIcon className="text-lg tpl-eclipse-text-secondary" />
-                    </a>
+                    {sanitizeSafeUrl(footer.emailUrl) !== '#' && (
+                      <a
+                        aria-label="Email"
+                        href={sanitizeSafeUrl(footer.emailUrl)}
+                        className="p-2 rounded-lg tpl-eclipse-surface hover:opacity-80 transition-colors"
+                      >
+                        <EmailIcon className="text-lg tpl-eclipse-text-secondary" />
+                      </a>
+                    )}
                   </div>
                 </div>
 
@@ -2039,7 +2042,9 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
                 <div>
                   <h4 className="text-sm font-semibold uppercase tracking-wider mb-4">Company</h4>
                   <ul className="space-y-3">
-                    <li><a href={sanitizeSafeUrl(nav.discordUrl || 'https://discord.gg/UN4VVc2hWJ')} className="tpl-eclipse-text-muted text-sm hover:opacity-100">Discord</a></li>
+                    {sanitizeSafeUrl(nav.discordUrl) !== '#' && (
+                      <li><a href={sanitizeSafeUrl(nav.discordUrl)} className="tpl-eclipse-text-muted text-sm hover:opacity-100">Discord</a></li>
+                    )}
                     <li><a href="#features" className="tpl-eclipse-text-muted text-sm hover:opacity-100">Infrastructure</a></li>
                     <li><a href="#contact" className="tpl-eclipse-text-muted text-sm hover:opacity-100">Support</a></li>
                   </ul>
@@ -2056,7 +2061,7 @@ export const EclipseHostingTemplate: React.FC<Props> = ({ runtime }) => {
 
               <div className="pt-8 border-t tpl-eclipse-border flex flex-col md:flex-row items-center justify-between gap-4">
                 <p className="tpl-eclipse-text-muted opacity-60 text-sm">
-                  {footer.note || '© 2026 DezerX Eclipse. All rights reserved.'}
+                  {footer.note || '© 2026 YourHost. All rights reserved.'}
                 </p>
                 <p
                   title="Click for a new quote"

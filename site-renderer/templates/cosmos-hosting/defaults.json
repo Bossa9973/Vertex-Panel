@@ -1,0 +1,869 @@
+{
+  "brand": {
+    "name": "YourHost",
+    "tagline": "High-performance cloud, VPS, and dedicated hosting built for speed, reliability, and scale.",
+    "copyright": "© 2026 YourHost. All rights reserved.",
+    "logoUrl": ""
+  },
+  "theme": {
+    "mode": "dark",
+    "accentColor": "#a369f9"
+  },
+  "coupon": {
+    "enabled": true,
+    "text": "Get up to 10% off on all plans. Use code",
+    "code": "NEW10",
+    "dismissible": false
+  },
+  "nav": {
+    "orderLabel": "Order",
+    "orderUrl": "#pricing",
+    "discordUrl": "",
+    "supportUrl": "#view:knowledgebase"
+  },
+  "hero": {
+    "badgeEnabled": true,
+    "badgeText": "GET 50% OFF ALL VPS",
+    "badgeUrl": "#view:vps",
+    "headlineLine1": "Expert hosting,",
+    "headlineLine2": "built to outperform",
+    "subheadline": "Deploy high-performance VPS, dedicated servers, and web hosting in seconds with enterprise reliability and 24/7 support.",
+    "primaryCtaLabel": "View pricing",
+    "primaryCtaUrl": "#pricing",
+    "secondaryCtaLabel": "Our services",
+    "panelImageUrl": ""
+  },
+  "partnersSection": {
+    "enabled": true
+  },
+  "featuresSection": {
+    "enabled": true
+  },
+  "features": [
+    {
+      "title": "Constant Updates",
+      "description": "We provide constant updates to our hosting solutions, ensuring your website is always up to date and secure.",
+      "icon": "rocket"
+    },
+    {
+      "title": "Enhanced Security",
+      "description": "Our services include enhanced security features to protect your data.",
+      "icon": "shield"
+    },
+    {
+      "title": "24/7 Monitoring",
+      "description": "We monitor your services 24/7 to ensure maximum uptime.",
+      "icon": "user"
+    },
+    {
+      "title": "Fast Support",
+      "description": "We provide fast support to our hosting solutions.",
+      "icon": "headset"
+    }
+  ],
+  "supportCard": {
+    "title": "Experience the support you deserve, on every product",
+    "description": "We are a team of experienced hosting experts, dedicated to providing the best hosting solutions for your service. We are committed to ensuring your service is always running smoothly.",
+    "linkLabel": "Visit our knowledgebase",
+    "linkUrl": "#view:knowledgebase",
+    "imageUrl": "",
+    "primaryBtnLabel": "Order service",
+    "primaryBtnUrl": "#pricing",
+    "secondaryBtnLabel": "Visit blog",
+    "secondaryBtnUrl": "#view:blog"
+  },
+  "globeSection": {
+    "enabled": true,
+    "highlights": [
+      "Encryption to an enterprise standard",
+      "24/7 monitoring and support",
+      "Dedicated resources",
+      "Scalable solutions"
+    ],
+    "title": "Need something else?",
+    "paragraph1": "Need custom hardware allocations, private networking, or multi-region high availability tailored to your workload?",
+    "paragraph2": "Our infrastructure team designs dedicated clusters, BGP routing, and managed failover architectures built for predictable low-latency performance worldwide.",
+    "ctaLabel": "Contact Us",
+    "ctaUrl": "#view:contact-us"
+  },
+  "pricingSection": {
+    "enabled": true,
+    "title": "Select your plan",
+    "subtitle": "We have a plan for everyone, no matter what your needs are. View our plans and find the one that best suits you.",
+    "ticketUrl": ""
+  },
+  "plans": [
+    {
+      "category": "dedicated",
+      "tier": "budget",
+      "name": "Dedi 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "50",
+      "period": "/month",
+      "specs": "1 vCPU, 1 GB RAM, 20 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "dedicated",
+      "tier": "budget",
+      "name": "Dedi 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "60",
+      "period": "/month",
+      "specs": "2 vCPUs, 2 GB RAM, 40 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "dedicated",
+      "tier": "budget",
+      "name": "Dedi 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "70",
+      "period": "/month",
+      "specs": "2 vCPUs, 4 GB RAM, 60 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "dedicated",
+      "tier": "budget",
+      "name": "Dedi 6",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "90",
+      "period": "/month",
+      "specs": "2 vCPUs, 16 GB RAM, 100 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "dedicated",
+      "tier": "premium",
+      "name": "Dedi 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "150",
+      "period": "/month",
+      "specs": "1 vCPU, 1 GB RAM, 20 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "dedicated",
+      "tier": "premium",
+      "name": "Dedi 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "180",
+      "period": "/month",
+      "specs": "2 vCPUs, 2 GB RAM, 40 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "dedicated",
+      "tier": "premium",
+      "name": "Dedi 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "200",
+      "period": "/month",
+      "specs": "2 vCPUs, 4 GB RAM, 60 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "dedicated",
+      "tier": "premium",
+      "name": "Dedi 6",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "260",
+      "period": "/month",
+      "specs": "2 vCPUs, 16 GB RAM, 100 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "budget",
+      "name": "VPS 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "5",
+      "period": "/month",
+      "specs": "1 vCPU, 512 MB RAM, 10 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "budget",
+      "name": "VPS 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "10",
+      "period": "/month",
+      "specs": "1 vCPU, 1 GB RAM, 20 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "budget",
+      "name": "VPS 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "15",
+      "period": "/month",
+      "specs": "2 vCPUs, 2 GB RAM, 40 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "budget",
+      "name": "VPS 6",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "30",
+      "period": "/month",
+      "specs": "2 vCPUs, 4 GB RAM, 60 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "premium",
+      "name": "VPS 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "20",
+      "period": "/month",
+      "specs": "1 vCPU, 1 GB RAM, 20 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "premium",
+      "name": "VPS 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "30",
+      "period": "/month",
+      "specs": "2 vCPUs, 2 GB RAM, 40 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "premium",
+      "name": "VPS 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "40",
+      "period": "/month",
+      "specs": "2 vCPUs, 4 GB RAM, 60 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "vps",
+      "tier": "premium",
+      "name": "VPS 6",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "70",
+      "period": "/month",
+      "specs": "2 vCPUs, 16 GB RAM, 100 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "budget",
+      "name": "Colo 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "100",
+      "period": "/month",
+      "specs": "1 Rack Unit",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "budget",
+      "name": "Colo 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "110",
+      "period": "/month",
+      "specs": "2 Rack Units",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "budget",
+      "name": "Colo 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "120",
+      "period": "/month",
+      "specs": "2 Rack Units",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "budget",
+      "name": "Colo 6",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "150",
+      "period": "/month",
+      "specs": "3 Rack Units",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "premium",
+      "name": "Colo 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "200",
+      "period": "/month",
+      "specs": "1 Rack Unit",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "premium",
+      "name": "Colo 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "220",
+      "period": "/month",
+      "specs": "2 Rack Units",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "premium",
+      "name": "Colo 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "240",
+      "period": "/month",
+      "specs": "2 Rack Units",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "colocation",
+      "tier": "premium",
+      "name": "Colo 6",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "300",
+      "period": "/month",
+      "specs": "3 Rack Units",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "website-hosting",
+      "tier": "budget",
+      "name": "Web Hosting 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "5",
+      "period": "/month",
+      "specs": "1 vCPU, 512 MB RAM, 10 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "website-hosting",
+      "tier": "budget",
+      "name": "Web Hosting 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "10",
+      "period": "/month",
+      "specs": "1 vCPU, 1 GB RAM, 20 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "website-hosting",
+      "tier": "budget",
+      "name": "Web Hosting 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "15",
+      "period": "/month",
+      "specs": "2 vCPUs, 2 GB RAM, 40 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "website-hosting",
+      "tier": "budget",
+      "name": "Web Hosting 6",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "30",
+      "period": "/month",
+      "specs": "2 vCPUs, 4 GB RAM, 60 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "website-hosting",
+      "tier": "premium",
+      "name": "Web Hosting 1",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "20",
+      "period": "/month",
+      "specs": "1 vCPU, 1 GB RAM, 20 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "website-hosting",
+      "tier": "premium",
+      "name": "Web Hosting 2",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "30",
+      "period": "/month",
+      "specs": "2 vCPUs, 2 GB RAM, 40 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    },
+    {
+      "category": "website-hosting",
+      "tier": "premium",
+      "name": "Web Hosting 3",
+      "description": "Perfect for all types of businesses. Whether you’re just getting started, or already established.",
+      "price": "40",
+      "period": "/month",
+      "specs": "2 vCPUs, 4 GB RAM, 60 GB SSD",
+      "features": [
+        "24/7 Support",
+        "Free Backup",
+        "99.9% Uptime Guarantee",
+        "Customisable Options"
+      ],
+      "orderLabel": "Order this service",
+      "orderUrl": ""
+    }
+  ],
+  "reviewsSection": {
+    "enabled": true
+  },
+  "reviews": [
+    {
+      "row": "1",
+      "title": "Excellent uptime",
+      "quote": "I've been using this hosting service for over a year and haven't experienced a single minute of unexpected downtime.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Fantastic support",
+      "quote": "Their customer support is top-notch. They resolved my server migration question within minutes.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "User-friendly interface",
+      "quote": "The dashboard is very intuitive and easy to navigate even when configuring complex server rules.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Affordable pricing",
+      "quote": "Great value for the features offered. I switched from my old host and cut my monthly spend in half.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Fast loading times",
+      "quote": "My website and game panel load significantly faster since moving onto their NVMe nodes.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Reliable service",
+      "quote": "Zero packet loss and rock-solid routing across both US and European regions.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Great for developers",
+      "quote": "Full root access, instant OS reinstalls, and clean API controls make deployments effortless.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Easy migration",
+      "quote": "Moving our entire production cluster took less than an hour with their engineering team.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Highly recommended",
+      "quote": "Hands down the most dependable infrastructure provider we have worked with this year.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "1",
+      "title": "Great security features",
+      "quote": "I feel safe knowing my site is protected with their security suite and always-on DDoS filtering.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Flexible plans",
+      "quote": "I appreciate the variety of plans available. There's something for every workload and budget.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Excellent performance",
+      "quote": "My website's performance has improved noticeably under peak concurrent traffic.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Great documentation",
+      "quote": "The knowledgebase covers everything from initial DNS setup to firewall hardening.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Responsive support team",
+      "quote": "No canned replies—real engineers answer tickets 24/7 with actionable solutions.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Good backup options",
+      "quote": "Automated daily snapshots saved us during a bad plugin update. Restored in one click.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Great for e-commerce",
+      "quote": "Checkout speeds stayed under 200ms throughout our entire holiday traffic spike.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Customisable features",
+      "quote": "I can easily customise my server features to suit my exact resource requirements.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Great community",
+      "quote": "The community around this hosting service is very helpful and active on Discord.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Consistent updates",
+      "quote": "I appreciate that they regularly update their hardware stack and control panel.",
+      "author": "",
+      "avatarUrl": ""
+    },
+    {
+      "row": "2",
+      "title": "Overall satisfaction",
+      "quote": "I am very satisfied with my experience. I would not hesitate to host another project here.",
+      "author": "",
+      "avatarUrl": ""
+    }
+  ],
+  "blogSection": {
+    "enabled": true,
+    "title": "Read about us"
+  },
+  "blogPosts": [
+    {
+      "slug": "getting-started-with-hosting",
+      "title": "Getting Started with Hosting",
+      "excerpt": "Learn the basics of hosting and how to set up your first website.",
+      "content": "Setting up your first hosting environment does not have to be intimidating. Start by choosing the plan tier that matches your expected traffic, point your domain's A and AAAA records to your assigned server IP, and enable automated SSL certificates and daily backups from the panel.",
+      "imageUrl": ""
+    },
+    {
+      "slug": "optimising-hosting-performance",
+      "title": "Optimising Your Hosting Performance",
+      "excerpt": "Tips and tricks to improve your hosting speed and overall performance.",
+      "content": "Low latency starts with placing workloads near your users, leveraging NVMe SSD caching, enabling HTTP/3 + Brotli compression, and tuning database connection pools. Combine edge caching with regular resource telemetry to keep response times crisp under load.",
+      "imageUrl": ""
+    },
+    {
+      "slug": "importance-of-hosting-security",
+      "title": "The Importance of Hosting Security",
+      "excerpt": "Understanding the key aspects of hosting security and how to protect your online presence.",
+      "content": "Modern infrastructure demands defense in depth: SSH key authentication, strict ingress firewall rules, automated off-site snapshots, and inline L3/L4/L7 DDoS mitigation. Keeping system packages patched and isolating workloads reduces blast radius dramatically.",
+      "imageUrl": ""
+    },
+    {
+      "slug": "choosing-the-right-hosting-plan",
+      "title": "Choosing the Right Hosting Plan",
+      "excerpt": "A guide to selecting the best hosting plan for your needs.",
+      "content": "Shared web hosting works great for lightweight sites, VPS instances unlock root access and dedicated CPU slices for custom apps, while bare-metal Dedicated and Colocation options give high-throughput teams predictable single-tenant performance.",
+      "imageUrl": ""
+    },
+    {
+      "slug": "common-hosting-mistakes-to-avoid",
+      "title": "Common Hosting Mistakes to Avoid",
+      "excerpt": "Learn about the most common pitfalls in hosting and how to avoid them.",
+      "content": "Avoid skipping automated backups, running databases on public interfaces without firewall rules, or under-provisioning RAM for memory-hungry runtimes. Always benchmark staging workloads before launch.",
+      "imageUrl": ""
+    },
+    {
+      "slug": "how-to-migrate-your-website",
+      "title": "How to Migrate Your Website to a New Host",
+      "excerpt": "Step-by-step instructions for migrating your website seamlessly.",
+      "content": "Lower your DNS TTL 24 hours ahead of time, sync your files and database dump to the destination server, verify functionality via hosts-file preview, and flip DNS records during a low-traffic window for zero-downtime cutover.",
+      "imageUrl": ""
+    }
+  ],
+  "ctaBanner": {
+    "enabled": true,
+    "title": "Need something else?",
+    "subtitle": "Have custom infrastructure requirements or need help choosing the right tier? Reach out to our team anytime.",
+    "ctaLabel": "Contact Us",
+    "ctaUrl": "#view:contact-us",
+    "ticketUrl": ""
+  },
+  "faqs": [
+    {
+      "question": "What is a VPS?",
+      "answer": "A Virtual Private Server (VPS) is a virtualized server that simulates a dedicated server within a shared hosting environment. It provides dedicated resources and greater control over your hosting environment."
+    },
+    {
+      "question": "How is VPS different from shared hosting?",
+      "answer": "Unlike shared hosting, a VPS provides dedicated resources (CPU, RAM, storage) that are not shared with other users. This results in better performance, security, and customization options."
+    },
+    {
+      "question": "How do I manage my VPS?",
+      "answer": "You can manage your VPS through SSH access or a control panel like cPanel or Plesk. We provide full root access, allowing you to install any software or make configuration changes as needed."
+    },
+    {
+      "question": "Are backups included with VPS hosting?",
+      "answer": "Yes, we provide automated daily backups for all our VPS plans. You can also create manual backups or set up your own backup schedule for additional peace of mind."
+    },
+    {
+      "question": "Can I upgrade my VPS plan?",
+      "answer": "Absolutely! You can easily upgrade your VPS plan at any time through our client area. The upgrade process is seamless and typically completed within minutes."
+    }
+  ],
+  "contact": {
+    "enabled": true,
+    "showOnHome": false,
+    "title": "Get in touch with us",
+    "subtitle": "We'd love to hear from you. Here's how you can reach us or send a direct message below.",
+    "email": "",
+    "phone": "",
+    "ticketUrl": "",
+    "discordWebhookUrl": ""
+  },
+  "socials": {
+    "xUrl": "",
+    "instagramUrl": "",
+    "facebookUrl": "",
+    "tiktokUrl": "",
+    "youtubeUrl": ""
+  },
+  "seo": {
+    "title": "YourHost",
+    "description": "High-performance VPS, dedicated servers, colocation, and web hosting built for speed and reliability.",
+    "ogImageUrl": ""
+  }
+}

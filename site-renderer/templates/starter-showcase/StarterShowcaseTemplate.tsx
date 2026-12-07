@@ -84,7 +84,7 @@ export const StarterShowcaseTemplate: React.FC<Props> = ({ runtime }) => {
               </div>
             )}
             <div>
-              <div className='text-sm font-semibold tracking-tight'>{brand.name || 'Brand Name'}</div>
+              <div className='text-sm font-semibold tracking-tight'>{brand.name || 'YourHost'}</div>
               {brand.tagline && <div className={`text-xs ${mutedText}`}>{brand.tagline}</div>}
             </div>
           </div>
@@ -312,7 +312,7 @@ export const StarterShowcaseTemplate: React.FC<Props> = ({ runtime }) => {
       )}
 
       <footer className={`border-t px-6 py-8 text-center text-xs ${subtleBorder} ${mutedText}`}>
-        {footer.note || `${brand.name || 'Vertex Site'}`}
+        {footer.note || `${brand.name || 'YourHost'}`}
       </footer>
     </div>
   )

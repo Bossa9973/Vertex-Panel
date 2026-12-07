@@ -20,7 +20,7 @@
       "group": "brand",
       "required": true,
       "maxLength": 60,
-      "placeholder": "DezerX Eclipse"
+      "placeholder": "YourHost"
     },
     {
       "key": "brand.tagline",
@@ -34,7 +34,7 @@
       "label": "Brand Logo Image",
       "type": "image",
       "group": "brand",
-      "help": "Leave blank to use the bundled Eclipse logo, or upload/paste an image URL."
+      "help": "Leave blank to use the default YourHost mark, or upload/paste an image URL."
     },
     {
       "key": "theme.mode",

@@ -1,0 +1,611 @@
+{
+  "id": "cosmos-hosting",
+  "name": "Cosmos Hosting",
+  "category": "Hosting & Cloud",
+  "description": "Sleek obsidian/light Next.js-inspired hosting storefront with grid & spotlight aura, floating pill navbar, hero panel showcase, partner marquee, 5-card feature bento, multi-category pricing carousel (Dedicated, VPS, Colocation, Web Hosting), global dotted-map showcase, dual opposite-direction review marquees, blog & knowledgebase views, and Turnstile contact page.",
+  "badge": "New",
+  "groups": [
+    { "id": "brand", "label": "Brand & Theme" },
+    { "id": "hero", "label": "Navbar & Hero" },
+    { "id": "features", "label": "Features & Globe" },
+    { "id": "pricing", "label": "Pricing Plans" },
+    { "id": "community", "label": "Reviews, Blog & CTA" },
+    { "id": "contact_seo", "label": "Contact, Socials & SEO" }
+  ],
+  "fields": [
+    {
+      "key": "brand.name",
+      "label": "Brand Name",
+      "type": "text",
+      "group": "brand",
+      "required": true,
+      "maxLength": 60,
+      "placeholder": "YourHost"
+    },
+    {
+      "key": "brand.tagline",
+      "label": "Footer Brand Description",
+      "type": "textarea",
+      "group": "brand",
+      "maxLength": 240
+    },
+    {
+      "key": "brand.copyright",
+      "label": "Footer Copyright Text",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 100
+    },
+    {
+      "key": "brand.logoUrl",
+      "label": "Brand Logo Override",
+      "type": "image",
+      "group": "brand",
+      "help": "Leave blank to use the bundled Cosmos dual-circle mark."
+    },
+    {
+      "key": "theme.mode",
+      "label": "Default Color Mode",
+      "type": "select",
+      "group": "brand",
+      "options": [
+        { "label": "Obsidian Dark (#161616)", "value": "dark" },
+        { "label": "Clean Light (#FFFFFF)", "value": "light" }
+      ]
+    },
+    {
+      "key": "theme.accentColor",
+      "label": "Primary Accent Color",
+      "type": "color",
+      "group": "brand",
+      "help": "Default is Cosmos Violet (#a369f9)."
+    },
+    {
+      "key": "coupon.enabled",
+      "label": "Show Top Announcement Bar",
+      "type": "boolean",
+      "group": "brand"
+    },
+    {
+      "key": "coupon.text",
+      "label": "Announcement Text",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 120
+    },
+    {
+      "key": "coupon.code",
+      "label": "Promo Code",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 32
+    },
+    {
+      "key": "coupon.dismissible",
+      "label": "Allow Dismissing Announcement Bar",
+      "type": "boolean",
+      "group": "brand"
+    },
+
+    {
+      "key": "nav.orderLabel",
+      "label": "Navbar Order Button Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 24
+    },
+    {
+      "key": "nav.orderUrl",
+      "label": "Navbar Order Button URL",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "nav.discordUrl",
+      "label": "Discord Invite URL",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "nav.supportUrl",
+      "label": "Support Button URL",
+      "type": "url",
+      "group": "hero",
+      "help": "Use #view:knowledgebase to open the built-in Knowledgebase view, or any https:// URL."
+    },
+    {
+      "key": "hero.badgeEnabled",
+      "label": "Show Hero Promo Pill",
+      "type": "boolean",
+      "group": "hero"
+    },
+    {
+      "key": "hero.badgeText",
+      "label": "Hero Promo Pill Text",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 64
+    },
+    {
+      "key": "hero.badgeUrl",
+      "label": "Hero Promo Pill Link",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "hero.headlineLine1",
+      "label": "Hero Headline (White Line)",
+      "type": "text",
+      "group": "hero",
+      "required": true,
+      "maxLength": 80
+    },
+    {
+      "key": "hero.headlineLine2",
+      "label": "Hero Headline (Accent Line)",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 80
+    },
+    {
+      "key": "hero.subheadline",
+      "label": "Hero Subheadline",
+      "type": "textarea",
+      "group": "hero",
+      "maxLength": 320
+    },
+    {
+      "key": "hero.primaryCtaLabel",
+      "label": "Primary CTA Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 32
+    },
+    {
+      "key": "hero.primaryCtaUrl",
+      "label": "Primary CTA Link",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "hero.secondaryCtaLabel",
+      "label": "Services Dropdown Button Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 32
+    },
+    {
+      "key": "hero.panelImageUrl",
+      "label": "Panel Showcase Image Override",
+      "type": "image",
+      "group": "hero",
+      "help": "Leave blank to use the bundled Pterodactyl control panel preview."
+    },
+    {
+      "key": "partnersSection.enabled",
+      "label": "Show Partner Logo Marquee",
+      "type": "boolean",
+      "group": "hero"
+    },
+
+    {
+      "key": "featuresSection.enabled",
+      "label": "Show Feature Bento Grid",
+      "type": "boolean",
+      "group": "features"
+    },
+    {
+      "key": "features",
+      "label": "Bento Feature Cards (2x2)",
+      "type": "list",
+      "group": "features",
+      "minItems": 1,
+      "maxItems": 6,
+      "itemLabelKey": "title",
+      "itemFields": [
+        { "key": "title", "label": "Title", "type": "text", "required": true, "maxLength": 60 },
+        { "key": "description", "label": "Description", "type": "textarea", "maxLength": 220 },
+        {
+          "key": "icon",
+          "label": "Icon",
+          "type": "select",
+          "options": [
+            { "label": "Rocket", "value": "rocket" },
+            { "label": "Shield Check", "value": "shield" },
+            { "label": "User Monitor", "value": "user" },
+            { "label": "Headset", "value": "headset" }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "supportCard.title",
+      "label": "Support Showcase Title",
+      "type": "text",
+      "group": "features",
+      "maxLength": 100
+    },
+    {
+      "key": "supportCard.description",
+      "label": "Support Showcase Description",
+      "type": "textarea",
+      "group": "features",
+      "maxLength": 320
+    },
+    {
+      "key": "supportCard.linkLabel",
+      "label": "Support Showcase Link Text",
+      "type": "text",
+      "group": "features",
+      "maxLength": 48
+    },
+    {
+      "key": "supportCard.linkUrl",
+      "label": "Support Showcase Link URL",
+      "type": "url",
+      "group": "features"
+    },
+    {
+      "key": "supportCard.imageUrl",
+      "label": "Support Showcase Image Override",
+      "type": "image",
+      "group": "features"
+    },
+    {
+      "key": "supportCard.primaryBtnLabel",
+      "label": "Bento Primary Action Label",
+      "type": "text",
+      "group": "features",
+      "maxLength": 32
+    },
+    {
+      "key": "supportCard.primaryBtnUrl",
+      "label": "Bento Primary Action URL",
+      "type": "url",
+      "group": "features"
+    },
+    {
+      "key": "supportCard.secondaryBtnLabel",
+      "label": "Bento Secondary Action Label",
+      "type": "text",
+      "group": "features",
+      "maxLength": 32
+    },
+    {
+      "key": "supportCard.secondaryBtnUrl",
+      "label": "Bento Secondary Action URL",
+      "type": "url",
+      "group": "features"
+    },
+    {
+      "key": "globeSection.enabled",
+      "label": "Show Global Infrastructure Showcase",
+      "type": "boolean",
+      "group": "features"
+    },
+    {
+      "key": "globeSection.highlights",
+      "label": "Globe Card Opacity Headlines",
+      "type": "string_list",
+      "group": "features",
+      "maxItems": 6,
+      "maxLength": 80
+    },
+    {
+      "key": "globeSection.title",
+      "label": "Globe Right Heading",
+      "type": "text",
+      "group": "features",
+      "maxLength": 80
+    },
+    {
+      "key": "globeSection.paragraph1",
+      "label": "Globe Right Paragraph 1",
+      "type": "textarea",
+      "group": "features",
+      "maxLength": 320
+    },
+    {
+      "key": "globeSection.paragraph2",
+      "label": "Globe Right Paragraph 2",
+      "type": "textarea",
+      "group": "features",
+      "maxLength": 360
+    },
+    {
+      "key": "globeSection.ctaLabel",
+      "label": "Globe Right Button Label",
+      "type": "text",
+      "group": "features",
+      "maxLength": 32
+    },
+    {
+      "key": "globeSection.ctaUrl",
+      "label": "Globe Right Button URL",
+      "type": "url",
+      "group": "features"
+    },
+
+    {
+      "key": "pricingSection.enabled",
+      "label": "Show Pricing Section",
+      "type": "boolean",
+      "group": "pricing"
+    },
+    {
+      "key": "pricingSection.title",
+      "label": "Pricing Heading",
+      "type": "text",
+      "group": "pricing",
+      "maxLength": 80
+    },
+    {
+      "key": "pricingSection.subtitle",
+      "label": "Pricing Subtitle",
+      "type": "textarea",
+      "group": "pricing",
+      "maxLength": 240
+    },
+    {
+      "key": "pricingSection.ticketUrl",
+      "label": "Support Ticket Button URL",
+      "type": "url",
+      "group": "pricing"
+    },
+    {
+      "key": "plans",
+      "label": "Hosting Plans",
+      "type": "list",
+      "group": "pricing",
+      "minItems": 1,
+      "maxItems": 32,
+      "itemLabelKey": "name",
+      "itemFields": [
+        {
+          "key": "category",
+          "label": "Category",
+          "type": "select",
+          "options": [
+            { "label": "Dedicated", "value": "dedicated" },
+            { "label": "VPS", "value": "vps" },
+            { "label": "Colocation", "value": "colocation" },
+            { "label": "Web Hosting", "value": "website-hosting" }
+          ]
+        },
+        {
+          "key": "tier",
+          "label": "Tier",
+          "type": "select",
+          "options": [
+            { "label": "Budget", "value": "budget" },
+            { "label": "Premium", "value": "premium" }
+          ]
+        },
+        { "key": "name", "label": "Plan Name", "type": "text", "required": true, "maxLength": 48 },
+        { "key": "description", "label": "Description", "type": "textarea", "maxLength": 180 },
+        { "key": "price", "label": "Price Number", "type": "text", "required": true, "maxLength": 16 },
+        { "key": "period", "label": "Period Suffix", "type": "text", "maxLength": 16 },
+        { "key": "specs", "label": "Primary Hardware Spec Line", "type": "text", "maxLength": 80 },
+        { "key": "features", "label": "Additional Feature Bullets", "type": "string_list", "maxItems": 6, "maxLength": 60 },
+        { "key": "orderLabel", "label": "Order Button Label", "type": "text", "maxLength": 32 },
+        { "key": "orderUrl", "label": "Order Button URL", "type": "url" }
+      ]
+    },
+
+    {
+      "key": "reviewsSection.enabled",
+      "label": "Show Customer Reviews Marquee",
+      "type": "boolean",
+      "group": "community"
+    },
+    {
+      "key": "reviews",
+      "label": "Customer Reviews",
+      "type": "list",
+      "group": "community",
+      "minItems": 0,
+      "maxItems": 20,
+      "itemLabelKey": "title",
+      "itemFields": [
+        {
+          "key": "row",
+          "label": "Marquee Row",
+          "type": "select",
+          "options": [
+            { "label": "Top Row (Scroll Left)", "value": "1" },
+            { "label": "Bottom Row (Scroll Right)", "value": "2" }
+          ]
+        },
+        { "key": "title", "label": "Review Headline", "type": "text", "required": true, "maxLength": 60 },
+        { "key": "quote", "label": "Review Quote", "type": "textarea", "maxLength": 240 },
+        { "key": "author", "label": "Author / Tag", "type": "text", "maxLength": 40 },
+        { "key": "avatarUrl", "label": "Avatar URL Override", "type": "image" }
+      ]
+    },
+    {
+      "key": "blogSection.enabled",
+      "label": "Show Blog Section",
+      "type": "boolean",
+      "group": "community"
+    },
+    {
+      "key": "blogSection.title",
+      "label": "Blog Section Heading",
+      "type": "text",
+      "group": "community",
+      "maxLength": 60
+    },
+    {
+      "key": "blogPosts",
+      "label": "Blog Posts",
+      "type": "list",
+      "group": "community",
+      "minItems": 0,
+      "maxItems": 9,
+      "itemLabelKey": "title",
+      "itemFields": [
+        { "key": "slug", "label": "Slug", "type": "text", "maxLength": 60 },
+        { "key": "title", "label": "Title", "type": "text", "required": true, "maxLength": 80 },
+        { "key": "excerpt", "label": "Excerpt", "type": "textarea", "maxLength": 220 },
+        { "key": "content", "label": "Full Article Body", "type": "textarea", "maxLength": 1500 },
+        { "key": "imageUrl", "label": "Cover Image Override", "type": "image" }
+      ]
+    },
+    {
+      "key": "ctaBanner.enabled",
+      "label": "Show Bottom Globe CTA Banner",
+      "type": "boolean",
+      "group": "community"
+    },
+    {
+      "key": "ctaBanner.title",
+      "label": "CTA Banner Title",
+      "type": "text",
+      "group": "community",
+      "maxLength": 80
+    },
+    {
+      "key": "ctaBanner.subtitle",
+      "label": "CTA Banner Subtitle",
+      "type": "textarea",
+      "group": "community",
+      "maxLength": 240
+    },
+    {
+      "key": "ctaBanner.ctaLabel",
+      "label": "CTA Button Label",
+      "type": "text",
+      "group": "community",
+      "maxLength": 32
+    },
+    {
+      "key": "ctaBanner.ctaUrl",
+      "label": "CTA Button URL",
+      "type": "url",
+      "group": "community"
+    },
+    {
+      "key": "ctaBanner.ticketUrl",
+      "label": "CTA Ticket Icon URL",
+      "type": "url",
+      "group": "community"
+    },
+    {
+      "key": "faqs",
+      "label": "Service Page FAQs",
+      "type": "list",
+      "group": "community",
+      "minItems": 0,
+      "maxItems": 15,
+      "itemLabelKey": "question",
+      "itemFields": [
+        { "key": "question", "label": "Question", "type": "text", "required": true, "maxLength": 140 },
+        { "key": "answer", "label": "Answer", "type": "textarea", "required": true, "maxLength": 500 }
+      ]
+    },
+
+    {
+      "key": "contact.enabled",
+      "label": "Enable Contact Page & Inquiry Form",
+      "type": "boolean",
+      "group": "contact_seo"
+    },
+    {
+      "key": "contact.showOnHome",
+      "label": "Also Embed Contact Form on Homepage",
+      "type": "boolean",
+      "group": "contact_seo"
+    },
+    {
+      "key": "contact.title",
+      "label": "Contact Page Heading",
+      "type": "text",
+      "group": "contact_seo",
+      "maxLength": 80
+    },
+    {
+      "key": "contact.subtitle",
+      "label": "Contact Page Subtitle",
+      "type": "textarea",
+      "group": "contact_seo",
+      "maxLength": 200
+    },
+    {
+      "key": "contact.email",
+      "label": "Support Email",
+      "type": "text",
+      "group": "contact_seo",
+      "maxLength": 120
+    },
+    {
+      "key": "contact.phone",
+      "label": "Support Phone",
+      "type": "text",
+      "group": "contact_seo",
+      "maxLength": 40
+    },
+    {
+      "key": "contact.ticketUrl",
+      "label": "Ticket Portal URL",
+      "type": "url",
+      "group": "contact_seo"
+    },
+    {
+      "key": "contact.discordWebhookUrl",
+      "label": "Discord Webhook URL (Private)",
+      "type": "url",
+      "group": "contact_seo",
+      "help": "Optional Discord webhook URL to forward inquiry form submissions. Never exposed publicly."
+    },
+    {
+      "key": "socials.xUrl",
+      "label": "X (Twitter) URL",
+      "type": "url",
+      "group": "contact_seo"
+    },
+    {
+      "key": "socials.instagramUrl",
+      "label": "Instagram URL",
+      "type": "url",
+      "group": "contact_seo"
+    },
+    {
+      "key": "socials.facebookUrl",
+      "label": "Facebook URL",
+      "type": "url",
+      "group": "contact_seo"
+    },
+    {
+      "key": "socials.tiktokUrl",
+      "label": "TikTok URL",
+      "type": "url",
+      "group": "contact_seo"
+    },
+    {
+      "key": "socials.youtubeUrl",
+      "label": "YouTube URL",
+      "type": "url",
+      "group": "contact_seo"
+    },
+    {
+      "key": "seo.title",
+      "label": "SEO Page Title",
+      "type": "text",
+      "group": "contact_seo",
+      "maxLength": 80
+    },
+    {
+      "key": "seo.description",
+      "label": "SEO Meta Description",
+      "type": "textarea",
+      "group": "contact_seo",
+      "maxLength": 200
+    },
+    {
+      "key": "seo.ogImageUrl",
+      "label": "OG Social Share Image",
+      "type": "image",
+      "group": "contact_seo"
+    }
+  ]
+}

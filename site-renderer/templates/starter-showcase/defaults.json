@@ -1,6 +1,6 @@
 {
   "brand": {
-    "name": "AetherCompute",
+    "name": "YourHost",
     "tagline": "Fast, transparent infrastructure",
     "logoUrl": ""
   },
@@ -70,11 +70,11 @@
     "discordWebhookUrl": ""
   },
   "seo": {
-    "title": "AetherCompute — Fast, Transparent Infrastructure",
+    "title": "YourHost — Fast, Transparent Infrastructure",
     "description": "Explore transparent packages, specs, and instant provisioning.",
     "ogImageUrl": ""
   },
   "footer": {
-    "note": "AetherCompute. All rights reserved."
+    "note": "YourHost. All rights reserved."
   }
 }

@@ -1,6 +1,6 @@
 {
   "brand": {
-    "name": "DezerX Eclipse",
+    "name": "YourHost",
     "tagline": "High-performance game hosting built for players who demand speed, stability, and total control.",
     "logoUrl": ""
   },
@@ -12,13 +12,13 @@
   "coupon": {
     "enabled": true,
     "text": "Get 10% off now using coupon code",
-    "code": "VOLTUS10",
+    "code": "WELCOME10",
     "dismissible": true
   },
   "nav": {
     "ctaLabel": "Get Started",
-    "ctaUrl": "https://discord.gg/mYb2kr37Fu",
-    "discordUrl": "https://discord.gg/UN4VVc2hWJ"
+    "ctaUrl": "#games",
+    "discordUrl": ""
   },
   "hero": {
     "spotlightEnabled": true,
@@ -36,7 +36,7 @@
   "gamesSection": {
     "enabled": true,
     "title": "Hundreds of Games",
-    "subtitle": "Host any games that comes to your mind here at Eclipse."
+    "subtitle": "Host any game that comes to your mind here at YourHost."
   },
   "games": [
     {
@@ -95,7 +95,7 @@
   },
   "competitors": [
     {
-      "provider": "DezerX Eclipse",
+      "provider": "YourHost",
       "price": "$3/GB",
       "cpu": "AMD Ryzen™ 9 9950x",
       "cpuBrand": "amd",
@@ -236,13 +236,13 @@
   "reviewsSection": {
     "enabled": true,
     "title": "Reputable Servers.",
-    "subtitle": "See what our community has to say about their experience with Eclipse."
+    "subtitle": "See what our community has to say about their experience with YourHost."
   },
   "reviews": [
     {
       "author": "Alex Johnson",
       "role": "Minecraft Server Admin",
-      "quote": "“Eclipse has completely transformed our gaming experience. Zero lag, instant deployment, and their support team is incredibly responsive. Best hosting decision we've made!”"
+      "quote": "“YourHost has completely transformed our gaming experience. Zero lag, instant deployment, and their support team is incredibly responsive. Best hosting decision we've made!”"
     },
     {
       "author": "Sarah Chen",
@@ -252,12 +252,12 @@
     {
       "author": "Marcus Williams",
       "role": "Ark Tribe Owner",
-      "quote": "“Running a large Ark server requires serious hardware. Eclipse delivers on every front - performance, reliability, and excellent customer service.”"
+      "quote": "“Running a large Ark server requires serious hardware. YourHost delivers on every front - performance, reliability, and excellent customer service.”"
     },
     {
       "author": "Emily Rodriguez",
       "role": "Valheim Guild Master",
-      "quote": "“Our guild has been with Eclipse for over a year now. The uptime is incredible and mod support is seamless. Wouldn't host anywhere else!”"
+      "quote": "“Our guild has been with YourHost for over a year now. The uptime is incredible and mod support is seamless. Wouldn't host anywhere else!”"
     },
     {
       "author": "David Kim",
@@ -341,12 +341,12 @@
     "discordWebhookUrl": ""
   },
   "footer": {
-    "note": "© 2026 DezerX Eclipse. All rights reserved.",
+    "note": "© 2026 YourHost. All rights reserved.",
     "quote": "Reimagine how the world plays.",
-    "emailUrl": "mailto:support@dezerx.com"
+    "emailUrl": ""
   },
   "seo": {
-    "title": "EclipseTemplate - Game Hosting, VPS & Dedicated Servers",
+    "title": "YourHost - Game Hosting, VPS & Dedicated Servers",
     "description": "Premium game hosting, VPS & dedicated servers. High-performance infrastructure with 99.9% uptime, DDoS protection & 24/7 support.",
     "ogImageUrl": ""
   }
