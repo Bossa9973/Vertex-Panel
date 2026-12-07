@@ -9,8 +9,8 @@ use Convoy\Models\SiteFormSubmission;
 use Convoy\Models\User;
 use Convoy\Models\UserSite;
 use Convoy\Services\Apps\AppAdUnlockService;
-use Convoy\Services\Sites\BackblazeB2Service;
 use Convoy\Services\Sites\CloudflareSitesService;
+use Convoy\Services\Sites\ImageKitService;
 use Convoy\Services\Sites\SiteTemplateRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +22,7 @@ class SiteBuilderController extends Controller
     public function __construct(
         private SiteTemplateRegistry $registry,
         private CloudflareSitesService $cloudflare,
-        private BackblazeB2Service $b2,
+        private ImageKitService $imagekit,
         private AppAdUnlockService $adUnlock,
     ) {}
 
@@ -73,7 +73,8 @@ class SiteBuilderController extends Controller
                 'cname_target'      => $this->cloudflare->cnameTarget(),
                 'kv_configured'     => $this->cloudflare->isKvConfigured(),
                 'saas_configured'   => $this->cloudflare->isSaasConfigured(),
-                'b2_configured'     => $this->b2->isConfigured(),
+                'b2_configured'     => $this->imagekit->isConfigured(),
+                'media_configured'  => $this->imagekit->isConfigured(),
             ],
         ]);
     }
@@ -502,7 +503,7 @@ class SiteBuilderController extends Controller
         ]);
 
         try {
-            $data = $this->b2->createPresignedImageUpload($site->uuid, $validated['content_type']);
+            $data = $this->imagekit->createSignedImageUpload($site->uuid, $validated['content_type']);
             return response()->json([
                 'success' => true,
                 'upload'  => $data,

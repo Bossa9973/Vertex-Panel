@@ -1,0 +1,490 @@
+{
+  "id": "weirdhost",
+  "name": "Weirdhost Free & Cloud Hosting",
+  "category": "Game Hosting & Cloud",
+  "description": "High-contrast obsidian & light-band hosting storefront with animated typing hero, scroll-scrubbed control panel & console replica, WebGL tower slam, testimonial & trust metrics, 3-card perks, animated spec counters, WRDefense DDoS showcase, and Turnstile contact form.",
+  "badge": "New",
+  "groups": [
+    { "id": "brand", "label": "Brand & Navigation" },
+    { "id": "hero", "label": "Hero Section" },
+    { "id": "panel", "label": "Control Panel & Tower" },
+    { "id": "why_perks", "label": "Why Free & Perks" },
+    { "id": "specs_ddos", "label": "Specs & DDoS" },
+    { "id": "cta_contact_seo", "label": "CTA, Contact & SEO" }
+  ],
+  "fields": [
+    {
+      "key": "brand.name",
+      "label": "Brand / Host Name",
+      "type": "text",
+      "group": "brand",
+      "required": true,
+      "maxLength": 60,
+      "placeholder": "Weirdhost"
+    },
+    {
+      "key": "brand.tagline",
+      "label": "Footer Company Tagline",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 120
+    },
+    {
+      "key": "brand.logoUrl",
+      "label": "Brand Logo Image",
+      "type": "image",
+      "group": "brand",
+      "help": "Leave blank to use the bundled SVG/PNG logo, or upload/paste an image URL."
+    },
+    {
+      "key": "theme.accentColor",
+      "label": "Accent Color",
+      "type": "color",
+      "group": "brand"
+    },
+    {
+      "key": "nav.freeLabel",
+      "label": "Active Nav Label",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 30
+    },
+    {
+      "key": "nav.ctaLabel",
+      "label": "Header Button Label",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 30
+    },
+    {
+      "key": "nav.ctaUrl",
+      "label": "Header Button URL",
+      "type": "url",
+      "group": "brand"
+    },
+    {
+      "key": "hero.prefix",
+      "label": "Headline Prefix",
+      "type": "text",
+      "group": "hero",
+      "required": true,
+      "maxLength": 40
+    },
+    {
+      "key": "hero.typingWords",
+      "label": "Animated Typing Words",
+      "type": "string_list",
+      "group": "hero",
+      "maxItems": 8,
+      "maxLength": 30
+    },
+    {
+      "key": "hero.suffix",
+      "label": "Headline Suffix",
+      "type": "text",
+      "group": "hero",
+      "required": true,
+      "maxLength": 40
+    },
+    {
+      "key": "hero.subheadline",
+      "label": "Hero Subheadline",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 140
+    },
+    {
+      "key": "hero.ctaLabel",
+      "label": "Hero CTA Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 40
+    },
+    {
+      "key": "hero.ctaUrl",
+      "label": "Hero CTA URL",
+      "type": "url",
+      "group": "hero"
+    },
+    {
+      "key": "hero.badgeImageUrl",
+      "label": "Partner Badge Image",
+      "type": "image",
+      "group": "hero",
+      "help": "Leave blank to use the bundled partner badge."
+    },
+    {
+      "key": "hero.artImageUrl",
+      "label": "Hero Right Artwork Image",
+      "type": "image",
+      "group": "hero",
+      "help": "Leave blank to use the bundled hero mark."
+    },
+    {
+      "key": "panel.enabled",
+      "label": "Show Control Panel Section",
+      "type": "boolean",
+      "group": "panel"
+    },
+    {
+      "key": "panel.title",
+      "label": "Panel Section Heading",
+      "type": "text",
+      "group": "panel",
+      "maxLength": 80
+    },
+    {
+      "key": "panel.features",
+      "label": "Panel Feature List",
+      "type": "list",
+      "group": "panel",
+      "minItems": 1,
+      "maxItems": 6,
+      "itemLabelKey": "label",
+      "itemFields": [
+        { "key": "label", "label": "Feature Label", "type": "text", "required": true, "maxLength": 60 },
+        {
+          "key": "icon",
+          "label": "Icon",
+          "type": "select",
+          "options": [
+            { "label": "Dashboard", "value": "dashboard" },
+            { "label": "Power", "value": "power" },
+            { "label": "Folder", "value": "folder" },
+            { "label": "Globe", "value": "globe" }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "panel.consoleTitle",
+      "label": "Demo Console Title",
+      "type": "text",
+      "group": "panel",
+      "maxLength": 50
+    },
+    {
+      "key": "panel.consoleSubtitle",
+      "label": "Demo Console Subtitle",
+      "type": "text",
+      "group": "panel",
+      "maxLength": 40
+    },
+    {
+      "key": "panel.towerLine1",
+      "label": "Tower Overlay Line 1",
+      "type": "text",
+      "group": "panel",
+      "maxLength": 40
+    },
+    {
+      "key": "panel.towerLine2",
+      "label": "Tower Overlay Line 2",
+      "type": "text",
+      "group": "panel",
+      "maxLength": 40
+    },
+    {
+      "key": "why.enabled",
+      "label": "Show Why Free & Trust Section",
+      "type": "boolean",
+      "group": "why_perks"
+    },
+    {
+      "key": "why.title",
+      "label": "Why Section Heading",
+      "type": "text",
+      "group": "why_perks",
+      "maxLength": 80
+    },
+    {
+      "key": "why.subtitle",
+      "label": "Why Section Lead",
+      "type": "text",
+      "group": "why_perks",
+      "maxLength": 100
+    },
+    {
+      "key": "why.body",
+      "label": "Why Section Body",
+      "type": "textarea",
+      "group": "why_perks",
+      "maxLength": 500
+    },
+    {
+      "key": "why.ctaLabel",
+      "label": "Why CTA Label",
+      "type": "text",
+      "group": "why_perks",
+      "maxLength": 40
+    },
+    {
+      "key": "why.ctaUrl",
+      "label": "Why CTA URL",
+      "type": "url",
+      "group": "why_perks"
+    },
+    {
+      "key": "why.imageUrl",
+      "label": "Skins Showcase Image",
+      "type": "image",
+      "group": "why_perks"
+    },
+    {
+      "key": "why.quote",
+      "label": "Testimonial Quote",
+      "type": "textarea",
+      "group": "why_perks",
+      "maxLength": 300
+    },
+    {
+      "key": "why.quoteAuthor",
+      "label": "Testimonial Author",
+      "type": "text",
+      "group": "why_perks",
+      "maxLength": 50
+    },
+    {
+      "key": "why.trustStats",
+      "label": "Trust Metrics",
+      "type": "list",
+      "group": "why_perks",
+      "minItems": 0,
+      "maxItems": 4,
+      "itemLabelKey": "label",
+      "itemFields": [
+        { "key": "label", "label": "Metric Label", "type": "text", "required": true, "maxLength": 40 },
+        { "key": "value", "label": "Highlight Value", "type": "text", "required": true, "maxLength": 20 },
+        { "key": "description", "label": "Description", "type": "text", "maxLength": 120 }
+      ]
+    },
+    {
+      "key": "perks.enabled",
+      "label": "Show Perks Grid",
+      "type": "boolean",
+      "group": "why_perks"
+    },
+    {
+      "key": "perks.title",
+      "label": "Perks Heading",
+      "type": "text",
+      "group": "why_perks",
+      "maxLength": 80
+    },
+    {
+      "key": "perks.ctaLabel",
+      "label": "Perks CTA Label",
+      "type": "text",
+      "group": "why_perks",
+      "maxLength": 40
+    },
+    {
+      "key": "perks.ctaUrl",
+      "label": "Perks CTA URL",
+      "type": "url",
+      "group": "why_perks"
+    },
+    {
+      "key": "perks.items",
+      "label": "Perk Cards",
+      "type": "list",
+      "group": "why_perks",
+      "minItems": 1,
+      "maxItems": 6,
+      "itemLabelKey": "title",
+      "itemFields": [
+        { "key": "title", "label": "Card Title", "type": "text", "required": true, "maxLength": 60 },
+        { "key": "description", "label": "Card Description", "type": "textarea", "required": true, "maxLength": 240 },
+        { "key": "imageUrl", "label": "Card Image", "type": "image" }
+      ]
+    },
+    {
+      "key": "specs.enabled",
+      "label": "Show Server Specs Section",
+      "type": "boolean",
+      "group": "specs_ddos"
+    },
+    {
+      "key": "specs.title",
+      "label": "Specs Heading",
+      "type": "text",
+      "group": "specs_ddos",
+      "maxLength": 60
+    },
+    {
+      "key": "specs.items",
+      "label": "Spec Counters",
+      "type": "list",
+      "group": "specs_ddos",
+      "minItems": 1,
+      "maxItems": 4,
+      "itemLabelKey": "unit",
+      "itemFields": [
+        { "key": "value", "label": "Numeric Target", "type": "text", "required": true, "maxLength": 20 },
+        { "key": "unit", "label": "Unit Label", "type": "text", "required": true, "maxLength": 60 },
+        { "key": "note", "label": "Short Summary", "type": "text", "maxLength": 60 }
+      ]
+    },
+    {
+      "key": "ddos.enabled",
+      "label": "Show DDoS Protection Section",
+      "type": "boolean",
+      "group": "specs_ddos"
+    },
+    {
+      "key": "ddos.title",
+      "label": "DDoS Heading",
+      "type": "text",
+      "group": "specs_ddos",
+      "maxLength": 80
+    },
+    {
+      "key": "ddos.subtitle",
+      "label": "DDoS Description",
+      "type": "textarea",
+      "group": "specs_ddos",
+      "maxLength": 240
+    },
+    {
+      "key": "ddos.badgeImageUrl",
+      "label": "DDoS Shield Artwork",
+      "type": "image",
+      "group": "specs_ddos"
+    },
+    {
+      "key": "ddos.diagramImageUrl",
+      "label": "DDoS Diagram Image",
+      "type": "image",
+      "group": "specs_ddos"
+    },
+    {
+      "key": "cta.enabled",
+      "label": "Show Final CTA Section",
+      "type": "boolean",
+      "group": "cta_contact_seo"
+    },
+    {
+      "key": "cta.title",
+      "label": "CTA Heading",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 80
+    },
+    {
+      "key": "cta.summaryTitle",
+      "label": "Checklist Heading",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 60
+    },
+    {
+      "key": "cta.checklist",
+      "label": "Summary Checklist",
+      "type": "string_list",
+      "group": "cta_contact_seo",
+      "maxItems": 10,
+      "maxLength": 60
+    },
+    {
+      "key": "cta.ctaLabel",
+      "label": "Primary CTA Label",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 40
+    },
+    {
+      "key": "cta.ctaUrl",
+      "label": "Primary CTA URL",
+      "type": "url",
+      "group": "cta_contact_seo"
+    },
+    {
+      "key": "cta.secondaryText",
+      "label": "Secondary Prompt Text",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 100
+    },
+    {
+      "key": "cta.secondaryLinkLabel",
+      "label": "Secondary Link Label",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 50
+    },
+    {
+      "key": "cta.secondaryLinkUrl",
+      "label": "Secondary Link URL",
+      "type": "url",
+      "group": "cta_contact_seo"
+    },
+    {
+      "key": "contact.enabled",
+      "label": "Show Contact Form Section",
+      "type": "boolean",
+      "group": "cta_contact_seo"
+    },
+    {
+      "key": "contact.title",
+      "label": "Contact Form Heading",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 80
+    },
+    {
+      "key": "contact.subtitle",
+      "label": "Contact Form Subtitle",
+      "type": "textarea",
+      "group": "cta_contact_seo",
+      "maxLength": 200
+    },
+    {
+      "key": "contact.discordWebhookUrl",
+      "label": "Discord Webhook URL (Private)",
+      "type": "url",
+      "group": "cta_contact_seo",
+      "help": "Never exposed to visitors; automatically stripped by the edge worker."
+    },
+    {
+      "key": "footer.copyright",
+      "label": "Footer Copyright",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 100
+    },
+    {
+      "key": "footer.companyLine1",
+      "label": "Footer Info Line 1",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 160
+    },
+    {
+      "key": "footer.companyLine2",
+      "label": "Footer Info Line 2",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 160
+    },
+    {
+      "key": "seo.title",
+      "label": "SEO Page Title",
+      "type": "text",
+      "group": "cta_contact_seo",
+      "maxLength": 100
+    },
+    {
+      "key": "seo.description",
+      "label": "SEO Meta Description",
+      "type": "textarea",
+      "group": "cta_contact_seo",
+      "maxLength": 240
+    },
+    {
+      "key": "seo.ogImageUrl",
+      "label": "OG / Social Share Image",
+      "type": "image",
+      "group": "cta_contact_seo"
+    }
+  ]
+}

@@ -17,6 +17,24 @@
       "badge": "New",
       "schemaPath": "eclipse-hosting/schema.json",
       "defaultsPath": "eclipse-hosting/defaults.json"
+    },
+    {
+      "id": "cosmos-hosting",
+      "name": "Cosmos Hosting",
+      "category": "Hosting & Cloud",
+      "description": "Sleek obsidian/light Next.js-inspired hosting storefront with grid & spotlight aura, floating pill navbar, hero panel showcase, partner marquee, 5-card feature bento, multi-category pricing carousel (Dedicated, VPS, Colocation, Web Hosting), global dotted-map showcase, dual opposite-direction review marquees, blog & knowledgebase views, and Turnstile contact page.",
+      "badge": "New",
+      "schemaPath": "cosmos-hosting/schema.json",
+      "defaultsPath": "cosmos-hosting/defaults.json"
+    },
+    {
+      "id": "weirdhost",
+      "name": "Weirdhost Free & Cloud Hosting",
+      "category": "Game Hosting & Cloud",
+      "description": "High-contrast obsidian & light-band hosting storefront with animated typing hero, scroll-scrubbed control panel & console replica, WebGL tower slam, testimonial & trust metrics, 3-card perks, animated spec counters, WRDefense DDoS showcase, and Turnstile contact form.",
+      "badge": "New",
+      "schemaPath": "weirdhost/schema.json",
+      "defaultsPath": "weirdhost/defaults.json"
     }
   ]
 }

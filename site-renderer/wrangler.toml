@@ -13,7 +13,7 @@ binding = "SITES_KV"
 id = "c9b96d20c8b94abcaab7d22de4a5a678"
 
 [vars]
-BASE_DOMAIN = "vertexnodes.top"
+BASE_DOMAIN = "we-do.tech"
 PANEL_WEBHOOK_BASE = "https://dash.vertexnodes.top"
 TURNSTILE_SITE_KEY = ""
 

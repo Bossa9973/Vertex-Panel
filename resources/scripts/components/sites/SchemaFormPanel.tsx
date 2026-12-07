@@ -59,7 +59,7 @@ export default function SchemaFormPanel({ siteUuid, schema, value, b2Configured,
         if (!b2Configured) {
             notify({
                 title: 'Storage Not Configured',
-                message: 'Backblaze B2 is not configured yet. Paste an external image URL instead.',
+                message: 'ImageKit.io is not configured yet. Paste an external image URL instead.',
                 color: 'yellow',
             })
             return
@@ -72,7 +72,7 @@ export default function SchemaFormPanel({ siteUuid, schema, value, b2Configured,
         try {
             const url = await uploadImageToB2(siteUuid, file)
             onDone(url)
-            notify({ title: 'Uploaded', message: 'Image uploaded to Backblaze B2.', color: 'green' })
+            notify({ title: 'Uploaded', message: 'Image uploaded to ImageKit.io.', color: 'green' })
         } catch (err: any) {
             notify({ title: 'Upload Failed', message: err?.message || 'Failed to upload image.', color: 'red' })
         } finally {

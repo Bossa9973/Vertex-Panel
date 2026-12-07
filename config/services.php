@@ -98,6 +98,12 @@ return [
         'submit_webhook_secret'  => env('SITE_SUBMIT_WEBHOOK_SECRET', ''),
     ],
 
+    'imagekit' => [
+        'public_key'   => env('IMAGEKIT_PUBLIC_KEY', ''),
+        'private_key'  => env('IMAGEKIT_PRIVATE_KEY', ''),
+        'url_endpoint' => env('IMAGEKIT_URL_ENDPOINT', ''),
+    ],
+
     'b2_media' => [
         'key_id'          => env('B2_KEY_ID', ''),
         'application_key' => env('B2_APPLICATION_KEY', ''),

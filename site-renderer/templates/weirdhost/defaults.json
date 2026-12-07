@@ -1,0 +1,134 @@
+{
+  "brand": {
+    "name": "Weirdhost",
+    "tagline": "Business Reg. No.: 670-28-01613",
+    "logoUrl": ""
+  },
+  "theme": {
+    "accentColor": "#f4f4f4"
+  },
+  "nav": {
+    "freeLabel": "Free Server",
+    "ctaLabel": "Log in",
+    "ctaUrl": "#cta"
+  },
+  "hero": {
+    "prefix": "Free",
+    "typingWords": ["Minecraft", "Java Server", "Python", "Node.js", "Discord Bot"],
+    "suffix": "Hosting",
+    "subheadline": "4GB RAM, 15GB Storage Server",
+    "ctaLabel": "Create Account",
+    "ctaUrl": "#hm-panel",
+    "badgeImageUrl": "",
+    "artImageUrl": ""
+  },
+  "panel": {
+    "enabled": true,
+    "title": "Custom Server Control Panel!",
+    "features": [
+      { "label": "Clean Server Dashboard", "icon": "dashboard" },
+      { "label": "One-Click Server Start", "icon": "power" },
+      { "label": "Web File Browser", "icon": "folder" },
+      { "label": "Free Subdomain Support", "icon": "globe" }
+    ],
+    "consoleTitle": "My Free Server",
+    "consoleSubtitle": "Paper 1.20.4",
+    "towerLine1": "Zero setup,",
+    "towerLine2": "launch fast"
+  },
+  "why": {
+    "enabled": true,
+    "title": "Why is it free?",
+    "subtitle": "You don't need to buy a server!",
+    "body": "We provide free Minecraft, Python, and Node.js server hosting backed by efficient infrastructure and powerful tooling so you can configure, customize, and enjoy a stable environment with your friends. Start your next Minecraft world or developer project with Weirdhost today.",
+    "ctaLabel": "Apply for Free",
+    "ctaUrl": "#cta",
+    "imageUrl": "",
+    "quote": "\"Paid hosting was getting expensive so I looked for another option—Weirdhost gives me 24/7 free hosting with great ping and solid performance!\"",
+    "quoteAuthor": "Free Plan User",
+    "trustStats": [
+      {
+        "label": "Track Record",
+        "value": "3+ Yrs",
+        "description": "Operating reliably for over 3 years."
+      },
+      {
+        "label": "Registered Users",
+        "value": "40K+",
+        "description": "Over 40,000 users have chosen Weirdhost."
+      }
+    ]
+  },
+  "perks": {
+    "enabled": true,
+    "title": "Why Choose Weirdhost Free Hosting",
+    "ctaLabel": "Create Account",
+    "ctaUrl": "#cta",
+    "items": [
+      {
+        "title": "100% Free",
+        "description": "Completely free with no hidden fees!",
+        "imageUrl": ""
+      },
+      {
+        "title": "One-Click Setup",
+        "description": "Skip downloading server jars, tweaking firewalls, and port forwarding—everything installs in a single click!",
+        "imageUrl": ""
+      },
+      {
+        "title": "Built-in DDoS Protection",
+        "description": "Self-hosting leaves your network exposed to DDoS attacks. Weirdhost's WRDefense mitigation is included free on every server!",
+        "imageUrl": ""
+      }
+    ]
+  },
+  "specs": {
+    "enabled": true,
+    "title": "Server Specs",
+    "items": [
+      { "value": "4096", "unit": "MB Memory (RAM)", "note": "4GB RAM" },
+      { "value": "15360", "unit": "MB Storage", "note": "15GB Storage" }
+    ]
+  },
+  "ddos": {
+    "enabled": true,
+    "title": "Free DDoS Protection",
+    "subtitle": "Every server includes WRDefense's GSLB-powered global attack mitigation at zero extra cost.",
+    "badgeImageUrl": "",
+    "diagramImageUrl": ""
+  },
+  "cta": {
+    "enabled": true,
+    "title": "Don't wait—start today!",
+    "summaryTitle": "Free Server Summary",
+    "checklist": [
+      "Dedicated Control Panel",
+      "Free Subdomain",
+      "Free Backups",
+      "Unlimited File Uploads",
+      "Free Server Support",
+      "DDoS Protection"
+    ],
+    "ctaLabel": "Get Started",
+    "ctaUrl": "#hm-panel",
+    "secondaryText": "Need more RAM or automatic backups?",
+    "secondaryLinkLabel": "View Plus Plans",
+    "secondaryLinkUrl": "#specs"
+  },
+  "contact": {
+    "enabled": false,
+    "title": "Need Help or Custom Resources?",
+    "subtitle": "Send us a message and our team will get back to you shortly.",
+    "discordWebhookUrl": ""
+  },
+  "footer": {
+    "copyright": "© 2026 Weirdhost / Managed by WEIRDCORP",
+    "companyLine1": "CEO: TAO YUNHAI / 58 Dongtancheomdansaneop 1-ro, B1F B109, Hwaseong-si, Gyeonggi-do",
+    "companyLine2": "E-Commerce Reg.: 2023-Yongin Giheung-4299 / Support: 1666-1629"
+  },
+  "seo": {
+    "title": "Weirdhost – Free Minecraft Server Hosting",
+    "description": "Launch free Minecraft, Python, and Node.js servers. Includes 4GB RAM / 15GB storage, a dedicated control panel, free subdomains, backups, and DDoS protection.",
+    "ogImageUrl": ""
+  }
+}

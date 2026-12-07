@@ -73,6 +73,7 @@ export interface SitesOverviewResponse {
         kv_configured: boolean
         saas_configured: boolean
         b2_configured: boolean
+        media_configured?: boolean
     }
 }
 
@@ -179,9 +180,38 @@ export async function uploadImageToB2(siteUuid: string, file: File): Promise<str
         content_type: file.type,
     })
     const upload = data.upload as {
+        provider?: string
         upload_url: string
-        public_url: string
+        public_key?: string
+        token?: string
+        expire?: number
+        signature?: string
+        folder?: string
+        file_name?: string
+        public_url?: string
         content_type: string
+    }
+
+    if (upload.provider === 'imagekit') {
+        const form = new FormData()
+        form.append('file', file)
+        form.append('fileName', upload.file_name || file.name)
+        form.append('publicKey', upload.public_key || '')
+        form.append('token', upload.token || '')
+        form.append('expire', String(upload.expire || ''))
+        form.append('signature', upload.signature || '')
+        form.append('folder', upload.folder || '/sites')
+        form.append('useUniqueFileName', 'true')
+
+        const ikRes = await fetch(upload.upload_url, {
+            method: 'POST',
+            body: form,
+        })
+        const ikJson = await ikRes.json().catch(() => ({}))
+        if (!ikRes.ok || !ikJson?.url) {
+            throw new Error(ikJson?.message || `ImageKit upload failed (${ikRes.status})`)
+        }
+        return ikJson.url as string
     }
 
     const putRes = await fetch(upload.upload_url, {
@@ -196,5 +226,5 @@ export async function uploadImageToB2(siteUuid: string, file: File): Promise<str
         throw new Error(`Image upload failed (${putRes.status})`)
     }
 
-    return upload.public_url
+    return upload.public_url || ''
 }

@@ -6,6 +6,12 @@ import { StarterShowcaseTemplate } from './starter-showcase/StarterShowcaseTempl
 import eclipseSchema from './eclipse-hosting/schema.json'
 import eclipseDefaults from './eclipse-hosting/defaults.json'
 import { EclipseHostingTemplate } from './eclipse-hosting/EclipseHostingTemplate'
+import cosmosSchema from './cosmos-hosting/schema.json'
+import cosmosDefaults from './cosmos-hosting/defaults.json'
+import { CosmosHostingTemplate } from './cosmos-hosting/CosmosHostingTemplate'
+import weirdhostSchema from './weirdhost/schema.json'
+import weirdhostDefaults from './weirdhost/defaults.json'
+import { WeirdhostTemplate } from './weirdhost/WeirdhostTemplate'
 
 export interface RegisteredTemplateEntry {
   schema: TemplateSchema
@@ -23,6 +29,16 @@ export const TEMPLATE_REGISTRY: Record<string, RegisteredTemplateEntry> = {
     schema: eclipseSchema as TemplateSchema,
     defaults: eclipseDefaults as Record<string, any>,
     Component: EclipseHostingTemplate,
+  },
+  'cosmos-hosting': {
+    schema: cosmosSchema as TemplateSchema,
+    defaults: cosmosDefaults as Record<string, any>,
+    Component: CosmosHostingTemplate,
+  },
+  'weirdhost': {
+    schema: weirdhostSchema as TemplateSchema,
+    defaults: weirdhostDefaults as Record<string, any>,
+    Component: WeirdhostTemplate,
   },
 }
 
