@@ -1,0 +1,13 @@
+{
+  "templates": [
+    {
+      "id": "starter-showcase",
+      "name": "Obsidian Product Showcase",
+      "category": "Storefront & SaaS",
+      "description": "Clean dark/light customizable product & service storefront with hero, catalog cards, FAQs, and Turnstile-protected contact form. Ready to extend with /clone templates.",
+      "badge": "Starter",
+      "schemaPath": "starter-showcase/schema.json",
+      "defaultsPath": "starter-showcase/defaults.json"
+    }
+  ]
+}

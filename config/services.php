@@ -82,5 +82,30 @@ return [
         'base_domain' => env('CLOUDFLARE_PTERO_DOMAIN', ''),
     ],
 
+    'vertex_website' => [
+        'url'     => env('WEBSITE_API_URL', ''),
+        'api_key' => env('WEBSITE_API_KEY', ''),
+        'timeout' => (int) env('WEBSITE_API_TIMEOUT', 8),
+    ],
+
+    'cloudflare_sites' => [
+        'api_token'              => env('CLOUDFLARE_SITES_API_TOKEN', env('CLOUDFLARE_PTERO_API_TOKEN', '')),
+        'account_id'             => env('CLOUDFLARE_SITES_ACCOUNT_ID', env('CLOUDFLARE_PTERO_ACCOUNT_ID', '')),
+        'zone_id'                => env('CLOUDFLARE_SITES_ZONE_ID', env('CLOUDFLARE_PTERO_ZONE_ID', '')),
+        'kv_namespace_id'        => env('CLOUDFLARE_SITES_KV_NAMESPACE_ID', ''),
+        'base_domain'            => env('CLOUDFLARE_SITES_BASE_DOMAIN', 'vertexnodes.top'),
+        'cname_target'           => env('CLOUDFLARE_SITES_CNAME_TARGET', 'cname.vertexnodes.top'),
+        'submit_webhook_secret'  => env('SITE_SUBMIT_WEBHOOK_SECRET', ''),
+    ],
+
+    'b2_media' => [
+        'key_id'          => env('B2_KEY_ID', ''),
+        'application_key' => env('B2_APPLICATION_KEY', ''),
+        'bucket'          => env('B2_BUCKET', ''),
+        'region'          => env('B2_REGION', 'us-west-004'),
+        'endpoint'        => env('B2_ENDPOINT', 'https://s3.us-west-004.backblazeb2.com'),
+        'public_cdn_url'  => env('B2_PUBLIC_CDN_URL', ''),
+    ],
+
 ];
 

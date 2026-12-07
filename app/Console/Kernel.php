@@ -134,6 +134,11 @@ class Kernel extends ConsoleKernel
                 }
             }
         })->everyTenMinutes()->name('expire-stale-ptero-deploys')->withoutOverlapping();
+
+        // Release unverified custom domains older than 48h to protect Cloudflare for SaaS quota.
+        $schedule->call(function () {
+            app(\Convoy\Services\Sites\CloudflareSitesService::class)->cleanupStalePendingDomains(48);
+        })->hourly()->name('cleanup-stale-site-domains')->withoutOverlapping();
     }
 
     /**

@@ -23,6 +23,27 @@ Route::prefix('/earn')->group(function () {
     Route::post('/connect-discord', [Client\EarnBoltsController::class, 'connectDiscord']);
 });
 
+/*
+|--------------------------------------------------------------------------
+| Vertex Sites Addon (JSON-Editable Websites Hosted on Cloudflare)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('/sites')->group(function () {
+    Route::get('/', [Client\SiteBuilderController::class, 'index']);
+    Route::get('/unlock-status', [Client\SiteBuilderController::class, 'getUnlockStatus']);
+    Route::post('/unlock/start', [Client\SiteBuilderController::class, 'startUnlock']);
+    Route::post('/', [Client\SiteBuilderController::class, 'store']);
+    Route::put('/{uuid}', [Client\SiteBuilderController::class, 'update']);
+    Route::post('/{uuid}/publish', [Client\SiteBuilderController::class, 'publish']);
+    Route::post('/{uuid}/unpublish', [Client\SiteBuilderController::class, 'unpublish']);
+    Route::delete('/{uuid}', [Client\SiteBuilderController::class, 'destroy']);
+    Route::post('/{uuid}/domain', [Client\SiteBuilderController::class, 'attachDomain']);
+    Route::post('/{uuid}/domain/verify', [Client\SiteBuilderController::class, 'verifyDomain']);
+    Route::delete('/{uuid}/domain', [Client\SiteBuilderController::class, 'unlinkDomain']);
+    Route::post('/{uuid}/media/presign', [Client\SiteBuilderController::class, 'presignMediaUpload']);
+    Route::get('/{uuid}/submissions', [Client\SiteBuilderController::class, 'submissions']);
+});
+
 Route::prefix('/account')->group(function () {
     Route::get('/', [Client\AccountController::class, 'index']);
     Route::post('/profile', [Client\AccountController::class, 'updateProfile']);
@@ -187,6 +208,14 @@ Route::withoutMiddleware(['auth', 'auth:sanctum', 'verified', \Illuminate\Founda
     |--------------------------------------------------------------------------
     */
     Route::post('/webhooks/nowpayments', [Client\Reseller\NowPaymentsWebhookController::class, 'handle']);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Vertex Sites Public Template Gallery & Worker Form Ingest
+    |--------------------------------------------------------------------------
+    */
+    Route::get('/public/site-templates', [Client\SiteBuilderController::class, 'publicTemplates']);
+    Route::post('/webhooks/site-submit/{uuid}', [Client\SiteBuilderController::class, 'ingestSubmissionWebhook']);
 });
 
 

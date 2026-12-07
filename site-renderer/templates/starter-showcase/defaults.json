@@ -1,0 +1,80 @@
+{
+  "brand": {
+    "name": "AetherCompute",
+    "tagline": "Fast, transparent infrastructure",
+    "logoUrl": ""
+  },
+  "theme": {
+    "mode": "dark",
+    "accentColor": "#3b82f6"
+  },
+  "hero": {
+    "badge": "Instant Provisioning",
+    "headline": "High-performance products built for speed and reliability.",
+    "subheadline": "Launch your storefront or service catalog in minutes—fully customizable, mobile-ready, and backed by instant delivery.",
+    "ctaLabel": "Browse Catalog",
+    "ctaUrl": "#products",
+    "secondaryCtaLabel": "Join Community",
+    "secondaryCtaUrl": "#contact"
+  },
+  "productsSection": {
+    "title": "Featured Packages",
+    "subtitle": "Transparent specs and straightforward pricing with zero hidden fees."
+  },
+  "products": [
+    {
+      "name": "Starter Tier",
+      "price": "$9/mo",
+      "badge": "",
+      "description": "Ideal for small projects, bots, and personal apps.",
+      "imageUrl": "",
+      "specs": ["4 vCPU Cores", "8 GB DDR4 RAM", "100 GB NVMe SSD", "99.9% Uptime SLA"],
+      "ctaLabel": "Get Starter",
+      "ctaUrl": "#contact"
+    },
+    {
+      "name": "Pro Cluster",
+      "price": "$24/mo",
+      "badge": "Popular",
+      "description": "Balanced compute and bandwidth for production workloads.",
+      "imageUrl": "",
+      "specs": ["8 vCPU Cores", "24 GB DDR4 RAM", "250 GB NVMe SSD", "Priority Support"],
+      "ctaLabel": "Get Pro",
+      "ctaUrl": "#contact"
+    },
+    {
+      "name": "Enterprise Node",
+      "price": "$59/mo",
+      "badge": "",
+      "description": "Maximum throughput for demanding teams and high traffic.",
+      "imageUrl": "",
+      "specs": ["16 vCPU Cores", "64 GB DDR4 RAM", "600 GB NVMe SSD", "Dedicated IPv4 Included"],
+      "ctaLabel": "Get Enterprise",
+      "ctaUrl": "#contact"
+    }
+  ],
+  "faqs": [
+    {
+      "question": "How fast is delivery after ordering?",
+      "answer": "Orders are processed automatically and access details are delivered right after confirmation."
+    },
+    {
+      "question": "Can I upgrade my plan later?",
+      "answer": "Yes—you can scale up resources at any time without losing your data or configuration."
+    }
+  ],
+  "contact": {
+    "enabled": true,
+    "title": "Have a question or custom request?",
+    "subtitle": "Send us a message and our team will reply promptly.",
+    "discordWebhookUrl": ""
+  },
+  "seo": {
+    "title": "AetherCompute — Fast, Transparent Infrastructure",
+    "description": "Explore transparent packages, specs, and instant provisioning.",
+    "ogImageUrl": ""
+  },
+  "footer": {
+    "note": "AetherCompute. All rights reserved."
+  }
+}

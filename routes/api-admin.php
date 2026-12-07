@@ -29,6 +29,9 @@ Route::get('/settings/free-activity', [Admin\AdminSettingsController::class, 'ge
 Route::post('/settings/free-activity', [Admin\AdminSettingsController::class, 'updateFreeServerActivitySettings']);
 Route::get('/settings/2x-event', [Admin\AdminSettingsController::class, 'get2xEventSettings']);
 Route::post('/settings/2x-event/stop', [Admin\AdminSettingsController::class, 'stop2xEvent']);
+Route::get('/settings/website', [Admin\AdminWebsiteController::class, 'index']);
+Route::post('/settings/website', [Admin\AdminWebsiteController::class, 'update']);
+Route::post('/settings/website/sync', [Admin\AdminWebsiteController::class, 'sync']);
 
 
 /*

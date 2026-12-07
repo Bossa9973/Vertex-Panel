@@ -22,7 +22,7 @@ class AppAdUnlockService
 {
     public const DEFAULT_LINKS_REQUIRED = 3;
 
-    public function isExempt(User $user, ?Server $server = null): bool
+    public function isExempt(User $user, ?Server $server = null, string $appKey = AppAdUnlock::APP_INCUS_BOT): bool
     {
         if ($user->root_admin) {
             return true;
@@ -30,6 +30,12 @@ class AppAdUnlockService
 
         if ($server !== null && $server->hasPaidTier()) {
             return true;
+        }
+
+        if ($server === null && $appKey === AppAdUnlock::APP_WEBSITE_BUILDER) {
+            if ($user->is_reseller || $user->servers()->where('plan_tier', 'paid')->exists()) {
+                return true;
+            }
         }
 
         return false;
@@ -63,7 +69,7 @@ class AppAdUnlockService
 
     public function getUnlockStatus(User $user, ?Server $server, string $appKey = AppAdUnlock::APP_INCUS_BOT): array
     {
-        if ($this->isExempt($user, $server)) {
+        if ($this->isExempt($user, $server, $appKey)) {
             return [
                 'required'       => false,
                 'unlocked'       => true,
@@ -117,8 +123,8 @@ class AppAdUnlockService
             throw new Exception('Unauthorized: You do not own this server.');
         }
 
-        if ($this->isExempt($user, $server)) {
-            throw new Exception('This server is already unlocked and does not require sponsored links.');
+        if ($this->isExempt($user, $server, $appKey)) {
+            throw new Exception('This feature is already unlocked and does not require sponsored links.');
         }
 
         $unlock = $this->findOrCreateUnlock($user, $server, $appKey);

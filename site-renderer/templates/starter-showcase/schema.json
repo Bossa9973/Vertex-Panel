@@ -1,0 +1,207 @@
+{
+  "id": "starter-showcase",
+  "name": "Obsidian Product Showcase",
+  "category": "Storefront & SaaS",
+  "description": "Clean dark/light customizable product & service storefront with hero, catalog cards, FAQs, and Turnstile-protected contact form. Ready to extend with /clone templates.",
+  "badge": "Starter",
+  "groups": [
+    { "id": "brand", "label": "Brand & Theme" },
+    { "id": "hero", "label": "Hero Section" },
+    { "id": "products", "label": "Products & Pricing" },
+    { "id": "faqs", "label": "FAQ" },
+    { "id": "contact", "label": "Contact & Webhooks" },
+    { "id": "seo", "label": "SEO & Footer" }
+  ],
+  "fields": [
+    {
+      "key": "brand.name",
+      "label": "Brand / Site Name",
+      "type": "text",
+      "group": "brand",
+      "required": true,
+      "maxLength": 60,
+      "placeholder": "NovaCloud"
+    },
+    {
+      "key": "brand.tagline",
+      "label": "Navbar Tagline",
+      "type": "text",
+      "group": "brand",
+      "maxLength": 80,
+      "placeholder": "Instant Digital Infrastructure"
+    },
+    {
+      "key": "brand.logoUrl",
+      "label": "Logo Image",
+      "type": "image",
+      "group": "brand",
+      "help": "Upload PNG/JPG/WebP to Backblaze B2 or paste an image URL."
+    },
+    {
+      "key": "theme.mode",
+      "label": "Color Mode",
+      "type": "select",
+      "group": "brand",
+      "options": [
+        { "label": "Obsidian Dark", "value": "dark" },
+        { "label": "Clean Light", "value": "light" }
+      ]
+    },
+    {
+      "key": "theme.accentColor",
+      "label": "Accent Color",
+      "type": "color",
+      "group": "brand"
+    },
+    {
+      "key": "hero.badge",
+      "label": "Hero Badge Pill",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 48
+    },
+    {
+      "key": "hero.headline",
+      "label": "Headline",
+      "type": "text",
+      "group": "hero",
+      "required": true,
+      "maxLength": 120
+    },
+    {
+      "key": "hero.subheadline",
+      "label": "Subheadline",
+      "type": "textarea",
+      "group": "hero",
+      "maxLength": 320
+    },
+    {
+      "key": "hero.ctaLabel",
+      "label": "Primary CTA Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 40
+    },
+    {
+      "key": "hero.ctaUrl",
+      "label": "Primary CTA Link",
+      "type": "url",
+      "group": "hero",
+      "placeholder": "#products"
+    },
+    {
+      "key": "hero.secondaryCtaLabel",
+      "label": "Secondary CTA Label",
+      "type": "text",
+      "group": "hero",
+      "maxLength": 40
+    },
+    {
+      "key": "hero.secondaryCtaUrl",
+      "label": "Secondary CTA Link",
+      "type": "url",
+      "group": "hero",
+      "placeholder": "https://discord.gg/..."
+    },
+    {
+      "key": "productsSection.title",
+      "label": "Section Title",
+      "type": "text",
+      "group": "products",
+      "maxLength": 80
+    },
+    {
+      "key": "productsSection.subtitle",
+      "label": "Section Subtitle",
+      "type": "textarea",
+      "group": "products",
+      "maxLength": 200
+    },
+    {
+      "key": "products",
+      "label": "Products / Plans",
+      "type": "list",
+      "group": "products",
+      "minItems": 1,
+      "maxItems": 12,
+      "itemLabelKey": "name",
+      "itemFields": [
+        { "key": "name", "label": "Product Name", "type": "text", "required": true, "maxLength": 60 },
+        { "key": "price", "label": "Price Label", "type": "text", "required": true, "maxLength": 32, "placeholder": "$12/mo" },
+        { "key": "badge", "label": "Badge (Optional)", "type": "text", "maxLength": 24, "placeholder": "Popular" },
+        { "key": "description", "label": "Short Description", "type": "textarea", "maxLength": 180 },
+        { "key": "imageUrl", "label": "Product Image", "type": "image" },
+        { "key": "specs", "label": "Specs / Bullet Points", "type": "string_list", "maxItems": 8, "maxLength": 64 },
+        { "key": "ctaLabel", "label": "Button Label", "type": "text", "maxLength": 32 },
+        { "key": "ctaUrl", "label": "Order / Buy URL", "type": "url", "placeholder": "https://..." }
+      ]
+    },
+    {
+      "key": "faqs",
+      "label": "Frequently Asked Questions",
+      "type": "list",
+      "group": "faqs",
+      "minItems": 0,
+      "maxItems": 12,
+      "itemLabelKey": "question",
+      "itemFields": [
+        { "key": "question", "label": "Question", "type": "text", "required": true, "maxLength": 140 },
+        { "key": "answer", "label": "Answer", "type": "textarea", "required": true, "maxLength": 600 }
+      ]
+    },
+    {
+      "key": "contact.enabled",
+      "label": "Show Contact / Order Inquiry Form",
+      "type": "boolean",
+      "group": "contact"
+    },
+    {
+      "key": "contact.title",
+      "label": "Form Heading",
+      "type": "text",
+      "group": "contact",
+      "maxLength": 80
+    },
+    {
+      "key": "contact.subtitle",
+      "label": "Form Subtitle",
+      "type": "textarea",
+      "group": "contact",
+      "maxLength": 200
+    },
+    {
+      "key": "contact.discordWebhookUrl",
+      "label": "Discord Webhook URL (Private — Never Exposed to Visitors)",
+      "type": "url",
+      "group": "contact",
+      "help": "Stored securely in Cloudflare KV and used only by the Edge Worker on form submission."
+    },
+    {
+      "key": "seo.title",
+      "label": "Browser & Google Title",
+      "type": "text",
+      "group": "seo",
+      "maxLength": 70
+    },
+    {
+      "key": "seo.description",
+      "label": "Meta Description",
+      "type": "textarea",
+      "group": "seo",
+      "maxLength": 160
+    },
+    {
+      "key": "seo.ogImageUrl",
+      "label": "Social Preview Image (OG)",
+      "type": "image",
+      "group": "seo"
+    },
+    {
+      "key": "footer.note",
+      "label": "Footer Copyright / Note",
+      "type": "text",
+      "group": "seo",
+      "maxLength": 140
+    }
+  ]
+}

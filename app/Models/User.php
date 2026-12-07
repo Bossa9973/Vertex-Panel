@@ -259,6 +259,11 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         return $this->hasMany(ResellerCoinBalance::class);
     }
 
+    public function sites(): HasMany
+    {
+        return $this->hasMany(UserSite::class);
+    }
+
     public function getRouteKeyName(): string
     {
         return 'id';

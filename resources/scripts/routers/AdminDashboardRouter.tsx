@@ -42,6 +42,7 @@ export function getFirstAllowedAdminPath(user: any): string {
     if (hasPerm('view_tokens')) return '/admin/tokens'
     if (hasPerm('view_audit_logs')) return '/admin/audit'
     if (hasPerm('view_maintenance')) return '/admin/maintenance'
+    if (hasPerm('view_website')) return '/admin/website'
 
     return '/admin/roles'
 }
@@ -175,6 +176,14 @@ export const routes: Route[] = [
                 ),
             },
             {
+                path: 'website',
+                element: (
+                    <RequireAdminPermission perm='view_website'>
+                        {lazyLoad(lazy(() => import('@/components/admin/website/AdminWebsiteContainer')))}
+                    </RequireAdminPermission>
+                ),
+            },
+            {
                 path: 'roles',
                 element: lazyLoad(lazy(() => import('@/components/admin/roles/AdminRolesContainer'))),
             },
@@ -240,6 +249,7 @@ const AdminDashboardRouter = () => {
         ...(hasPerm('view_tokens') ? [{ name: getLabel('token_other', 'API Tokens'), path: '/admin/tokens' }] : []),
         ...(hasPerm('view_audit_logs') ? [{ name: 'Audit Logs', path: '/admin/audit' }] : []),
         ...(hasPerm('view_maintenance') ? [{ name: 'Maintenance', path: '/admin/maintenance' }] : []),
+        ...(hasPerm('view_website') ? [{ name: 'Website', path: '/admin/website' }] : []),
         { name: 'Roles', path: '/admin/roles' },
         { name: 'Support Hub', path: '/admin/support-hub' },
         { name: 'EON AI Hub', path: '/admin/eon' },

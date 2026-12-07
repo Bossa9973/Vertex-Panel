@@ -69,6 +69,7 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': '/resources/scripts',
+            '@site-renderer': '/site-renderer',
         },
     },
 })

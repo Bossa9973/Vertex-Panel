@@ -10,6 +10,7 @@ module.exports = {
         './resources/views/**/*.blade.php',
         './resources/scripts/**/*.jsx',
         './resources/scripts/**/*.tsx',
+        './site-renderer/templates/**/*.tsx',
     ],
 
     theme: {

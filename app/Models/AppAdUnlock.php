@@ -21,6 +21,7 @@ class AppAdUnlock extends Model
     protected bool $skipValidation = true;
 
     public const APP_INCUS_BOT = 'incus_bot';
+    public const APP_WEBSITE_BUILDER = 'website_builder';
 
     public function user(): BelongsTo
     {

@@ -35,6 +35,10 @@ export const routes: Route[] = [
         element: lazyLoad(lazy(() => import('@/components/reseller/ResellerHubContainer'))),
     },
     {
+        path: 'sites',
+        element: lazyLoad(lazy(() => import('@/components/sites/SitesHubContainer'))),
+    },
+    {
         path: 'pay/:uuid',
         element: lazyLoad(lazy(() => import('@/components/reseller/PublicPaymentCheckoutContainer'))),
     },
@@ -77,6 +81,10 @@ const DashboardRouter = () => {
             {
                 name: 'Earn BOLTs',
                 path: '/earn',
+            },
+            {
+                name: 'Websites',
+                path: '/sites',
             },
             ...(isReseller ? [
                 {

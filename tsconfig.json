@@ -16,9 +16,10 @@
         "noEmit": true,
         "jsx": "react-jsx",
         "paths": {
-            "@/*": ["./resources/scripts/*"]
+            "@/*": ["./resources/scripts/*"],
+            "@site-renderer/*": ["./site-renderer/*"]
         }
     },
-    "include": ["resources/scripts"],
+    "include": ["resources/scripts", "site-renderer/templates"],
     "references": [{ "path": "./tsconfig.node.json" }]
 }
