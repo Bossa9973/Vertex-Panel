@@ -1,6 +1,43 @@
 import http from '@/api/http'
 import type { TemplateSchema } from '@site-renderer/templates/shared/types'
 
+export const GUEST_SITE_DRAFT_KEY = 'vertex_guest_site_draft_v1'
+
+export interface GuestSiteDraft {
+    template_id: string
+    preset_id?: string | null
+    draft_config: Record<string, any>
+    saved_at: string
+}
+
+export function saveGuestSiteDraft(draft: GuestSiteDraft): void {
+    try {
+        localStorage.setItem(GUEST_SITE_DRAFT_KEY, JSON.stringify(draft))
+    } catch {
+        // ignore storage quota errors
+    }
+}
+
+export function loadGuestSiteDraft(): GuestSiteDraft | null {
+    try {
+        const raw = localStorage.getItem(GUEST_SITE_DRAFT_KEY)
+        if (!raw) return null
+        const parsed = JSON.parse(raw)
+        if (!parsed || typeof parsed.template_id !== 'string') return null
+        return parsed as GuestSiteDraft
+    } catch {
+        return null
+    }
+}
+
+export function clearGuestSiteDraft(): void {
+    try {
+        localStorage.removeItem(GUEST_SITE_DRAFT_KEY)
+    } catch {
+        // ignore
+    }
+}
+
 export interface SiteTemplatePreset {
     id: string
     name: string
@@ -24,9 +61,9 @@ export interface UserSiteRecord {
     uuid: string
     template_id: string
     preset_id?: string | null
-    slug: string
-    default_hostname: string
-    default_url: string
+    slug: string | null
+    default_hostname: string | null
+    default_url: string | null
     custom_domain?: string | null
     custom_domain_url?: string | null
     custom_domain_status: 'none' | 'pending_dns' | 'verifying' | 'active' | 'error'
@@ -58,15 +95,26 @@ export interface SiteAdUnlockStatus {
     } | null
 }
 
+export interface SiteLimits {
+    tier: 'free' | 'paid' | 'reseller' | 'admin'
+    max_sites: number | null
+    used_sites: number
+    claimed_subdomains: number
+    max_custom_domains: number | null
+    used_custom_domains: number
+    extra_site_unlocked: boolean
+    can_unlock_extra_with_invites: boolean
+    unclaimed_invites: number
+    invites_required_for_extra: number
+    discord_linked: boolean
+}
+
 export interface SitesOverviewResponse {
     success: boolean
     sites: UserSiteRecord[]
     templates: SiteTemplateDefinition[]
     ad_unlock: SiteAdUnlockStatus
-    limits: {
-        max_custom_domains: number
-        used_custom_domains: number
-    }
+    limits: SiteLimits
     config: {
         base_domain: string
         cname_target: string
@@ -75,6 +123,14 @@ export interface SitesOverviewResponse {
         b2_configured: boolean
         media_configured?: boolean
     }
+}
+
+export interface SlugCheckResult {
+    available: boolean
+    slug: string
+    hostname: string | null
+    reason: string | null
+    suggestions: string[]
 }
 
 export interface SiteSubmissionItem {
@@ -100,6 +156,25 @@ export async function getSitesOverview(): Promise<SitesOverviewResponse> {
     return data
 }
 
+export async function checkSiteSlug(slug: string, excludeUuid?: string): Promise<SlugCheckResult> {
+    const { data } = await http.get('/api/client/sites/check-slug', {
+        params: {
+            slug,
+            ...(excludeUuid ? { exclude_uuid: excludeUuid } : {}),
+        },
+    })
+    return data
+}
+
+export async function unlockExtraSiteSlot(): Promise<{
+    success: boolean
+    message: string
+    limits: SiteLimits
+}> {
+    const { data } = await http.post('/api/client/sites/unlock-slot')
+    return data
+}
+
 export async function getSiteUnlockStatus(): Promise<SiteAdUnlockStatus> {
     const { data } = await http.get('/api/client/sites/unlock-status')
     return data.ad_unlock
@@ -122,23 +197,27 @@ export async function startSiteUnlockSession(clientNonce?: string): Promise<{
 export async function createSite(payload: {
     template_id: string
     preset_id?: string | null
-    slug: string
-}): Promise<UserSiteRecord> {
+    slug?: string | null
+    draft_config?: Record<string, any>
+}): Promise<{ site: UserSiteRecord; limits?: SiteLimits }> {
     const { data } = await http.post('/api/client/sites', payload)
-    return data.site
+    return { site: data.site, limits: data.limits }
 }
 
 export async function saveSiteDraft(
     uuid: string,
-    payload: { draft_config: Record<string, any>; slug?: string }
+    payload: { draft_config?: Record<string, any>; slug?: string }
 ): Promise<UserSiteRecord> {
     const { data } = await http.put(`/api/client/sites/${uuid}`, payload)
     return data.site
 }
 
-export async function publishSite(uuid: string): Promise<UserSiteRecord> {
-    const { data } = await http.post(`/api/client/sites/${uuid}/publish`)
-    return data.site
+export async function publishSite(
+    uuid: string,
+    slug?: string | null
+): Promise<{ site: UserSiteRecord; limits?: SiteLimits }> {
+    const { data } = await http.post(`/api/client/sites/${uuid}/publish`, slug ? { slug } : {})
+    return { site: data.site, limits: data.limits }
 }
 
 export async function unpublishSite(uuid: string): Promise<UserSiteRecord> {
@@ -146,8 +225,9 @@ export async function unpublishSite(uuid: string): Promise<UserSiteRecord> {
     return data.site
 }
 
-export async function deleteSite(uuid: string): Promise<void> {
-    await http.delete(`/api/client/sites/${uuid}`)
+export async function deleteSite(uuid: string): Promise<{ limits?: SiteLimits }> {
+    const { data } = await http.delete(`/api/client/sites/${uuid}`)
+    return { limits: data?.limits }
 }
 
 export async function attachCustomDomain(

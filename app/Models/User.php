@@ -68,6 +68,8 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'is_reseller',
         'reseller_notes',
         'reseller_plan_type',
+        'extra_site_slots',
+        'extra_site_unlocked_at',
     ];
 
     /**
@@ -105,6 +107,8 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'credits' => 'float',
         'hide_ip_in_audit' => 'boolean',
         'is_reseller' => 'boolean',
+        'extra_site_slots' => 'integer',
+        'extra_site_unlocked_at' => 'datetime',
     ];
 
     public function toReactObject(): array

@@ -57,8 +57,8 @@ class ServerDirectRedeployService
         $backupLim    = $oldServer->backup_limit;
         $bandwidthLim = $oldServer->bandwidth_limit;
 
-        $oldIpRecord = $oldServer->addresses()->first();
-        $oldIp       = $oldIpRecord ? $oldIpRecord->address : ($sourceNode?->fqdn ?? 'N/A');
+        $oldServer->loadMissing(['addresses', 'node']);
+        $oldIp       = $oldServer->getPrimaryAddress()?->address ?? ($sourceNode?->fqdn ?? 'N/A');
 
         // Calculate new expiration dates
         $originalExpiresAt = $oldServer->expires_at
@@ -95,16 +95,8 @@ class ServerDirectRedeployService
         // Resolve OS template UUID on the target node before deleting the old server
         $templateUuid = $this->resolveTemplateUuid($oldServer, $targetNode);
 
-        // 2. Select IP address on target node
-        $freeAddress = Address::whereNull('server_id')
-            ->whereIn('address_pool_id', function ($q) use ($targetNode) {
-                $q->select('address_pool_id')
-                  ->from('address_pool_to_node')
-                  ->where('node_id', $targetNode->id);
-            })
-            ->first();
-
-        $assignedAddressIds = $freeAddress ? [$freeAddress->id] : [];
+        // 2. Let ServerCreationService + NodeIpAllocationService allocate the target node's required IP stack
+        $assignedAddressIds = [];
 
         // 3. Immediately create a safety archive snapshot before provisioning
         try {
@@ -121,9 +113,10 @@ class ServerDirectRedeployService
         $serverData = [
             'node_id'              => $targetNode->id,
             'user_id'              => $user->id,
-            'name'                 => $oldName,
-            'hostname'             => $oldHostname ?: 'vps-' . Str::lower(Str::random(6)),
-            'vmid'                 => null,
+            'name'                  => $oldName,
+            'hostname'              => $oldHostname ?: 'vps-' . Str::lower(Str::random(6)),
+            'primary_ip_preference' => $oldServer->primary_ip_preference,
+            'vmid'                  => null,
             'limits'               => [
                 'cpu'         => (int) $cpuCores,
                 'memory'      => $memoryBytes,
@@ -233,8 +226,8 @@ class ServerDirectRedeployService
             throw new \RuntimeException("Failed to provision new VM on target node: " . $createEx->getMessage(), 0, $createEx);
         }
 
-        $newIpRecord = $newServer->addresses()->first();
-        $newIp       = $newIpRecord ? $newIpRecord->address : $targetNode->fqdn;
+        $newServer->load(['addresses', 'node']);
+        $newIp = $newServer->getPrimaryAddress()?->address ?? $targetNode->fqdn;
 
         // Log audit event
         try {

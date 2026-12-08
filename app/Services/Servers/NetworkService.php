@@ -72,10 +72,13 @@ class NetworkService
     public function getMacAddresses(Server $server, bool $eloquent = true, bool $proxmox = false): MacAddressData
     {
         if ($eloquent) {
+            $server->loadMissing(['addresses', 'node']);
             $addresses = $this->getAddresses($server);
+            $primaryAddress = $server->getPrimaryAddress();
 
-            $eloquentMacAddress = $addresses->ipv4->first()
-                ?->mac_address ?? $addresses->ipv6->first()?->mac_address;
+            $eloquentMacAddress = $primaryAddress?->mac_address
+                ?? $addresses->ipv4->first()?->mac_address
+                ?? $addresses->ipv6->first()?->mac_address;
         }
 
         if ($proxmox) {
@@ -99,18 +102,23 @@ class NetworkService
 
     public function getAddresses(Server $server): ServerAddressesData
     {
+        $sorted = $server->addresses->sortBy('id');
+
         return ServerAddressesData::from([
             'ipv4' => array_values(
-                $server->addresses->where('type', AddressType::IPV4->value)->toArray(),
+                $sorted->where('type', AddressType::IPV4->value)->toArray(),
             ),
             'ipv6' => array_values(
-                $server->addresses->where('type', AddressType::IPV6->value)->toArray(),
+                $sorted->where('type', AddressType::IPV6->value)->toArray(),
             ),
         ]);
     }
 
     public function syncSettings(Server $server): void
     {
+        // Always refresh addresses from DB so recent IPAM attach/detach changes are never stale
+        $server->load(['addresses', 'node']);
+
         $macAddresses = $this->getMacAddresses($server, true, true);
         $addresses = $this->getAddresses($server);
 
@@ -132,7 +140,9 @@ class NetworkService
         ]);
 
         $macAddress = $macAddresses->eloquent ?? $macAddresses->proxmox;
-        $this->ensureNet0BaseConfig($server, $macAddress);
+        if (!empty($macAddress)) {
+            $this->ensureNet0BaseConfig($server, $macAddress);
+        }
     }
 
     public function updateRateLimit(Server $server, ?int $mebibytes = null): void
@@ -191,6 +201,8 @@ class NetworkService
                    ->whereIn('id', $addressesToRemove)
                    ->update(['server_id' => null]);
         }
+
+        $server->load('addresses');
     }
 
     private function ensureNet0BaseConfig(Server $server, string $macAddress): void

@@ -141,3 +141,35 @@ it('skips ipconfig update when both desired and current are empty', function () 
 
     Http::assertNotSent(fn (Request $r) => $r->method() === 'POST');
 });
+
+it('writes both IPv4 and IPv6 into ipconfig0 for dual-stack servers', function () {
+    Http::fake([
+        '*/qemu/*/config' => Http::sequence()
+            ->push(['data' => []], 200)
+            ->push(['data' => 'UPID:proxmox:000:dummy'], 200),
+    ]);
+
+    [,,,  $server] = createServerModel();
+
+    $addresses = CloudinitAddressConfigData::from([
+        'ipv4' => ipv4Address('10.0.0.15', 24, '10.0.0.1'),
+        'ipv6' => [
+            'id' => 2,
+            'address_pool_id' => 2,
+            'server_id' => null,
+            'type' => 'ipv6',
+            'address' => '2001:db8::15',
+            'cidr' => 64,
+            'gateway' => '2001:db8::1',
+            'mac_address' => null,
+        ],
+    ]);
+
+    app(CloudinitService::class)->updateIpConfig($server, $addresses);
+
+    Http::assertSent(function (Request $r) {
+        $data = $r->data();
+        return $r->method() === 'POST'
+            && ($data['ipconfig0'] ?? null) === 'ip=10.0.0.15/24,gw=10.0.0.1,ip6=2001:db8::15/64,gw6=2001:db8::1';
+    });
+});

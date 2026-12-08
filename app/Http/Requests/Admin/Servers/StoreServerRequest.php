@@ -15,6 +15,16 @@ use Illuminate\Validation\Validator;
  */
 class StoreServerRequest extends BaseApiRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('primary_ip_preference')) {
+            $pref = $this->input('primary_ip_preference');
+            if ($pref === '' || $pref === 'inherit') {
+                $this->merge(['primary_ip_preference' => null]);
+            }
+        }
+    }
+
     public function rules(): array
     {
         $rules = Server::getRules();
@@ -26,6 +36,7 @@ class StoreServerRequest extends BaseApiRequest
             // TODO: validation should be added for manually setting the vmid
             'vmid' => 'present|nullable|numeric|min:100|max:999999999',
             'hostname' => $rules['hostname'],
+            'primary_ip_preference' => $rules['primary_ip_preference'],
             'limits' => 'required|array',
             'limits.cpu' => $rules['cpu'],
             'limits.memory' => $rules['memory'],

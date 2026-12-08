@@ -5,6 +5,7 @@
 namespace Convoy\Models;
 
 use Convoy\Casts\MebibytesToAndFromBytes;
+use Convoy\Enums\Network\AddressType;
 use Convoy\Enums\Server\Status;
 use Convoy\Exceptions\Http\Server\ServerStatusConflictException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -42,6 +43,7 @@ class Server extends Model
         'user_id'         => 'required|integer|exists:users,id',
         'vmid'            => 'required|numeric|min:100|max:999999999',
         'hostname'        => 'required|string|min:1|max:191',
+        'primary_ip_preference' => 'sometimes|nullable|string|in:ipv4,ipv6',
         'status'          => ['sometimes', 'nullable', 'string', 'in:installing,install_failed,suspended,restoring_backup,restoring_snapshot,deleting,deletion_failed'],
         'cpu'             => 'required|numeric|min:1',
         'memory'          => 'required|numeric|min:16777216',
@@ -68,6 +70,45 @@ class Server extends Model
     public function addresses(): HasMany
     {
         return $this->hasMany(Address::class);
+    }
+
+    /**
+     * Resolves the effective primary IP version ('ipv4' or 'ipv6') for this VM:
+     * uses explicit per-VM override when set, otherwise inherits the host node's default.
+     */
+    public function getEffectivePrimaryIpVersion(): string
+    {
+        if (in_array($this->primary_ip_preference, [AddressType::IPV4->value, AddressType::IPV6->value], true)) {
+            return $this->primary_ip_preference;
+        }
+
+        if ($this->relationLoaded('node') && $this->node) {
+            return $this->node->getEffectivePrimaryIpVersion();
+        }
+
+        $node = $this->node()->first();
+
+        return $node ? $node->getEffectivePrimaryIpVersion() : AddressType::IPV4->value;
+    }
+
+    /**
+     * Resolves the single primary Address assigned to this VM.
+     * Prefers the effective primary IP family, gracefully falling back to the other family if absent.
+     */
+    public function getPrimaryAddress(): ?Address
+    {
+        $addresses = $this->relationLoaded('addresses')
+            ? $this->addresses
+            : $this->addresses()->get();
+
+        if ($addresses->isEmpty()) {
+            return null;
+        }
+
+        $sorted = $addresses->sortBy('id')->values();
+        $preferredType = $this->getEffectivePrimaryIpVersion();
+
+        return $sorted->firstWhere('type', $preferredType) ?? $sorted->first();
     }
 
     public function template(): HasOne

@@ -113,3 +113,37 @@ it('returns early from updateRateLimit when net0 key is absent', function () {
 
     Http::assertNotSent(fn (Request $r) => $r->method() === 'POST');
 });
+
+it('prefers the primary IP MAC address and falls back to the secondary IP MAC address', function () {
+    [,, $node, $server] = createServerModel();
+    $node->update(['ip_allocation_mode' => 'dual_stack', 'primary_ip_version' => 'ipv6']);
+
+    $pool = \Convoy\Models\AddressPool::create(['name' => 'Dual Pool ' . uniqid()]);
+    $node->addressPools()->attach($pool->id);
+
+    \Convoy\Models\Address::create([
+        'address_pool_id' => $pool->id,
+        'server_id' => $server->id,
+        'type' => 'ipv4',
+        'address' => '10.20.0.5',
+        'cidr' => 24,
+        'gateway' => '10.20.0.1',
+        'mac_address' => 'AA:BB:CC:DD:EE:01',
+    ]);
+
+    \Convoy\Models\Address::create([
+        'address_pool_id' => $pool->id,
+        'server_id' => $server->id,
+        'type' => 'ipv6',
+        'address' => '2001:db8::5',
+        'cidr' => 64,
+        'gateway' => '2001:db8::1',
+        'mac_address' => null,
+    ]);
+
+    $server->load(['addresses', 'node']);
+    $macData = app(NetworkService::class)->getMacAddresses($server, true, false);
+
+    // IPv6 is primary with null MAC, so it must fall back to the IPv4 static MAC
+    expect($macData->eloquent)->toBe('AA:BB:CC:DD:EE:01');
+});

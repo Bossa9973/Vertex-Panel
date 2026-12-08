@@ -16,7 +16,9 @@ class ServerDetailService
 
     public function getByEloquent(Server $server): ServerEloquentData
     {
+        $server->loadMissing(['addresses', 'node']);
         $addresses = $this->networkService->getAddresses($server);
+        $primaryAddress = $server->getPrimaryAddress();
 
         return ServerEloquentData::from([
             'id' => $server->id,
@@ -35,6 +37,10 @@ class ServerDetailService
             'reactivation_codes_completed' => (int) ($server->reactivation_codes_completed ?? 0),
             'reactivation_codes_required' => (int) ($server->reactivation_codes_required ?? 3),
             'lifecycle_phase' => $server->getActivityLifecyclePhase(),
+            'primary_ip' => $primaryAddress?->address,
+            'primary_ip_type' => $primaryAddress?->type,
+            'primary_ip_preference' => $server->primary_ip_preference,
+            'effective_primary_ip_version' => $server->getEffectivePrimaryIpVersion(),
             'usages' => [
                 'bandwidth' => $server->bandwidth_usage,
             ],

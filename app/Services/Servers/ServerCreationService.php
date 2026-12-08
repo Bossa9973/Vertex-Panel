@@ -7,13 +7,13 @@ use Convoy\Enums\Server\Status;
 use Convoy\Exceptions\Service\Deployment\InvalidTemplateException;
 use Convoy\Exceptions\Service\Server\Allocation\NoUniqueUuidComboException;
 use Convoy\Exceptions\Service\Server\Allocation\NoUniqueVmidException;
-use Convoy\Models\IncusBotDeploy;
 use Convoy\Models\Node;
 use Convoy\Models\PterodactylDeploy;
 use Convoy\Models\Server;
 use Convoy\Models\Template;
 use Convoy\Repositories\Eloquent\ServerRepository;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
@@ -23,11 +23,11 @@ use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 class ServerCreationService
 {
     public function __construct(
-        private NetworkService             $networkService,
-        private ServerRepository           $repository,
+        private NetworkService $networkService,
+        private ServerRepository $repository,
         private ServerBuildDispatchService $buildDispatchService,
-    )
-    {
+        private NodeIpAllocationService    $ipAllocationService,
+    ) {
     }
 
     public function handle(array $data)
@@ -36,7 +36,9 @@ class ServerCreationService
 
         $shouldCreateServer = Arr::get($data, 'should_create_server');
         $template = $shouldCreateServer ? Template::where(
-            'uuid', '=', Arr::get($data, 'template_uuid'),
+            'uuid',
+            '=',
+            Arr::get($data, 'template_uuid'),
         )->firstOrFail() : null;
 
         if ($template) {
@@ -106,13 +108,13 @@ class ServerCreationService
             $node = Node::findOrFail($nodeId);
             try {
                 \Illuminate\Support\Facades\Http::withOptions([
-                    'verify'          => $node->verify_tls,
-                    'timeout'         => config('convoy.guzzle.connect_timeout', 5),
+                    'verify' => $node->verify_tls,
+                    'timeout' => config('convoy.guzzle.connect_timeout', 5),
                     'connect_timeout' => config('convoy.guzzle.connect_timeout', 5),
                 ])->withHeaders([
-                    'Authorization' => "PVEAPIToken={$node->token_id}={$node->secret}",
-                    'Accept'        => 'application/json',
-                ])->get("https://{$node->fqdn}:{$node->port}/api2/json/nodes/{$node->cluster}/status")
+                            'Authorization' => "PVEAPIToken={$node->token_id}={$node->secret}",
+                            'Accept' => 'application/json',
+                        ])->get("https://{$node->fqdn}:{$node->port}/api2/json/nodes/{$node->cluster}/status")
                     ->throw();
             } catch (\Throwable $e) {
                 $raw = $e->getMessage();
@@ -140,24 +142,93 @@ class ServerCreationService
             }
         }
 
-        $server = Server::create([
-            'uuid' => $uuid,
-            'uuid_short' => substr($uuid, 0, 8),
-            'status' => $shouldCreateServer ? Status::INSTALLING->value : null,
-            'name' => Arr::get($data, 'name'),
-            'user_id' => Arr::get($data, 'user_id'),
-            'node_id' => $nodeId,
-            'vmid' => Arr::get($data, 'vmid') ?? $this->generateUniqueVmId($nodeId),
-            'hostname' => Arr::get($data, 'hostname'),
-            'cpu' => Arr::get($data, 'limits.cpu'),
-            'memory' => Arr::get($data, 'limits.memory'),
-            'disk' => Arr::get($data, 'limits.disk'),
-            'snapshot_limit' => Arr::get($data, 'limits.snapshots'),
-            'backup_limit' => Arr::get($data, 'limits.backups'),
-            'bandwidth_limit' => Arr::get($data, 'limits.bandwidth'),
-        ]);
+        $explicitAddressIds = array_values(array_filter(
+            array_map('intval', (array) Arr::get($data, 'limits.address_ids', [])),
+            fn (int $id) => $id > 0
+        ));
 
-        $server->refresh();
+        $primaryIpPreference = Arr::get($data, 'primary_ip_preference');
+        if (!in_array($primaryIpPreference, ['ipv4', 'ipv6'], true)) {
+            $primaryIpPreference = null;
+        }
+
+        $server = DB::transaction(function () use ($uuid, $shouldCreateServer, $data, $nodeId, $explicitAddressIds, $primaryIpPreference, $user) {
+            $node = Node::findOrFail($nodeId);
+
+            // Validate & lock required IP addresses BEFORE creating the Server row so out-of-stock
+            // nodes fail fast with HTTP 422 without leaking partial server records.
+            $resolvedAddressIds = !empty($explicitAddressIds)
+                ? $explicitAddressIds
+                : $this->ipAllocationService->selectAddressIdsForNode($node);
+
+            $server = Server::create([
+                'uuid' => $uuid,
+                'uuid_short' => substr($uuid, 0, 8),
+                'status' => $shouldCreateServer ? Status::INSTALLING->value : null,
+                'name' => Arr::get($data, 'name'),
+                'user_id' => Arr::get($data, 'user_id'),
+                'node_id' => $nodeId,
+                'vmid' => Arr::get($data, 'vmid') ?? $this->generateUniqueVmId($nodeId),
+                'hostname' => Arr::get($data, 'hostname'),
+                'primary_ip_preference' => $primaryIpPreference,
+                'cpu' => Arr::get($data, 'limits.cpu'),
+                'memory' => Arr::get($data, 'limits.memory'),
+                'disk' => Arr::get($data, 'limits.disk'),
+                'snapshot_limit' => Arr::get($data, 'limits.snapshots'),
+                'backup_limit' => Arr::get($data, 'limits.backups'),
+                'bandwidth_limit' => Arr::get($data, 'limits.bandwidth'),
+            ]);
+
+            $server->refresh();
+            $server->setRelation('node', $node);
+
+            if (!empty($resolvedAddressIds)) {
+                $this->ipAllocationService->allocateAndAttach($server, $resolvedAddressIds);
+            }
+
+            $pteroPayload = Arr::get($data, 'pterodactyl_deploy');
+            if (is_array($pteroPayload) && !empty($pteroPayload)) {
+                $pteroConfig = $pteroPayload['config'] ?? [];
+                $pteroConfig['node_name'] = 'vertex-node-' . $server->id;
+
+                PterodactylDeploy::create([
+                    'user_id'            => $server->user_id,
+                    'server_id'          => $server->id,
+                    'vmid'               => $server->vmid,
+                    'status'             => 'pending',
+                    'deploy_secret'      => $pteroPayload['deploy_secret'] ?? bin2hex(random_bytes(32)),
+                    'config'             => $pteroConfig,
+                    'panel_fqdn'         => $pteroPayload['panel_fqdn'] ?? ($pteroConfig['panel_fqdn'] ?? null),
+                    'wings_fqdn'         => $pteroPayload['wings_fqdn'] ?? ($pteroConfig['wings_fqdn'] ?? null),
+                    'subdomain_slug'     => $pteroPayload['subdomain_slug'] ?? null,
+                    'cf_tunnel_id'       => $pteroPayload['cf_tunnel_id'] ?? null,
+                    'cf_panel_record_id' => $pteroPayload['cf_panel_record_id'] ?? null,
+                    'cf_wings_record_id' => $pteroPayload['cf_wings_record_id'] ?? null,
+                ]);
+            }
+
+            $incusPayload = Arr::get($data, 'incus_bot_deploy');
+            if (is_array($incusPayload) && !empty($incusPayload)) {
+                $incusConfig = $incusPayload['config'] ?? [];
+                IncusBotDeploy::create([
+                    'user_id'         => $server->user_id,
+                    'server_id'       => $server->id,
+                    'vmid'            => $server->vmid,
+                    'status'          => 'pending',
+                    'deploy_secret'   => $incusPayload['deploy_secret'] ?? bin2hex(random_bytes(32)),
+                    'config'          => $incusConfig,
+                    'guild_id'        => $incusConfig['guild_id'] ?? null,
+                    'install_vmguard' => (bool) ($incusConfig['install_vmguard'] ?? true),
+                    'vmguard_mode'    => $incusConfig['vmguard_mode'] ?? 'ALERT_ONLY',
+                ]);
+
+                if ($user) {
+                    app(\Convoy\Services\Apps\AppAdUnlockService::class)->bindPreDeployUnlockToServer($user, $server);
+                }
+            }
+
+            return $server;
+        });
 
         $deployment = ServerDeploymentData::from([
             'server' => $server,
@@ -166,70 +237,6 @@ class ServerCreationService
             'should_create_server' => $shouldCreateServer,
             'start_on_completion' => Arr::get($data, 'start_on_completion'),
         ]);
-
-        $addressIds = Arr::get($data, 'limits.address_ids');
-
-        if (empty($addressIds)) {
-            // Automatically allocate an unassigned IP from this node's IPAM pool(s) on a random principle
-            $autoIp = \Convoy\Models\Address::query()
-                ->whereNull('server_id')
-                ->whereIn('address_pool_id', function ($query) use ($nodeId) {
-                    $query->select('address_pool_id')
-                        ->from('address_pool_to_node')
-                        ->where('node_id', $nodeId);
-                })
-                ->inRandomOrder()
-                ->first();
-
-            if ($autoIp) {
-                $addressIds = [$autoIp->id];
-            }
-        }
-
-        if (!empty($addressIds)) {
-            $this->networkService->updateAddresses($server, $addressIds);
-        }
-
-        $pteroPayload = Arr::get($data, 'pterodactyl_deploy');
-        if (is_array($pteroPayload) && !empty($pteroPayload)) {
-            $pteroConfig = $pteroPayload['config'] ?? [];
-            $pteroConfig['node_name'] = 'vertex-node-' . $server->id;
-
-            PterodactylDeploy::create([
-                'user_id'            => $server->user_id,
-                'server_id'          => $server->id,
-                'vmid'               => $server->vmid,
-                'status'             => 'pending',
-                'deploy_secret'      => $pteroPayload['deploy_secret'] ?? bin2hex(random_bytes(32)),
-                'config'             => $pteroConfig,
-                'panel_fqdn'         => $pteroPayload['panel_fqdn'] ?? ($pteroConfig['panel_fqdn'] ?? null),
-                'wings_fqdn'         => $pteroPayload['wings_fqdn'] ?? ($pteroConfig['wings_fqdn'] ?? null),
-                'subdomain_slug'     => $pteroPayload['subdomain_slug'] ?? null,
-                'cf_tunnel_id'       => $pteroPayload['cf_tunnel_id'] ?? null,
-                'cf_panel_record_id' => $pteroPayload['cf_panel_record_id'] ?? null,
-                'cf_wings_record_id' => $pteroPayload['cf_wings_record_id'] ?? null,
-            ]);
-        }
-
-        $incusPayload = Arr::get($data, 'incus_bot_deploy');
-        if (is_array($incusPayload) && !empty($incusPayload)) {
-            $incusConfig = $incusPayload['config'] ?? [];
-            IncusBotDeploy::create([
-                'user_id'         => $server->user_id,
-                'server_id'       => $server->id,
-                'vmid'            => $server->vmid,
-                'status'          => 'pending',
-                'deploy_secret'   => $incusPayload['deploy_secret'] ?? bin2hex(random_bytes(32)),
-                'config'          => $incusConfig,
-                'guild_id'        => $incusConfig['guild_id'] ?? null,
-                'install_vmguard' => (bool) ($incusConfig['install_vmguard'] ?? true),
-                'vmguard_mode'    => $incusConfig['vmguard_mode'] ?? 'ALERT_ONLY',
-            ]);
-
-            if ($user) {
-                app(\Convoy\Services\Apps\AppAdUnlockService::class)->bindPreDeployUnlockToServer($user, $server);
-            }
-        }
 
         $this->buildDispatchService->build($deployment);
 

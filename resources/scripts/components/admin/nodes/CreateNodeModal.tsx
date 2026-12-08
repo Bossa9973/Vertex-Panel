@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useFlashKey } from '@/util/useFlash'
 import { hostname } from '@/util/validation'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -6,12 +7,14 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import createNode from '@/api/admin/nodes/createNode'
+import { IpAllocationMode, PrimaryIpVersion } from '@/api/admin/nodes/nodeTransformers'
 import useNodesSWR from '@/api/admin/nodes/useNodesSWR'
 
 import FlashMessageRender from '@/components/elements/FlashMessageRenderer'
 import MessageBox from '@/components/elements/MessageBox'
 import Modal from '@/components/elements/Modal'
 import CheckboxForm from '@/components/elements/forms/CheckboxForm'
+import SelectForm from '@/components/elements/forms/SelectForm'
 import TextInputForm from '@/components/elements/forms/TextInputForm'
 
 import LocationsSelectForm from '@/components/admin/nodes/LocationsSelectForm'
@@ -48,6 +51,8 @@ const CreateNodeModal = ({ open, onClose }: Props) => {
         backupStorage: z.string().min(1).max(191),
         isoStorage: z.string().min(1).max(191),
         network: z.string().min(1).max(191),
+        ipAllocationMode: z.enum(['dual_stack', 'ipv4_only', 'ipv6_only']),
+        primaryIpVersion: z.enum(['ipv4', 'ipv6']),
     })
 
     const form = useForm({
@@ -70,8 +75,19 @@ const CreateNodeModal = ({ open, onClose }: Props) => {
             backupStorage: '',
             isoStorage: '',
             network: '',
+            ipAllocationMode: 'ipv4_only' as IpAllocationMode,
+            primaryIpVersion: 'ipv4' as PrimaryIpVersion,
         },
     })
+
+    const watchIpMode = form.watch('ipAllocationMode')
+    useEffect(() => {
+        if (watchIpMode === 'ipv4_only') {
+            form.setValue('primaryIpVersion', 'ipv4')
+        } else if (watchIpMode === 'ipv6_only') {
+            form.setValue('primaryIpVersion', 'ipv6')
+        }
+    }, [watchIpMode])
 
     const handleClose = () => {
         clearFlashes()
@@ -193,6 +209,26 @@ const CreateNodeModal = ({ open, onClose }: Props) => {
                             label={tStrings('network')}
                             placeholder='vmbr0'
                         />
+                        <div className='grid gap-3 grid-cols-2 mt-3'>
+                            <SelectForm
+                                name='ipAllocationMode'
+                                label='IP Allocation Mode'
+                                data={[
+                                    { value: 'dual_stack', label: 'Dual-Stack (IPv4 + IPv6)' },
+                                    { value: 'ipv4_only', label: 'IPv4 Only' },
+                                    { value: 'ipv6_only', label: 'IPv6 Only' },
+                                ]}
+                            />
+                            <SelectForm
+                                name='primaryIpVersion'
+                                label='Default Primary IP'
+                                disabled={watchIpMode !== 'dual_stack'}
+                                data={[
+                                    { value: 'ipv4', label: 'IPv4' },
+                                    { value: 'ipv6', label: 'IPv6' },
+                                ]}
+                            />
+                        </div>
                     </Modal.Body>
                     <Modal.Actions>
                         <Modal.Action type='button' onClick={handleClose}>

@@ -8,14 +8,16 @@ import {
     MegaphoneIcon,
     PlusIcon,
     QuestionMarkCircleIcon,
+    ShieldCheckIcon,
     TrashIcon,
 } from '@heroicons/react/24/outline'
 import { Button, NumberInput, Select, Switch, Textarea, TextInput } from '@mantine/core'
 import http from '@/api/http'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import useNotify from '@/util/useNotify'
+import AdminDomainPolicyTab from './AdminDomainPolicyTab'
 
-type WebsiteTab = 'announcements' | 'pricing' | 'locations' | 'faqs'
+type WebsiteTab = 'announcements' | 'pricing' | 'locations' | 'faqs' | 'domains'
 
 interface BasePlan {
     id: 'vps' | 'container'
@@ -359,6 +361,7 @@ export const AdminWebsiteContainer: React.FC = () => {
                         { id: 'pricing', label: 'Pricing & BOLTs', icon: CurrencyDollarIcon },
                         { id: 'locations', label: 'Locations & Stock', icon: GlobeAltIcon },
                         { id: 'faqs', label: 'FAQs & Copy', icon: QuestionMarkCircleIcon },
+                        { id: 'domains', label: 'Restricted Domains & Sites', icon: ShieldCheckIcon },
                     ].map(item => {
                         const Icon = item.icon
                         const active = tab === item.id
@@ -380,7 +383,9 @@ export const AdminWebsiteContainer: React.FC = () => {
                     })}
                 </div>
 
-                {loading || !content ? (
+                {tab === 'domains' ? (
+                    <AdminDomainPolicyTab />
+                ) : loading || !content ? (
                     <div className='p-10 text-center text-sm text-gray-400 bg-neutral-900/60 border border-white/10 rounded-2xl'>
                         Loading website configuration...
                     </div>

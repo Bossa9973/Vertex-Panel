@@ -11,6 +11,7 @@ export interface ServerItem {
     location: string
     flag: string
     ip: string
+    ip_type?: 'ipv4' | 'ipv6' | null
     os_name?: string | null
     template_icon?: string | null
     cpu_usage: number
@@ -182,37 +183,50 @@ const ActiveServicesTable = ({
 
                                             {/* IP Address */}
                                             <td className='py-3 px-4 align-middle min-w-[150px] font-mono whitespace-nowrap'>
-                                                {srv.ip ? (
-                                                    isRevealed ? (
-                                                        <div className='inline-flex items-center gap-2 text-xs text-gray-200 font-mono'>
-                                                            <span>{srv.ip}</span>
-                                                            <button
-                                                                onClick={(e) => handleCopyIp(srv.ip, e)}
-                                                                title='Copy IP address'
-                                                                className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5 bg-transparent'
+                                                {srv.ip && srv.ip !== '—' ? (
+                                                    <div className='inline-flex items-center gap-2'>
+                                                        {srv.ip_type && (
+                                                            <span
+                                                                className={`px-1.5 py-0.5 text-[9px] font-sans font-bold uppercase tracking-wider rounded border shrink-0 ${
+                                                                    srv.ip_type === 'ipv6'
+                                                                        ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                                                                        : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                                                }`}
                                                             >
-                                                                {copiedIp === srv.ip ? (
-                                                                    <Check className='w-3.5 h-3.5 text-emerald-400' />
-                                                                ) : (
-                                                                    <Copy className='w-3 h-3' />
-                                                                )}
-                                                            </button>
-                                                            <button
+                                                                {srv.ip_type}
+                                                            </span>
+                                                        )}
+                                                        {isRevealed ? (
+                                                            <div className='inline-flex items-center gap-2 text-xs text-gray-200 font-mono'>
+                                                                <span>{srv.ip}</span>
+                                                                <button
+                                                                    onClick={(e) => handleCopyIp(srv.ip, e)}
+                                                                    title='Copy IP address'
+                                                                    className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5 bg-transparent'
+                                                                >
+                                                                    {copiedIp === srv.ip ? (
+                                                                        <Check className='w-3.5 h-3.5 text-emerald-400' />
+                                                                    ) : (
+                                                                        <Copy className='w-3 h-3' />
+                                                                    )}
+                                                                </button>
+                                                                <button
+                                                                    onClick={(e) => toggleRevealIp(srv.ip, e)}
+                                                                    title='Hide IP address'
+                                                                    className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5 bg-transparent'
+                                                                >
+                                                                    <EyeOff className='w-3 h-3' />
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <span
                                                                 onClick={(e) => toggleRevealIp(srv.ip, e)}
-                                                                title='Hide IP address'
-                                                                className='text-gray-400 hover:text-white transition-colors cursor-pointer p-0.5 bg-transparent'
+                                                                className='font-mono text-xs text-gray-400 blur-[3px] hover:blur-none select-none cursor-pointer tracking-wider inline-block transition-all duration-150 hover:text-white'
                                                             >
-                                                                <EyeOff className='w-3 h-3' />
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <span
-                                                            onClick={(e) => toggleRevealIp(srv.ip, e)}
-                                                            className='font-mono text-xs text-gray-400 blur-[3px] hover:blur-none select-none cursor-pointer tracking-wider inline-block transition-all duration-150 hover:text-white'
-                                                        >
-                                                            {srv.ip}
-                                                        </span>
-                                                    )
+                                                                {srv.ip}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 ) : (
                                                     <span className='text-gray-600 text-xs'>—</span>
                                                 )}

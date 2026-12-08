@@ -12,10 +12,13 @@ const HardwareDetailsCard = () => {
     const { t: tStrings } = useTranslation('strings')
     const server = ServerContext.useStoreState(state => state.server.data!)
 
-    const addresses = [
+    const allAddresses = [
         ...server.limits.addresses.ipv4,
         ...server.limits.addresses.ipv6,
     ]
+    const primaryAddress = server.primaryIp
+        ? (allAddresses.find(a => a.address === server.primaryIp) ?? allAddresses[0] ?? null)
+        : (allAddresses[0] ?? null)
 
     return (
         <>
@@ -55,43 +58,46 @@ const HardwareDetailsCard = () => {
                         </div>
 
                         <dl>
-                            <Dt>IP Addresses</Dt>
-                            {addresses.length === 0 ? (
+                            <Dt>IP Address</Dt>
+                            {!primaryAddress ? (
                                 <Dd>{t('ip_allocation.empty_state')}</Dd>
                             ) : (
                                 <Display.Group className='mt-3'>
-                                    {addresses.map(ip => (
-                                        <Display.Row
-                                            key={ip.id}
-                                            className='grid-cols-1 md:grid-cols-3 text-sm'
-                                        >
-                                            <div>
+                                    <Display.Row
+                                        key={primaryAddress.id}
+                                        className='grid-cols-1 md:grid-cols-3 text-sm'
+                                    >
+                                        <div>
+                                            <div className='flex items-center gap-1.5'>
                                                 <p className='description-small !text-xs'>
                                                     {tStrings('address_one')}
                                                 </p>
-                                                <p className='font-semibold text-foreground'>
-                                                    {ip.address}/{ip.cidr}
-                                                </p>
+                                                <span className='px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-blue-500/15 text-blue-300 border border-blue-500/30'>
+                                                    {primaryAddress.type}
+                                                </span>
                                             </div>
-                                            <div>
-                                                <p className='description-small !text-xs'>
-                                                    {tStrings('gateway')}
-                                                </p>
-                                                <p className='text-foreground font-semibold'>
-                                                    {ip.gateway}
-                                                </p>
-                                            </div>
-                                            <div>
-                                                <p className='description-small !text-xs'>
-                                                    {tStrings('mac_address')}
-                                                </p>
-                                                <p className='text-foreground font-semibold'>
-                                                    {ip.macAddress ??
-                                                        tStrings('none')}
-                                                </p>
-                                            </div>
-                                        </Display.Row>
-                                    ))}
+                                            <p className='font-semibold text-foreground'>
+                                                {primaryAddress.address}/{primaryAddress.cidr}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className='description-small !text-xs'>
+                                                {tStrings('gateway')}
+                                            </p>
+                                            <p className='text-foreground font-semibold'>
+                                                {primaryAddress.gateway}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className='description-small !text-xs'>
+                                                {tStrings('mac_address')}
+                                            </p>
+                                            <p className='text-foreground font-semibold'>
+                                                {primaryAddress.macAddress ??
+                                                    tStrings('none')}
+                                            </p>
+                                        </div>
+                                    </Display.Row>
                                 </Display.Group>
                             )}
                         </dl>

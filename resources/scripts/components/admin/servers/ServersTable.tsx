@@ -263,6 +263,7 @@ const ServersTable = ({ query, className, nodeId, userId, tab = 'all' }: Props) 
                                             </th>
                                             <th className='p-3'>{tStrings('name') ?? 'Name'}</th>
                                             <th className='p-3'>{tStrings('hostname') ?? 'Hostname'}</th>
+                                            <th className='p-3'>IP Addresses</th>
                                             <th className='p-3'>{tStrings('owner') ?? 'Owner'}</th>
                                             <th className='p-3'>{tStrings('node') ?? 'Node'}</th>
                                             <th className='p-3 text-right'>Actions</th>
@@ -304,6 +305,48 @@ const ServersTable = ({ query, className, nodeId, userId, tab = 'all' }: Props) 
                                                         </div>
                                                     </td>
                                                     <td className='p-3 text-xs text-stone-300 font-mono'>{server.hostname}</td>
+                                                    <td className='p-3 text-xs font-mono'>
+                                                        {(() => {
+                                                            const allIps = [
+                                                                ...(server.limits?.addresses?.ipv4 ?? []),
+                                                                ...(server.limits?.addresses?.ipv6 ?? []),
+                                                            ]
+                                                            if (allIps.length === 0) {
+                                                                return <span className='text-stone-500'>—</span>
+                                                            }
+                                                            const primaryIpStr = server.primaryIp
+                                                            const primaryObj =
+                                                                allIps.find(a => a.address === primaryIpStr) ?? allIps[0]
+                                                            const secondaryIps = allIps.filter(
+                                                                a => a.id !== primaryObj.id
+                                                            )
+                                                            return (
+                                                                <div className='flex flex-col gap-1'>
+                                                                    <div className='flex items-center gap-1.5 text-white'>
+                                                                        <span className='truncate max-w-[200px]' title={primaryObj.address}>
+                                                                            {primaryObj.address}
+                                                                        </span>
+                                                                        <span className='px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0'>
+                                                                            {primaryObj.type} · Primary
+                                                                        </span>
+                                                                    </div>
+                                                                    {secondaryIps.map(sec => (
+                                                                        <div
+                                                                            key={sec.id}
+                                                                            className='flex items-center gap-1.5 text-[11px] text-stone-400'
+                                                                        >
+                                                                            <span className='truncate max-w-[200px]' title={sec.address}>
+                                                                                {sec.address}
+                                                                            </span>
+                                                                            <span className='px-1 py-0.25 text-[9px] uppercase rounded bg-stone-800 text-stone-400 border border-stone-700 shrink-0'>
+                                                                                {sec.type}
+                                                                            </span>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            )
+                                                        })()}
+                                                    </td>
                                                     <td className='p-3 text-xs'>
                                                         {server.user ? (
                                                             <Link

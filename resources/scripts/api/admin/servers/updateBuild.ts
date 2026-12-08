@@ -1,4 +1,5 @@
 import { rawDataToAdminServer } from '@/api/admin/servers/getServer'
+import { AddressType } from '@/api/server/getServer'
 import http from '@/api/http'
 
 interface UpdateServerBuildParameters {
@@ -6,6 +7,7 @@ interface UpdateServerBuildParameters {
     memory: number
     disk: number
     addressIds: number[]
+    primaryIpPreference?: AddressType | null
     snapshotLimit: number | null
     backupLimit: number | null
     bandwidthLimit: number | null
@@ -16,6 +18,7 @@ const updateBuild = async (
     serverUuid: string,
     {
         addressIds,
+        primaryIpPreference,
         snapshotLimit,
         backupLimit,
         bandwidthLimit,
@@ -27,6 +30,7 @@ const updateBuild = async (
         data: { data },
     } = await http.patch(`/api/admin/servers/${serverUuid}/settings/build`, {
         address_ids: addressIds,
+        primary_ip_preference: primaryIpPreference ?? null,
         snapshot_limit: snapshotLimit,
         backup_limit: backupLimit,
         bandwidth_limit: bandwidthLimit,

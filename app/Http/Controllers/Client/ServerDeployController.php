@@ -317,7 +317,11 @@ class ServerDeployController extends Controller
                     ], 422);
                 }
 
-                $pteroAvailability = $cf->validateAndCheckAvailability((string) ($validated['ptero_subdomain'] ?? ''));
+                $pteroAvailability = $cf->validateAndCheckAvailability(
+                    (string) ($validated['ptero_subdomain'] ?? ''),
+                    null,
+                    (bool) ($user?->root_admin ?? false),
+                );
                 if (!$pteroAvailability['available']) {
                     return response()->json([
                         'message' => $pteroAvailability['reason'] ?? 'Selected subdomain is unavailable.',
@@ -718,20 +722,24 @@ class ServerDeployController extends Controller
                     ->log();
             } catch (\Throwable $e) {}
 
+            $server->loadMissing(['addresses', 'node']);
+            $primaryAddress = $server->getPrimaryAddress();
+
             return response()->json([
                 'success'      => true,
                 'message'      => "Server '{$server->name}' is now provisioning on node {$node->name}!",
                 'server'       => [
-                    'id'          => $server->uuid_short,
-                    'internal_id' => $server->id,
-                    'name'        => $server->name,
-                    'hostname'    => $server->hostname,
-                    'status'      => $server->status ?? 'installing',
-                    'location'    => $node->name,
-                    'os_template' => $template->name,
-                    'ip'          => $node->fqdn,
-                    'price'       => $plan->price,
-                    'expires_at'  => $server->expires_at->toIso8601String(),
+                    'id'              => $server->uuid_short,
+                    'internal_id'     => $server->id,
+                    'name'            => $server->name,
+                    'hostname'        => $server->hostname,
+                    'status'          => $server->status ?? 'installing',
+                    'location'        => $node->name,
+                    'os_template'     => $template->name,
+                    'ip'              => $primaryAddress?->address ?? $node->fqdn,
+                    'primary_ip_type' => $primaryAddress?->type,
+                    'price'           => $plan->price,
+                    'expires_at'      => $server->expires_at->toIso8601String(),
                 ],
                 'user_credits'        => (float) $user->credits,
                 'ptero_deploy_id'     => $pteroDeploy?->id,

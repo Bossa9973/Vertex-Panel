@@ -3,6 +3,7 @@
 namespace Convoy\Services;
 
 use Convoy\Models\PterodactylDeploy;
+use Convoy\Services\Sites\SubdomainPolicyService;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -13,30 +14,11 @@ class CloudflareTunnelService
 {
     private const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 
-    /**
-     * Strictly prohibited exact slugs and protected substrings to prevent
-     * impersonation, phishing, infrastructure collisions, and abuse.
-     */
-    private const RESERVED_EXACT = [
-        'admin', 'administrator', 'root', 'panel', 'dash', 'dashboard',
-        'api', 'www', 'mail', 'webmail', 'smtp', 'imap', 'pop', 'pop3',
-        'ftp', 'sftp', 'ssh', 'sish', 'wings', 'node', 'nodes', 'vertex',
-        'vertexnodes', 'staff', 'mod', 'moderator', 'support', 'help',
-        'billing', 'pay', 'payment', 'payments', 'checkout', 'status',
-        'cdn', 'ns1', 'ns2', 'ns3', 'ns4', 'dns', 'mx', 'spf', 'dkim',
-        'dmarc', 'cloudflare', 'pterodactyl', 'ptero', 'localhost', 'local',
-        'test', 'testing', 'dev', 'staging', 'prod', 'production', 'login',
-        'signin', 'signup', 'register', 'auth', 'oauth', 'sso', 'webhook',
-        'webhooks', 'security', 'abuse', 'legal', 'dmca', 'privacy', 'terms',
-        'official', 'verify', 'verification', 'account', 'accounts', 'console',
-        'proxmox', 'pve', 'horizon', 'bot', 'discord', 'reseller', 'client',
-    ];
-
-    private const PROHIBITED_SUBSTRINGS = [
-        'vertex', 'admin', 'staff', 'official', 'billing', 'paypal', 'stripe',
-        'cloudflare', 'discord', 'phish', 'scam', 'fuck', 'shit', 'bitch',
-        'nigger', 'nigga', 'faggot', 'retard', 'porn', 'xxx', 'casino',
-    ];
+    public function __construct(
+        private ?SubdomainPolicyService $policy = null,
+    ) {
+        $this->policy ??= new SubdomainPolicyService();
+    }
 
     public function isConfigured(): bool
     {
@@ -86,7 +68,7 @@ class CloudflareTunnelService
      *
      * @return array{available: bool, slug: string, reason: ?string, panel_fqdn: ?string, wings_fqdn: ?string}
      */
-    public function validateAndCheckAvailability(string $rawSlug, ?int $ignoreServerId = null): array
+    public function validateAndCheckAvailability(string $rawSlug, ?int $ignoreServerId = null, bool $allowAdminOverride = false): array
     {
         $slug = strtolower(trim($rawSlug));
         $domain = $this->baseDomain();
@@ -101,37 +83,25 @@ class CloudflareTunnelService
             ];
         }
 
-        if (!preg_match('/^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])?$/', $slug) || str_contains($slug, '--')) {
+        // Grandfather an already-assigned slug when reconfiguring/retrying the same server's deploy
+        $isExistingGrandfatheredSlug = $ignoreServerId !== null
+            && $slug !== ''
+            && PterodactylDeploy::query()
+                ->where('server_id', $ignoreServerId)
+                ->where('subdomain_slug', $slug)
+                ->exists();
+
+        $eval = $this->policy->evaluate($slug, $allowAdminOverride || $isExistingGrandfatheredSlug, 3, 30);
+        if (!$eval['allowed']) {
             return [
                 'available'  => false,
-                'slug'       => $slug,
-                'reason'     => 'Subdomain must be 3–30 lowercase letters, numbers, or single hyphens (no leading/trailing hyphen).',
+                'slug'       => $eval['slug'],
+                'reason'     => $eval['reason'] ?? SubdomainPolicyService::NEUTRAL_REJECTION,
                 'panel_fqdn' => null,
                 'wings_fqdn' => null,
             ];
         }
-
-        if (in_array($slug, self::RESERVED_EXACT, true)) {
-            return [
-                'available'  => false,
-                'slug'       => $slug,
-                'reason'     => "The subdomain '{$slug}' is reserved and cannot be used.",
-                'panel_fqdn' => null,
-                'wings_fqdn' => null,
-            ];
-        }
-
-        foreach (self::PROHIBITED_SUBSTRINGS as $blocked) {
-            if (str_contains($slug, $blocked)) {
-                return [
-                    'available'  => false,
-                    'slug'       => $slug,
-                    'reason'     => "The subdomain contains a prohibited or reserved term ('{$blocked}').",
-                    'panel_fqdn' => null,
-                    'wings_fqdn' => null,
-                ];
-            }
-        }
+        $slug = $eval['slug'];
 
         $panelFqdn = "{$slug}-panel.{$domain}";
         $wingsFqdn = "{$slug}-wings.{$domain}";

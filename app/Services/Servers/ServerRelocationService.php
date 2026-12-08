@@ -24,8 +24,9 @@ use Illuminate\Support\Str;
 class ServerRelocationService
 {
     public function __construct(
-        private ServerCreationService $creationService,
-        private ServerDeletionService $deletionService,
+        private ServerCreationService   $creationService,
+        private ServerDeletionService   $deletionService,
+        private NodeIpAllocationService $ipAllocationService,
     ) {
     }
 
@@ -73,40 +74,48 @@ class ServerRelocationService
         $diskBytes    = (int) $oldServer->disk;
         $templateUuid = $this->resolveTemplateUuid($oldServer, $targetNode);
 
-        // Determine IP address handling: can we reuse the same IP or must we allocate new?
-        $oldIpRecord = $oldServer->addresses()->first();
-        $oldIp       = $oldIpRecord ? $oldIpRecord->address : ($sourceNode?->fqdn ?? 'N/A');
-        $reusedIp    = false;
-        $assignedAddressIds = [];
+        // Determine IP address handling: reuse any required families whose pool is shared
+        // with the target node, and verify missing required families are available on target.
+        $oldServer->loadMissing(['addresses', 'node']);
+        $oldAddresses = $oldServer->addresses->sortBy('id')->values();
+        $oldIp        = $oldServer->getPrimaryAddress()?->address ?? ($sourceNode?->fqdn ?? 'N/A');
 
-        if ($oldIpRecord) {
-            // Check if target node shares this address pool
-            $targetSharesPool = DB::table('address_pool_to_node')
-                ->where('node_id', $targetNode->id)
-                ->where('address_pool_id', $oldIpRecord->address_pool_id)
-                ->exists();
+        $targetPoolIds = DB::table('address_pool_to_node')
+            ->where('node_id', $targetNode->id)
+            ->pluck('address_pool_id')
+            ->all();
 
-            if ($targetSharesPool) {
-                // We can seamlessly reuse the IP on the new node
-                $reusedIp = true;
-                $assignedAddressIds = [$oldIpRecord->id];
-                // Detach from old server so creation service can bind it to the new server
-                $oldIpRecord->update(['server_id' => null]);
+        $requiredTypes = $targetNode->getRequiredIpTypes();
+        $reusableRecords = [];
+        $reusableIds = [];
+
+        foreach ($requiredTypes as $reqType) {
+            $match = $oldAddresses->first(function (Address $addr) use ($reqType, $targetPoolIds) {
+                return strtolower((string) $addr->type) === $reqType
+                    && in_array($addr->address_pool_id, $targetPoolIds, true);
+            });
+            if ($match) {
+                $reusableRecords[] = $match;
+                $reusableIds[] = (int) $match->id;
             }
         }
 
-        if (!$reusedIp) {
-            // Pick an available IP on target node's address pools
-            $freeAddress = Address::whereNull('server_id')
-                ->whereIn('address_pool_id', function ($q) use ($targetNode) {
-                    $q->select('address_pool_id')
-                      ->from('address_pool_to_node')
-                      ->where('node_id', $targetNode->id);
-                })
-                ->first();
+        $reusedIp = !empty($reusableIds);
 
-            if ($freeAddress) {
-                $assignedAddressIds = [$freeAddress->id];
+        // Pre-flight check that target node has stock for any non-reused required IP families
+        $missingTypes = array_values(array_diff(
+            $requiredTypes,
+            array_map(fn (Address $a) => strtolower((string) $a->type), $reusableRecords)
+        ));
+        if (!empty($missingTypes)) {
+            $freeCounts = $targetNode->getFreeIpCounts();
+            foreach ($missingTypes as $mt) {
+                if (($freeCounts[$mt] ?? 0) < 1) {
+                    $label = $mt === 'ipv6' ? 'IPv6' : 'IPv4';
+                    throw new \Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException(
+                        "Target node '{$targetNode->name}' has no available {$label} addresses in its IPAM pools for relocation."
+                    );
+                }
             }
         }
 
@@ -164,29 +173,39 @@ class ServerRelocationService
         $newPassword = Str::random(16);
         $newServer   = null;
 
-        $serverData = [
-            'node_id'              => $targetNode->id,
-            'user_id'              => $user->id,
-            'name'                 => $oldName,
-            'hostname'             => $oldHostname ?: 'vps-' . Str::lower(Str::random(6)),
-            'vmid'                 => null,
-            'limits'               => [
-                'cpu'         => (int) $cpuCores,
-                'memory'      => $memoryBytes,
-                'disk'        => $diskBytes,
-                'snapshots'   => (int) ($oldServer->snapshot_limit ?? 0),
-                'backups'     => $oldServer->backup_limit,
-                'bandwidth'   => $oldServer->bandwidth_limit,
-                'address_ids' => $assignedAddressIds,
-            ],
-            'account_password'     => $newPassword,
-            'should_create_server' => true,
-            'template_uuid'        => $templateUuid,
-            'start_on_completion'  => true,
-            'plan_tier'            => 'paid', // Bypasses resource quota conflict during relocation
-        ];
-
         try {
+            // Detach reusable shared-pool IPs and resolve full required stack atomically
+            $assignedAddressIds = DB::transaction(function () use ($reusableRecords, $reusableIds, $targetNode) {
+                foreach ($reusableRecords as $rec) {
+                    $rec->update(['server_id' => null]);
+                }
+
+                return $this->ipAllocationService->selectAddressIdsForNode($targetNode, $reusableIds);
+            });
+
+            $serverData = [
+                'node_id'               => $targetNode->id,
+                'user_id'               => $user->id,
+                'name'                  => $oldName,
+                'hostname'              => $oldHostname ?: 'vps-' . Str::lower(Str::random(6)),
+                'primary_ip_preference' => $oldServer->primary_ip_preference,
+                'vmid'                  => null,
+                'limits'                => [
+                    'cpu'         => (int) $cpuCores,
+                    'memory'      => $memoryBytes,
+                    'disk'        => $diskBytes,
+                    'snapshots'   => (int) ($oldServer->snapshot_limit ?? 0),
+                    'backups'     => $oldServer->backup_limit,
+                    'bandwidth'   => $oldServer->bandwidth_limit,
+                    'address_ids' => $assignedAddressIds,
+                ],
+                'account_password'      => $newPassword,
+                'should_create_server'  => true,
+                'template_uuid'         => $templateUuid,
+                'start_on_completion'   => true,
+                'plan_tier'             => 'paid', // Bypasses resource quota conflict during relocation
+            ];
+
             /** @var Server $newServer */
             $newServer = $this->creationService->handle($serverData);
 
@@ -261,9 +280,11 @@ class ServerRelocationService
         } catch (\Throwable $createEx) {
             Log::error("Relocation VM creation failed on target node {$targetNode->name}: " . $createEx->getMessage());
 
-            // If creation failed and we stole the IP address, restore it back to old server
-            if ($reusedIp && $oldIpRecord) {
-                $oldIpRecord->update(['server_id' => $oldServer->id]);
+            // If creation failed and we detached reusable IPs, restore them back to old server
+            if ($reusedIp && !empty($reusableRecords)) {
+                foreach ($reusableRecords as $rec) {
+                    $rec->update(['server_id' => $oldServer->id]);
+                }
             }
 
             $relocationRecord->update([
@@ -274,8 +295,8 @@ class ServerRelocationService
             throw new \RuntimeException("Failed to provision new VM on target node: " . $createEx->getMessage(), 0, $createEx);
         }
 
-        $newIpRecord = $newServer->addresses()->first();
-        $newIp       = $newIpRecord ? $newIpRecord->address : $targetNode->fqdn;
+        $newServer->load(['addresses', 'node']);
+        $newIp = $newServer->getPrimaryAddress()?->address ?? $targetNode->fqdn;
 
         $relocationRecord->update([
             'new_server_id' => $newServer->id,

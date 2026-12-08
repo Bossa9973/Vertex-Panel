@@ -10,6 +10,7 @@ import updateBuild from '@/api/admin/servers/updateBuild'
 import Button from '@/components/elements/Button'
 import FlashMessageRender from '@/components/elements/FlashMessageRenderer'
 import FormCard from '@/components/elements/FormCard'
+import SelectForm from '@/components/elements/forms/SelectForm'
 import TextInputForm from '@/components/elements/forms/TextInputForm'
 
 import AddressesMultiSelectForm from '@/components/admin/servers/AddressesMultiSelectForm'
@@ -37,6 +38,7 @@ const ServerBuildSettingsCard = () => {
         memory: z.preprocess(Number, z.number().min(16)),
         disk: z.preprocess(Number, z.number().min(1)),
         addressIds: z.array(z.preprocess(Number, z.number())),
+        primaryIpPreference: z.enum(['inherit', 'ipv4', 'ipv6']),
         snapshotLimit: z.union([
             z.literal(''),
             z.preprocess(Number, z.number().min(0)),
@@ -59,6 +61,7 @@ const ServerBuildSettingsCard = () => {
             memory: (server.limits.memory / 1048576).toString(),
             disk: (server.limits.disk / 1048576).toString(),
             addressIds: pluckedAddressIds,
+            primaryIpPreference: (server.primaryIpPreference ?? 'inherit') as 'inherit' | 'ipv4' | 'ipv6',
             snapshotLimit: server.limits.snapshots?.toString() ?? '',
             backupLimit: server.limits.backups?.toString() ?? '',
             bandwidthLimit: server.limits.bandwidth !== null
@@ -72,6 +75,7 @@ const ServerBuildSettingsCard = () => {
         const {
             memory,
             disk,
+            primaryIpPreference,
             snapshotLimit,
             backupLimit,
             bandwidthLimit,
@@ -84,6 +88,8 @@ const ServerBuildSettingsCard = () => {
             const newServer = await updateBuild(server.uuid, {
                 memory: memory * 1048576,
                 disk: disk * 1048576,
+                primaryIpPreference:
+                    primaryIpPreference === 'inherit' ? null : primaryIpPreference,
                 snapshotLimit: snapshotLimit !== '' ? snapshotLimit : null,
                 backupLimit: backupLimit !== '' ? backupLimit : null,
                 bandwidthLimit:
@@ -99,6 +105,7 @@ const ServerBuildSettingsCard = () => {
                 memory: memory.toString(),
                 disk: disk.toString(),
                 addressIds: data.addressIds.map(id => id.toString()),
+                primaryIpPreference: (newServer.primaryIpPreference ?? 'inherit') as 'inherit' | 'ipv4' | 'ipv6',
                 snapshotLimit: snapshotLimit.toString() ?? '',
                 backupLimit: backupLimit.toString() ?? '',
                 bandwidthLimit:
@@ -130,6 +137,23 @@ const ServerBuildSettingsCard = () => {
                                 label={`${tStrings('disk')} (MiB)`}
                             />
                             <AddressesMultiSelectForm nodeId={server.nodeId} />
+                            <SelectForm
+                                name='primaryIpPreference'
+                                label='Primary IP (shown to client)'
+                                data={[
+                                    {
+                                        value: 'inherit',
+                                        label: `Inherit Node Default (currently ${(
+                                            (server.node as any)?.primary_ip_version ??
+                                            server.node?.primaryIpVersion ??
+                                            server.effectivePrimaryIpVersion ??
+                                            'ipv4'
+                                        ).toUpperCase()})`,
+                                    },
+                                    { value: 'ipv4', label: 'Force IPv4' },
+                                    { value: 'ipv6', label: 'Force IPv6' },
+                                ]}
+                            />
                             <TextInputForm
                                 name='snapshotLimit'
                                 label={tIndex('snapshot_limit')}

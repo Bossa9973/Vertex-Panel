@@ -13,27 +13,16 @@ class CloudflareSitesService
 {
     private const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 
-    private const RESERVED_SLUGS = [
-        'admin', 'administrator', 'root', 'panel', 'dash', 'dashboard',
-        'api', 'www', 'mail', 'webmail', 'smtp', 'imap', 'pop', 'pop3',
-        'ftp', 'sftp', 'ssh', 'sish', 'wings', 'node', 'nodes', 'vertex',
-        'vertexnodes', 'staff', 'mod', 'moderator', 'support', 'help',
-        'billing', 'pay', 'payment', 'payments', 'checkout', 'status',
-        'cdn', 'cname', 'sites', 'ns1', 'ns2', 'ns3', 'ns4', 'dns',
-        'mx', 'spf', 'dkim', 'dmarc', 'cloudflare', 'pterodactyl', 'ptero',
-        'localhost', 'local', 'test', 'testing', 'dev', 'staging', 'prod',
-        'production', 'login', 'signin', 'signup', 'register', 'auth',
-        'oauth', 'sso', 'webhook', 'webhooks', 'security', 'abuse', 'legal',
-        'dmca', 'privacy', 'terms', 'official', 'verify', 'verification',
-        'account', 'accounts', 'console', 'proxmox', 'pve', 'horizon',
-        'bot', 'discord', 'reseller', 'client', 'templates', 'store',
-    ];
+    public function __construct(
+        private ?SubdomainPolicyService $policy = null,
+    ) {
+        $this->policy ??= new SubdomainPolicyService();
+    }
 
-    private const PROHIBITED_SUBSTRINGS = [
-        'vertex', 'admin', 'staff', 'official', 'billing', 'paypal', 'stripe',
-        'cloudflare', 'discord', 'phish', 'scam', 'fuck', 'shit', 'bitch',
-        'porn', 'xxx', 'casino',
-    ];
+    public function policy(): SubdomainPolicyService
+    {
+        return $this->policy;
+    }
 
     public function baseDomain(): string
     {
@@ -91,28 +80,14 @@ class CloudflareSitesService
     /**
      * Validate a user-chosen 1st-level subdomain slug (<slug>.vertexnodes.top).
      */
-    public function validateSlug(string $raw): string
+    public function validateSlug(string $raw, bool $allowAdminOverride = false): string
     {
-        $slug = strtolower(trim($raw));
-        if (!preg_match('/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/', $slug)) {
-            throw new RuntimeException('Subdomain slug must be 3-48 characters using lowercase letters, numbers, and hyphens.');
+        $eval = $this->policy->evaluate($raw, $allowAdminOverride, 3, 48);
+        if (!$eval['allowed']) {
+            throw new RuntimeException($eval['reason'] ?? SubdomainPolicyService::NEUTRAL_REJECTION);
         }
 
-        if (str_contains($slug, '--')) {
-            throw new RuntimeException('Subdomain slug cannot contain consecutive hyphens.');
-        }
-
-        if (in_array($slug, self::RESERVED_SLUGS, true)) {
-            throw new RuntimeException("Subdomain '{$slug}' is reserved for system use.");
-        }
-
-        foreach (self::PROHIBITED_SUBSTRINGS as $bad) {
-            if (str_contains($slug, $bad)) {
-                throw new RuntimeException("Subdomain contains a restricted keyword ('{$bad}').");
-            }
-        }
-
-        return $slug;
+        return $eval['slug'];
     }
 
     /**
@@ -166,7 +141,9 @@ class CloudflareSitesService
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $defaultHost = $site->getDefaultHostname($this->baseDomain());
-        $this->putKvKey("host:{$defaultHost}", $payload);
+        if ($defaultHost) {
+            $this->putKvKey("host:{$defaultHost}", $payload);
+        }
 
         if ($site->custom_domain && $site->custom_domain_status === UserSite::DOMAIN_ACTIVE) {
             $this->putKvKey("host:" . strtolower($site->custom_domain), $payload);

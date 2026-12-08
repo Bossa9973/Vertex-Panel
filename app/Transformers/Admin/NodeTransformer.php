@@ -81,6 +81,8 @@ class NodeTransformer extends TransformerAbstract
             $flag = 'https://flagcdn.com/de.svg';
         }
 
+        $freeIps = $node->getFreeIpCounts();
+
         return [
             'id'                  => $node->id,
             'location_id'         => $node->location_id,
@@ -101,6 +103,10 @@ class NodeTransformer extends TransformerAbstract
             'backup_storage'      => $node->backup_storage,
             'iso_storage'         => $node->iso_storage,
             'network'             => $node->network,
+            'ip_allocation_mode'  => $node->getEffectiveIpAllocationMode()->value,
+            'primary_ip_version'  => $node->getEffectivePrimaryIpVersion(),
+            'free_ipv4_count'     => $freeIps['ipv4'],
+            'free_ipv6_count'     => $freeIps['ipv6'],
             'coterm_id'           => $node->coterm_id,
             'servers_count'       => (int) $node->servers_count,
             'flag'                => $flag,

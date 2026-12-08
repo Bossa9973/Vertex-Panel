@@ -30,6 +30,8 @@ Route::prefix('/earn')->group(function () {
 */
 Route::prefix('/sites')->group(function () {
     Route::get('/', [Client\SiteBuilderController::class, 'index']);
+    Route::get('/check-slug', [Client\SiteBuilderController::class, 'checkSlug']);
+    Route::post('/unlock-slot', [Client\SiteBuilderController::class, 'unlockSlot']);
     Route::get('/unlock-status', [Client\SiteBuilderController::class, 'getUnlockStatus']);
     Route::post('/unlock/start', [Client\SiteBuilderController::class, 'startUnlock']);
     Route::post('/', [Client\SiteBuilderController::class, 'store']);

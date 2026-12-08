@@ -100,20 +100,43 @@ const getFlagForLocationString = (locString: string): string => {
     return LOCATION_FLAGS[locString] || 'https://flagcdn.com/w40/de.png'
 }
 
-const extractIpAddress = (srv: any, idx: number): string => {
-    if (srv.limits?.addresses && Array.isArray(srv.limits.addresses) && srv.limits.addresses.length > 0) {
-        const addrObj = srv.limits.addresses[0]
+const extractPrimaryIp = (srv: any): { ip: string; ipType: 'ipv4' | 'ipv6' | null } => {
+    if (srv.primary_ip && typeof srv.primary_ip === 'string') {
+        const t = srv.primary_ip_type === 'ipv6' ? 'ipv6' : (srv.primary_ip_type === 'ipv4' ? 'ipv4' : (srv.primary_ip.includes(':') ? 'ipv6' : 'ipv4'))
+        return { ip: srv.primary_ip, ipType: t }
+    }
+    const addrMap = srv.limits?.addresses
+    if (addrMap && !Array.isArray(addrMap) && typeof addrMap === 'object') {
+        const ipv4First = Array.isArray(addrMap.ipv4) && addrMap.ipv4.length > 0 ? addrMap.ipv4[0] : null
+        const ipv6First = Array.isArray(addrMap.ipv6) && addrMap.ipv6.length > 0 ? addrMap.ipv6[0] : null
+        const preferV6 = srv.effective_primary_ip_version === 'ipv6'
+        const chosen = preferV6 ? (ipv6First ?? ipv4First) : (ipv4First ?? ipv6First)
+        const ipVal = chosen?.address || chosen?.ip || chosen?.ip_address
+        if (ipVal && typeof ipVal === 'string') {
+            return { ip: ipVal, ipType: chosen?.type === 'ipv6' || ipVal.includes(':') ? 'ipv6' : 'ipv4' }
+        }
+    }
+    if (addrMap && Array.isArray(addrMap) && addrMap.length > 0) {
+        const addrObj = addrMap[0]
         const ipVal = addrObj.ip || addrObj.address || addrObj.ip_address
-        if (ipVal && typeof ipVal === 'string') return ipVal
+        if (ipVal && typeof ipVal === 'string') {
+            return { ip: ipVal, ipType: addrObj.type === 'ipv6' || ipVal.includes(':') ? 'ipv6' : 'ipv4' }
+        }
     }
     if (srv.addresses && Array.isArray(srv.addresses) && srv.addresses.length > 0) {
         const addrObj = srv.addresses[0]
         const ipVal = addrObj.ip || addrObj.address || addrObj.ip_address
-        if (ipVal && typeof ipVal === 'string') return ipVal
+        if (ipVal && typeof ipVal === 'string') {
+            return { ip: ipVal, ipType: addrObj.type === 'ipv6' || ipVal.includes(':') ? 'ipv6' : 'ipv4' }
+        }
     }
-    if (srv.ip_address && typeof srv.ip_address === 'string') return srv.ip_address
-    if (srv.ip && typeof srv.ip === 'string') return srv.ip
-    return '—'
+    if (srv.ip_address && typeof srv.ip_address === 'string') {
+        return { ip: srv.ip_address, ipType: srv.ip_address.includes(':') ? 'ipv6' : 'ipv4' }
+    }
+    if (srv.ip && typeof srv.ip === 'string') {
+        return { ip: srv.ip, ipType: srv.ip.includes(':') ? 'ipv6' : 'ipv4' }
+    }
+    return { ip: '—', ipType: null }
 }
 
 export const DashboardContainer: React.FC = () => {
@@ -200,7 +223,7 @@ export const DashboardContainer: React.FC = () => {
                     }
                 }
 
-                const ip = extractIpAddress(srv, idx)
+                const { ip, ipType } = extractPrimaryIp(srv)
                 const cpuCores = srv.limits?.cpu ? Math.max(1, Math.round(srv.limits.cpu / 100)) : 1
                 const ramMb = srv.limits?.memory ? (srv.limits.memory > 100000 ? Math.round(srv.limits.memory / (1024 * 1024)) : srv.limits.memory) : 1024
                 const boltsPrice = srv.price !== undefined && srv.price !== null && Number(srv.price) > 0
@@ -232,6 +255,7 @@ export const DashboardContainer: React.FC = () => {
                     location: loc,
                     flag,
                     ip,
+                    ip_type: ipType,
                     os_name: osName,
                     template_icon: templateIcon,
                     cpu_usage: 0,

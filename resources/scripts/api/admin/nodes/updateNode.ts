@@ -1,4 +1,9 @@
-import { Node, rawDataToNode } from '@/api/admin/nodes/nodeTransformers'
+import {
+    IpAllocationMode,
+    Node,
+    PrimaryIpVersion,
+    rawDataToNode,
+} from '@/api/admin/nodes/nodeTransformers'
 import http from '@/api/http'
 
 interface UpdateNodeParameters {
@@ -20,6 +25,8 @@ interface UpdateNodeParameters {
     backupStorage: string
     isoStorage: string
     network: string
+    ipAllocationMode?: IpAllocationMode
+    primaryIpVersion?: PrimaryIpVersion
     // SSH / backup upload fields (all optional — can be set separately)
     sshHost?: string | null
     sshPort?: number
@@ -50,6 +57,8 @@ const updateNode = async (nodeId: number, payload: UpdateNodeParameters) => {
         backup_storage: payload.backupStorage,
         iso_storage: payload.isoStorage,
         network: payload.network,
+        ip_allocation_mode: payload.ipAllocationMode,
+        primary_ip_version: payload.primaryIpVersion,
         ssh_host: payload.sshHost ?? undefined,
         ssh_port: payload.sshPort ?? undefined,
         ssh_username: payload.sshUsername ?? undefined,

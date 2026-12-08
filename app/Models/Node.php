@@ -5,6 +5,8 @@
 namespace Convoy\Models;
 
 use Convoy\Casts\MebibytesToAndFromBytes;
+use Convoy\Enums\Network\AddressType;
+use Convoy\Enums\Network\IpAllocationMode;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -61,6 +63,8 @@ class Node extends Model
         'backup_storage'      => ['required', 'string', 'max:191', 'regex:/^\S*$/u'],
         'iso_storage'         => ['required', 'string', 'max:191', 'regex:/^\S*$/u'],
         'network'             => ['required', 'string', 'max:191', 'regex:/^\S*$/u'],
+        'ip_allocation_mode'  => 'sometimes|string|in:dual_stack,ipv4_only,ipv6_only',
+        'primary_ip_version'  => 'sometimes|string|in:ipv4,ipv6',
         'coterm_id'           => 'sometimes|nullable|integer|exists:coterms,id',
         // SSH / backup upload fields
         'ssh_host'            => 'sometimes|nullable|string|max:191',
@@ -88,6 +92,47 @@ class Node extends Model
     public function getBackupBasePath(): string
     {
         return $this->backup_path ?? '/var/lib/vz/dump';
+    }
+
+    public function getEffectiveIpAllocationMode(): IpAllocationMode
+    {
+        return IpAllocationMode::tryFrom((string) ($this->ip_allocation_mode ?? ''))
+            ?? IpAllocationMode::IPV4_ONLY;
+    }
+
+    public function getEffectivePrimaryIpVersion(): string
+    {
+        return $this->getEffectiveIpAllocationMode()->normalizePrimaryVersion($this->primary_ip_version);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getRequiredIpTypes(): array
+    {
+        return $this->getEffectiveIpAllocationMode()->requiredTypes();
+    }
+
+    /**
+     * @return array{ipv4: int, ipv6: int}
+     */
+    public function getFreeIpCounts(): array
+    {
+        $rows = Address::query()
+            ->selectRaw('type, COUNT(*) as total')
+            ->whereNull('server_id')
+            ->whereIn('address_pool_id', function ($query) {
+                $query->select('address_pool_id')
+                    ->from('address_pool_to_node')
+                    ->where('node_id', $this->id);
+            })
+            ->groupBy('type')
+            ->pluck('total', 'type');
+
+        return [
+            AddressType::IPV4->value => (int) ($rows[AddressType::IPV4->value] ?? 0),
+            AddressType::IPV6->value => (int) ($rows[AddressType::IPV6->value] ?? 0),
+        ];
     }
 
     public function servers(): HasMany

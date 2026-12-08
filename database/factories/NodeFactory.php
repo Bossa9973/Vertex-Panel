@@ -27,6 +27,8 @@ class NodeFactory extends Factory
             'backup_storage' => 'local',
             'iso_storage' => 'local',
             'network' => 'vmbr0',
+            'ip_allocation_mode' => 'ipv4_only',
+            'primary_ip_version' => 'ipv4',
             'coterm_id' => null,
         ];
     }

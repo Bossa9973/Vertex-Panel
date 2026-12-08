@@ -81,16 +81,8 @@ class ServerRegiveService
         // 4. Resolve OS template
         $resolvedTemplateUuid = $templateUuid ?: $this->resolveTemplateUuid($archiveData, $targetNode);
 
-        // 5. Select free IP address on target node
-        $freeAddress = Address::whereNull('server_id')
-            ->whereIn('address_pool_id', function ($q) use ($targetNode) {
-                $q->select('address_pool_id')
-                  ->from('address_pool_to_node')
-                  ->where('node_id', $targetNode->id);
-            })
-            ->first();
-
-        $assignedAddressIds = $freeAddress ? [$freeAddress->id] : [];
+        // 5. Let ServerCreationService + NodeIpAllocationService allocate the target node's required IP stack
+        $assignedAddressIds = [];
 
         // 6. Assemble server creation data
         $newPassword = Str::random(16);
@@ -176,7 +168,8 @@ class ServerRegiveService
             Log::error("VM build error for regiven server #{$newServer->id}: " . $e->getMessage());
         }
 
-        $newIp = $newServer->addresses()->first()?->address ?? ($targetNode->fqdn ?? 'N/A');
+        $newServer->load(['addresses', 'node']);
+        $newIp = $newServer->getPrimaryAddress()?->address ?? ($targetNode->fqdn ?? 'N/A');
 
         // 9. Activity Log
         try {

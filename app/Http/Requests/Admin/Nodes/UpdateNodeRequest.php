@@ -2,6 +2,7 @@
 
 namespace Convoy\Http\Requests\Admin\Nodes;
 
+use Convoy\Enums\Network\IpAllocationMode;
 use Convoy\Http\Requests\BaseApiRequest;
 use Convoy\Models\Node;
 use Illuminate\Support\Arr;
@@ -9,6 +10,27 @@ use Illuminate\Validation\Validator;
 
 class UpdateNodeRequest extends BaseApiRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (!$this->has('ip_allocation_mode') && !$this->has('primary_ip_version')) {
+            return;
+        }
+
+        /** @var Node|null $node */
+        $node = $this->parameter('node', Node::class);
+
+        $modeInput = $this->input('ip_allocation_mode', $node?->ip_allocation_mode ?? IpAllocationMode::IPV4_ONLY->value);
+        $primaryInput = $this->input('primary_ip_version', $node?->primary_ip_version ?? 'ipv4');
+
+        $mode = IpAllocationMode::tryFrom((string) $modeInput);
+        if ($mode !== null) {
+            $this->merge([
+                'ip_allocation_mode' => $mode->value,
+                'primary_ip_version' => $mode->normalizePrimaryVersion(is_string($primaryInput) ? $primaryInput : null),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         $rules = Node::getRulesForUpdate($this->parameter('node', Node::class));

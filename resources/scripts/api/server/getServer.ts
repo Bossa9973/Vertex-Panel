@@ -61,6 +61,10 @@ export interface ServerBuild {
         display: string
     } | null
     nodeId: number
+    primaryIp: string | null
+    primaryIpType: AddressType | null
+    primaryIpPreference: AddressType | null
+    effectivePrimaryIpVersion: AddressType
     usages: {
         bandwidth: number // bytes
     }
@@ -131,6 +135,10 @@ export const rawDataToServerBuild = (data: any): ServerBuild => ({
     lifecyclePhase: data.lifecycle_phase,
     reactivationProgress: data.reactivation_progress,
     nodeId: data.node_id,
+    primaryIp: data.primary_ip ?? null,
+    primaryIpType: data.primary_ip_type ?? null,
+    primaryIpPreference: data.primary_ip_preference ?? null,
+    effectivePrimaryIpVersion: (data.effective_primary_ip_version ?? 'ipv4') as AddressType,
     description: data.description
         ? data.description.length > 0
             ? data.description

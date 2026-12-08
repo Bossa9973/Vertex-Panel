@@ -4,14 +4,21 @@ namespace Convoy\Http\Controllers\Admin;
 
 use Convoy\Facades\Activity;
 use Convoy\Http\Controllers\ApiController;
+use Convoy\Models\PterodactylDeploy;
+use Convoy\Models\UserSite;
+use Convoy\Services\Sites\CloudflareSitesService;
+use Convoy\Services\Sites\SubdomainPolicyService;
 use Convoy\Services\Website\WebsiteSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AdminWebsiteController extends ApiController
 {
-    public function __construct(private WebsiteSyncService $websiteSync)
-    {
+    public function __construct(
+        private WebsiteSyncService $websiteSync,
+        private SubdomainPolicyService $subdomainPolicy,
+        private CloudflareSitesService $cloudflareSites,
+    ) {
     }
 
     public function index(Request $request): JsonResponse
@@ -208,5 +215,208 @@ class AdminWebsiteController extends ApiController
                 'pushResult' => $syncResult,
             ],
         ], $syncResult['synced'] ? 200 : 502);
+    }
+
+    public function domainPolicyIndex(Request $request): JsonResponse
+    {
+        if (!$request->user()?->hasAdminPermission('view_website')) {
+            return response()->json(['success' => false, 'message' => 'Insufficient permissions.'], 403);
+        }
+
+        $baseDomain = $this->cloudflareSites->baseDomain();
+        $flaggedSites = UserSite::query()
+            ->with('user:id,name,email')
+            ->whereNotNull('slug')
+            ->orderByDesc('updated_at')
+            ->get()
+            ->map(function (UserSite $site) use ($baseDomain) {
+                $violation = $this->subdomainPolicy->findPolicyViolation((string) $site->slug);
+                if ($violation === null) {
+                    return null;
+                }
+
+                return [
+                    'uuid'         => $site->uuid,
+                    'slug'         => $site->slug,
+                    'hostname'     => $site->getDefaultHostname($baseDomain),
+                    'status'       => $site->status,
+                    'matched_rule' => $violation,
+                    'owner_name'   => $site->user?->name,
+                    'owner_email'  => $site->user?->email,
+                    'updated_at'   => $site->updated_at?->toIso8601String(),
+                ];
+            })
+            ->filter()
+            ->values();
+
+        $flaggedDeploys = PterodactylDeploy::query()
+            ->with('user:id,name,email')
+            ->whereNotNull('subdomain_slug')
+            ->whereIn('status', ['pending', 'provisioning', 'installing', 'complete'])
+            ->orderByDesc('updated_at')
+            ->get()
+            ->map(function (PterodactylDeploy $deploy) {
+                $violation = $this->subdomainPolicy->findPolicyViolation((string) $deploy->subdomain_slug);
+                if ($violation === null) {
+                    return null;
+                }
+
+                return [
+                    'id'           => $deploy->id,
+                    'slug'         => $deploy->subdomain_slug,
+                    'panel_fqdn'   => $deploy->panel_fqdn,
+                    'status'       => $deploy->status,
+                    'matched_rule' => $violation,
+                    'owner_name'   => $deploy->user?->name,
+                    'owner_email'  => $deploy->user?->email,
+                    'updated_at'   => $deploy->updated_at?->toIso8601String(),
+                ];
+            })
+            ->filter()
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'custom_rules'    => $this->subdomainPolicy->getCustomRules(),
+                'policy_summary'  => $this->subdomainPolicy->getPolicySummary(),
+                'flagged_sites'   => $flaggedSites,
+                'flagged_deploys' => $flaggedDeploys,
+            ],
+        ]);
+    }
+
+    public function domainPolicyUpdate(Request $request): JsonResponse
+    {
+        if (!$request->user()?->hasAdminPermission('manage_website')) {
+            return response()->json(['success' => false, 'message' => 'Insufficient permissions.'], 403);
+        }
+
+        $validated = $request->validate([
+            'rules'              => 'present|array|max:300',
+            'rules.*.id'         => 'nullable|string|max:64',
+            'rules.*.pattern'    => 'required|string|max:200',
+            'rules.*.match_type' => 'required|string|in:exact,substring,regex',
+            'rules.*.note'       => 'nullable|string|max:120',
+            'rules.*.created_at' => 'nullable|string|max:64',
+        ]);
+
+        try {
+            $saved = $this->subdomainPolicy->saveCustomRules($validated['rules']);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        try {
+            Activity::event('admin:subdomain-policy-update')
+                ->actor($request->user())
+                ->description('Admin updated restricted subdomain policy rules')
+                ->property(['rule_count' => count($saved)])
+                ->withRequestMetadata()
+                ->log();
+        } catch (\Throwable $e) {
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Restricted subdomain rules updated.',
+            'data'    => [
+                'custom_rules' => $saved,
+            ],
+        ]);
+    }
+
+    public function domainPolicyTest(Request $request): JsonResponse
+    {
+        if (!$request->user()?->hasAdminPermission('view_website')) {
+            return response()->json(['success' => false, 'message' => 'Insufficient permissions.'], 403);
+        }
+
+        $validated = $request->validate([
+            'slug' => 'required|string|max:120',
+        ]);
+
+        $eval = $this->subdomainPolicy->evaluate($validated['slug'], false, 3, 48);
+
+        return response()->json([
+            'success' => true,
+            'data'    => $eval,
+        ]);
+    }
+
+    public function suspendSite(Request $request, string $uuid): JsonResponse
+    {
+        if (!$request->user()?->hasAdminPermission('manage_website')) {
+            return response()->json(['success' => false, 'message' => 'Insufficient permissions.'], 403);
+        }
+
+        $site = UserSite::where('uuid', $uuid)->firstOrFail();
+        $defaultHost = $site->getDefaultHostname($this->cloudflareSites->baseDomain());
+        if ($defaultHost) {
+            $this->cloudflareSites->removeFromKv($defaultHost);
+        }
+        if ($site->custom_domain) {
+            $this->cloudflareSites->removeFromKv($site->custom_domain);
+        }
+
+        $site->update(['status' => UserSite::STATUS_SUSPENDED]);
+
+        try {
+            Activity::event('admin:site-suspend')
+                ->actor($request->user())
+                ->description("Admin suspended user site '{$site->slug}'")
+                ->property(['site_uuid' => $site->uuid, 'slug' => $site->slug])
+                ->withRequestMetadata()
+                ->log();
+        } catch (\Throwable $e) {
+        }
+
+        return response()->json(['success' => true, 'message' => 'Site suspended and taken offline.']);
+    }
+
+    public function unsuspendSite(Request $request, string $uuid): JsonResponse
+    {
+        if (!$request->user()?->hasAdminPermission('manage_website')) {
+            return response()->json(['success' => false, 'message' => 'Insufficient permissions.'], 403);
+        }
+
+        $site = UserSite::where('uuid', $uuid)->firstOrFail();
+        $site->update(['status' => UserSite::STATUS_DRAFT]);
+
+        return response()->json(['success' => true, 'message' => 'Site restored to draft status.']);
+    }
+
+    public function deleteSite(Request $request, string $uuid): JsonResponse
+    {
+        if (!$request->user()?->hasAdminPermission('manage_website')) {
+            return response()->json(['success' => false, 'message' => 'Insufficient permissions.'], 403);
+        }
+
+        $site = UserSite::where('uuid', $uuid)->firstOrFail();
+        $defaultHost = $site->getDefaultHostname($this->cloudflareSites->baseDomain());
+        if ($defaultHost) {
+            $this->cloudflareSites->removeFromKv($defaultHost);
+        }
+        if ($site->custom_domain) {
+            $this->cloudflareSites->removeFromKv($site->custom_domain);
+        }
+        if ($site->cf_hostname_id) {
+            $this->cloudflareSites->deleteCustomHostname($site->cf_hostname_id);
+        }
+
+        $slug = $site->slug;
+        $site->delete();
+
+        try {
+            Activity::event('admin:site-delete')
+                ->actor($request->user())
+                ->description("Admin deleted user site '{$slug}'")
+                ->property(['site_uuid' => $uuid, 'slug' => $slug])
+                ->withRequestMetadata()
+                ->log();
+        } catch (\Throwable $e) {
+        }
+
+        return response()->json(['success' => true, 'message' => 'Site deleted permanently.']);
     }
 }

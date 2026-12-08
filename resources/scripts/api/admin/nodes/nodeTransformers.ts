@@ -1,3 +1,6 @@
+export type IpAllocationMode = 'dual_stack' | 'ipv4_only' | 'ipv6_only'
+export type PrimaryIpVersion = 'ipv4' | 'ipv6'
+
 export interface Node {
     id: number
     locationId: number
@@ -18,6 +21,10 @@ export interface Node {
     backupStorage: string
     isoStorage: string
     network: string
+    ipAllocationMode: IpAllocationMode
+    primaryIpVersion: PrimaryIpVersion
+    freeIpv4Count?: number
+    freeIpv6Count?: number
     cotermId: number | null
     serversCount: number
     flag?: string
@@ -56,6 +63,10 @@ export const rawDataToNode = (data: any): Node => {
         backupStorage: data.backup_storage,
         isoStorage: data.iso_storage,
         network: data.network,
+        ipAllocationMode: (data.ip_allocation_mode ?? 'ipv4_only') as IpAllocationMode,
+        primaryIpVersion: (data.primary_ip_version ?? 'ipv4') as PrimaryIpVersion,
+        freeIpv4Count: data.free_ipv4_count !== undefined ? Number(data.free_ipv4_count) : undefined,
+        freeIpv6Count: data.free_ipv6_count !== undefined ? Number(data.free_ipv6_count) : undefined,
         cotermId: data.coterm_id,
         serversCount: data.servers_count,
         flag: data.flag ?? undefined,

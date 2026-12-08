@@ -14,7 +14,9 @@ use Convoy\Services\Sites\ImageKitService;
 use Convoy\Services\Sites\SiteTemplateRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class SiteBuilderController extends Controller
@@ -55,19 +57,12 @@ class SiteBuilderController extends Controller
             ->map(fn (UserSite $s) => $this->formatSite($s))
             ->values();
 
-        $customDomainCount = UserSite::where('user_id', $user->id)
-            ->whereNotNull('custom_domain')
-            ->count();
-
         return response()->json([
             'success'   => true,
             'sites'     => $sites,
             'templates' => $this->registry->all(),
             'ad_unlock' => $this->adUnlock->getUnlockStatus($user, null, AppAdUnlock::APP_WEBSITE_BUILDER),
-            'limits'    => [
-                'max_custom_domains'  => 1,
-                'used_custom_domains' => $customDomainCount,
-            ],
+            'limits'    => $this->computeLimits($user),
             'config'    => [
                 'base_domain'       => $this->cloudflare->baseDomain(),
                 'cname_target'      => $this->cloudflare->cnameTarget(),
@@ -76,6 +71,196 @@ class SiteBuilderController extends Controller
                 'b2_configured'     => $this->imagekit->isConfigured(),
                 'media_configured'  => $this->imagekit->isConfigured(),
             ],
+        ]);
+    }
+
+    /**
+     * Live subdomain availability & policy check with smart alternative suggestions.
+     */
+    public function checkSlug(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $rawSlug = (string) $request->query('slug', '');
+        $excludeUuid = trim((string) $request->query('exclude_uuid', ''));
+        $baseDomain = $this->cloudflare->baseDomain();
+
+        $excludeSite = null;
+        if ($excludeUuid !== '') {
+            $q = UserSite::where('uuid', $excludeUuid);
+            if (!$user->root_admin) {
+                $q->where('user_id', $user->id);
+            }
+            $excludeSite = $q->first();
+        }
+
+        $normalizedInput = strtolower(trim($rawSlug));
+        if ($excludeSite && $excludeSite->slug && $normalizedInput === strtolower($excludeSite->slug)) {
+            return response()->json([
+                'available'   => true,
+                'slug'        => $excludeSite->slug,
+                'hostname'    => "{$excludeSite->slug}.{$baseDomain}",
+                'reason'      => null,
+                'suggestions' => [],
+            ]);
+        }
+
+        $policy = $this->cloudflare->policy();
+        $eval = $policy->evaluate($rawSlug, (bool) $user->root_admin, 3, 48);
+
+        $isTakenFn = function (string $candidate) use ($excludeSite): bool {
+            $q = UserSite::where('slug', $candidate);
+            if ($excludeSite) {
+                $q->where('id', '!=', $excludeSite->id);
+            }
+            return $q->exists();
+        };
+
+        if (!$eval['allowed']) {
+            return response()->json([
+                'available'   => false,
+                'slug'        => $eval['slug'],
+                'hostname'    => null,
+                'reason'      => $eval['reason'],
+                'suggestions' => $policy->suggestAlternatives($rawSlug, $isTakenFn, 4, (bool) $user->root_admin),
+            ]);
+        }
+
+        if ($isTakenFn($eval['slug'])) {
+            return response()->json([
+                'available'   => false,
+                'slug'        => $eval['slug'],
+                'hostname'    => "{$eval['slug']}.{$baseDomain}",
+                'reason'      => "Subdomain '{$eval['slug']}.{$baseDomain}' is already taken.",
+                'suggestions' => $policy->suggestAlternatives($eval['slug'], $isTakenFn, 4, (bool) $user->root_admin),
+            ]);
+        }
+
+        return response()->json([
+            'available'   => true,
+            'slug'        => $eval['slug'],
+            'hostname'    => "{$eval['slug']}.{$baseDomain}",
+            'reason'      => null,
+            'suggestions' => [],
+        ]);
+    }
+
+    /**
+     * Spend 5 unclaimed valid Discord invites once to permanently unlock +1 extra
+     * website/subdomain & custom domain slot for free users (cap: 2 total).
+     */
+    public function unlockSlot(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        if ($user->root_admin || $user->is_reseller || $user->servers()->where('plan_tier', 'paid')->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your account tier already includes expanded website slots.',
+            ], 400);
+        }
+
+        if ((int) ($user->extra_site_slots ?? 0) >= 1) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You have already unlocked the maximum extra website slot (2/2).',
+            ], 400);
+        }
+
+        $discordId = trim((string) ($user->discord_id ?? ''));
+        if ($discordId === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Link your Discord account first to redeem 5 invites for a 2nd website slot.',
+            ], 400);
+        }
+
+        $required = 5;
+
+        try {
+            DB::transaction(function () use ($user, $discordId, $required) {
+                $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+                if ((int) ($lockedUser->extra_site_slots ?? 0) >= 1) {
+                    throw new \RuntimeException('Extra website slot is already unlocked.');
+                }
+
+                $unclaimedReal = 0;
+                $unclaimedIds = collect();
+                if (Schema::hasTable('discord_invited_users')) {
+                    $query = DB::table('discord_invited_users')
+                        ->where('inviter_discord_id', $discordId)
+                        ->where('status', 'joined')
+                        ->where('is_fake', false)
+                        ->where(function ($q) {
+                            $q->where('is_rejoin', false)->orWhereNull('is_rejoin');
+                        })
+                        ->whereNull('claimed_at');
+
+                    $unclaimedIds = (clone $query)->limit($required)->pluck('discord_id');
+                    $unclaimedReal = (clone $query)->count();
+                }
+
+                $bonusAvail = 0;
+                if (Schema::hasTable('discord_bonus_rewards')) {
+                    $bonusAvail = (int) (DB::table('discord_bonus_rewards')
+                        ->where('discord_id', $discordId)
+                        ->sum(DB::raw('GREATEST(0, CAST(bonus_invites AS SIGNED) - CAST(claimed_bonus_invites AS SIGNED))')) ?? 0);
+                }
+
+                $totalAvail = $unclaimedReal + $bonusAvail;
+                if ($totalAvail < $required) {
+                    throw new \RuntimeException("You need {$required} unclaimed valid Discord invites to unlock a 2nd website slot (currently {$totalAvail}/{$required}).");
+                }
+
+                $realToConsume = min($required, $unclaimedIds->count());
+                if ($realToConsume > 0) {
+                    DB::table('discord_invited_users')
+                        ->whereIn('discord_id', $unclaimedIds->take($realToConsume))
+                        ->update(['claimed_at' => Carbon::now(), 'updated_at' => Carbon::now()]);
+                }
+
+                $remaining = $required - $realToConsume;
+                if ($remaining > 0 && Schema::hasTable('discord_bonus_rewards')) {
+                    $bonusRows = DB::table('discord_bonus_rewards')
+                        ->where('discord_id', $discordId)
+                        ->whereRaw('bonus_invites > claimed_bonus_invites')
+                        ->orderBy('id', 'asc')
+                        ->lockForUpdate()
+                        ->get();
+
+                    foreach ($bonusRows as $bRow) {
+                        $avail = max(0, (int) $bRow->bonus_invites - (int) $bRow->claimed_bonus_invites);
+                        if ($avail <= 0) {
+                            continue;
+                        }
+                        $take = min($remaining, $avail);
+                        DB::table('discord_bonus_rewards')
+                            ->where('id', $bRow->id)
+                            ->increment('claimed_bonus_invites', $take);
+                        $remaining -= $take;
+                        if ($remaining <= 0) {
+                            break;
+                        }
+                    }
+                }
+
+                $lockedUser->extra_site_slots = 1;
+                $lockedUser->extra_site_unlocked_at = Carbon::now();
+                $lockedUser->save();
+            });
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        $freshUser = $user->fresh();
+        return response()->json([
+            'success' => true,
+            'message' => 'Unlocked +1 website, subdomain & custom domain slot!',
+            'limits'  => $this->computeLimits($freshUser),
         ]);
     }
 
@@ -115,36 +300,56 @@ class SiteBuilderController extends Controller
     }
 
     /**
-     * Create a new draft site from a template + optional preset.
+     * Create a new draft site from a template + optional preset/config.
+     * Subdomain slug is optional at creation time so users can edit first and claim on publish.
      */
     public function store(Request $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
 
-        $validated = $request->validate([
-            'template_id' => 'required|string|max:64',
-            'preset_id'   => 'nullable|string|max:64',
-            'slug'        => 'required|string|max:63',
-        ]);
-
-        try {
-            $slug = $this->cloudflare->validateSlug($validated['slug']);
-        } catch (\Throwable $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
-
-        if (UserSite::where('slug', $slug)->exists()) {
+        $limits = $this->computeLimits($user);
+        if ($limits['max_sites'] !== null && $limits['used_sites'] >= $limits['max_sites']) {
+            $msg = $limits['can_unlock_extra_with_invites']
+                ? 'Free accounts include 1 website. Spend 5 unclaimed Discord invites to unlock a 2nd slot.'
+                : "You have reached your limit of {$limits['max_sites']} website(s). Delete an existing site to create a new one.";
             return response()->json([
                 'success' => false,
-                'message' => "Subdomain '{$slug}.{$this->cloudflare->baseDomain()}' is already taken.",
+                'message' => $msg,
+                'limits'  => $limits,
             ], 422);
+        }
+
+        $validated = $request->validate([
+            'template_id'  => 'required|string|max:64',
+            'preset_id'    => 'nullable|string|max:64',
+            'slug'         => 'nullable|string|max:63',
+            'draft_config' => 'nullable|array',
+        ]);
+
+        $slug = null;
+        if (!empty($validated['slug']) && trim((string) $validated['slug']) !== '') {
+            try {
+                $slug = $this->cloudflare->validateSlug((string) $validated['slug'], (bool) $user->root_admin);
+            } catch (\Throwable $e) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+
+            if (UserSite::where('slug', $slug)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Subdomain '{$slug}.{$this->cloudflare->baseDomain()}' is already taken.",
+                ], 422);
+            }
         }
 
         $initialConfig = $this->registry->resolveInitialConfig(
             $validated['template_id'],
             $validated['preset_id'] ?? null,
         );
+        if (!empty($validated['draft_config']) && is_array($validated['draft_config'])) {
+            $initialConfig = $this->registry->sanitizeConfig($validated['template_id'], $validated['draft_config']);
+        }
 
         $site = UserSite::create([
             'user_id'      => $user->id,
@@ -159,25 +364,28 @@ class SiteBuilderController extends Controller
         return response()->json([
             'success' => true,
             'site'    => $this->formatSite($site),
+            'limits'  => $this->computeLimits($user),
         ], 201);
     }
 
     /**
-     * Save draft JSON (validated strictly against the template schema).
+     * Save draft JSON (validated strictly against the template schema) and optionally claim/rename slug.
      */
     public function update(Request $request, string $uuid): JsonResponse
     {
-        $site = $this->findOwnedSite($request->user(), $uuid);
+        /** @var User $user */
+        $user = $request->user();
+        $site = $this->findOwnedSite($user, $uuid);
 
         $validated = $request->validate([
-            'draft_config' => 'required|array',
+            'draft_config' => 'sometimes|required|array',
             'slug'         => 'nullable|string|max:63',
         ]);
 
         $oldSlugHost = null;
-        if (!empty($validated['slug']) && strtolower(trim($validated['slug'])) !== $site->slug) {
+        if (array_key_exists('slug', $validated) && !empty($validated['slug']) && strtolower(trim((string) $validated['slug'])) !== strtolower((string) ($site->slug ?? ''))) {
             try {
-                $newSlug = $this->cloudflare->validateSlug($validated['slug']);
+                $newSlug = $this->cloudflare->validateSlug((string) $validated['slug'], (bool) $user->root_admin);
             } catch (\Throwable $e) {
                 return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
             }
@@ -193,8 +401,10 @@ class SiteBuilderController extends Controller
             $site->slug = $newSlug;
         }
 
-        $cleanConfig = $this->registry->sanitizeConfig($site->template_id, $validated['draft_config']);
-        $site->draft_config = $cleanConfig;
+        if (isset($validated['draft_config'])) {
+            $cleanConfig = $this->registry->sanitizeConfig($site->template_id, $validated['draft_config']);
+            $site->draft_config = $cleanConfig;
+        }
         $site->save();
 
         if ($oldSlugHost && $site->status === UserSite::STATUS_PUBLISHED) {
@@ -209,8 +419,8 @@ class SiteBuilderController extends Controller
     }
 
     /**
-     * Publish draft JSON to Cloudflare KV. Requires one-time 3-link Shrinkme unlock
-     * on first publish (exempt for admins, resellers, and paid VPS owners).
+     * Claim subdomain (if provided/unclaimed) and publish draft JSON to Cloudflare KV.
+     * Requires one-time 3-link Shrinkme unlock on first publish (exempt for admins, resellers, and paid VPS owners).
      */
     public function publish(Request $request, string $uuid): JsonResponse
     {
@@ -225,22 +435,55 @@ class SiteBuilderController extends Controller
             ], 403);
         }
 
+        $validated = $request->validate([
+            'slug' => 'nullable|string|max:63',
+        ]);
+
+        $requestedSlug = isset($validated['slug']) ? trim((string) $validated['slug']) : '';
+        $targetSlug = $site->slug;
+        $oldSlugHost = null;
+
+        if ($requestedSlug !== '' && strtolower($requestedSlug) !== strtolower((string) ($site->slug ?? ''))) {
+            try {
+                $targetSlug = $this->cloudflare->validateSlug($requestedSlug, (bool) $user->root_admin);
+            } catch (\Throwable $e) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+
+            if (UserSite::where('slug', $targetSlug)->where('id', '!=', $site->id)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Subdomain '{$targetSlug}.{$this->cloudflare->baseDomain()}' is already taken.",
+                ], 422);
+            }
+
+            $oldSlugHost = $site->getDefaultHostname($this->cloudflare->baseDomain());
+        }
+
+        if (empty($targetSlug)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please choose a subdomain before publishing your website.',
+            ], 422);
+        }
+
         // One-time Shrinkme unlock gate on initial activation/publish
         $firstPublish = $site->published_at === null;
         if ($firstPublish) {
             $unlockStatus = $this->adUnlock->getUnlockStatus($user, null, AppAdUnlock::APP_WEBSITE_BUILDER);
             if (!$unlockStatus['unlocked']) {
                 return response()->json([
-                    'success'   => false,
+                    'success'         => false,
                     'requires_unlock' => true,
-                    'ad_unlock' => $unlockStatus,
-                    'message'   => "Complete all {$unlockStatus['links_required']} sponsored links ({$unlockStatus['display']}) to publish your website.",
+                    'ad_unlock'       => $unlockStatus,
+                    'message'         => "Complete all {$unlockStatus['links_required']} sponsored links ({$unlockStatus['display']}) to publish your website.",
                 ], 402);
             }
         }
 
         $cleanConfig = $this->registry->sanitizeConfig($site->template_id, $site->draft_config ?? []);
 
+        $site->slug = $targetSlug;
         $site->draft_config = $cleanConfig;
         $site->published_config = $cleanConfig;
         $site->status = UserSite::STATUS_PUBLISHED;
@@ -248,6 +491,9 @@ class SiteBuilderController extends Controller
         $site->save();
 
         try {
+            if ($oldSlugHost) {
+                $this->cloudflare->removeFromKv($oldSlugHost);
+            }
             $this->cloudflare->publishToKv($site);
         } catch (\Throwable $e) {
             Log::error('SiteBuilderController: KV publish failed', [
@@ -276,6 +522,7 @@ class SiteBuilderController extends Controller
         return response()->json([
             'success' => true,
             'site'    => $this->formatSite($site->fresh()),
+            'limits'  => $this->computeLimits($user),
         ]);
     }
 
@@ -283,7 +530,10 @@ class SiteBuilderController extends Controller
     {
         $site = $this->findOwnedSite($request->user(), $uuid);
 
-        $this->cloudflare->removeFromKv($site->getDefaultHostname($this->cloudflare->baseDomain()));
+        $defaultHost = $site->getDefaultHostname($this->cloudflare->baseDomain());
+        if ($defaultHost) {
+            $this->cloudflare->removeFromKv($defaultHost);
+        }
         if ($site->custom_domain) {
             $this->cloudflare->removeFromKv($site->custom_domain);
         }
@@ -298,9 +548,14 @@ class SiteBuilderController extends Controller
 
     public function destroy(Request $request, string $uuid): JsonResponse
     {
-        $site = $this->findOwnedSite($request->user(), $uuid);
+        /** @var User $user */
+        $user = $request->user();
+        $site = $this->findOwnedSite($user, $uuid);
 
-        $this->cloudflare->removeFromKv($site->getDefaultHostname($this->cloudflare->baseDomain()));
+        $defaultHost = $site->getDefaultHostname($this->cloudflare->baseDomain());
+        if ($defaultHost) {
+            $this->cloudflare->removeFromKv($defaultHost);
+        }
         if ($site->custom_domain) {
             $this->cloudflare->removeFromKv($site->custom_domain);
         }
@@ -310,7 +565,10 @@ class SiteBuilderController extends Controller
 
         $site->delete();
 
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success' => true,
+            'limits'  => $this->computeLimits($user),
+        ]);
     }
 
     /**
@@ -333,15 +591,20 @@ class SiteBuilderController extends Controller
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
 
-        // Enforce 1 custom domain per user across all their sites
+        // Enforce custom domain limit per user across all their sites
+        $limits = $this->computeLimits($user);
+        $maxDomains = $limits['max_custom_domains'];
         $otherUsed = UserSite::where('user_id', $user->id)
             ->where('id', '!=', $site->id)
             ->whereNotNull('custom_domain')
-            ->exists();
-        if ($otherUsed) {
+            ->count();
+        if ($maxDomains !== null && $otherUsed >= $maxDomains) {
+            $msg = $limits['can_unlock_extra_with_invites']
+                ? 'Free accounts are limited to 1 custom domain. Spend 5 unclaimed Discord invites on /sites to unlock a 2nd slot, or unlink your existing domain first.'
+                : "Your account is limited to {$maxDomains} linked custom domain(s). Unlink an existing custom domain first.";
             return response()->json([
                 'success' => false,
-                'message' => 'Free accounts are limited to 1 linked custom domain. Unlink your existing custom domain first.',
+                'message' => $msg,
             ], 422);
         }
 
@@ -590,6 +853,84 @@ class SiteBuilderController extends Controller
     /**
      * @return array<string, mixed>
      */
+    private function computeLimits(User $user): array
+    {
+        $usedSites = UserSite::where('user_id', $user->id)->count();
+        $claimedSubdomains = UserSite::where('user_id', $user->id)->whereNotNull('slug')->count();
+        $usedCustomDomains = UserSite::where('user_id', $user->id)->whereNotNull('custom_domain')->count();
+
+        $isPaid = $user->servers()->where('plan_tier', 'paid')->exists();
+        $isReseller = (bool) ($user->is_reseller ?? false);
+        $extraSlots = min(1, max(0, (int) ($user->extra_site_slots ?? 0)));
+
+        if ($user->root_admin) {
+            $tier = 'admin';
+            $maxSites = null;
+            $maxCustomDomains = null;
+        } elseif ($isReseller) {
+            $tier = 'reseller';
+            $maxSites = 5;
+            $maxCustomDomains = 2;
+        } elseif ($isPaid) {
+            $tier = 'paid';
+            $maxSites = 5;
+            $maxCustomDomains = 2;
+        } else {
+            $tier = 'free';
+            $maxSites = 1 + $extraSlots;
+            $maxCustomDomains = 1 + $extraSlots;
+        }
+
+        $unclaimedInvites = $this->countUnclaimedInvites($user);
+
+        return [
+            'tier'                          => $tier,
+            'max_sites'                     => $maxSites,
+            'used_sites'                    => $usedSites,
+            'claimed_subdomains'            => $claimedSubdomains,
+            'max_custom_domains'            => $maxCustomDomains,
+            'used_custom_domains'           => $usedCustomDomains,
+            'extra_site_unlocked'           => $extraSlots >= 1,
+            'can_unlock_extra_with_invites' => $tier === 'free' && $extraSlots === 0,
+            'unclaimed_invites'             => $unclaimedInvites,
+            'invites_required_for_extra'    => 5,
+            'discord_linked'                => !empty($user->discord_id),
+        ];
+    }
+
+    private function countUnclaimedInvites(User $user): int
+    {
+        $discordId = trim((string) ($user->discord_id ?? ''));
+        if ($discordId === '') {
+            return 0;
+        }
+
+        $real = 0;
+        if (Schema::hasTable('discord_invited_users')) {
+            $real = DB::table('discord_invited_users')
+                ->where('inviter_discord_id', $discordId)
+                ->where('status', 'joined')
+                ->where('is_fake', false)
+                ->where(function ($q) {
+                    $q->where('is_rejoin', false)->orWhereNull('is_rejoin');
+                })
+                ->whereNull('claimed_at')
+                ->count();
+        }
+
+        $bonus = 0;
+        if (Schema::hasTable('discord_bonus_rewards')) {
+            $bonus = (int) (DB::table('discord_bonus_rewards')
+                ->where('discord_id', $discordId)
+                ->sum(DB::raw('GREATEST(0, CAST(bonus_invites AS SIGNED) - CAST(claimed_bonus_invites AS SIGNED))')) ?? 0);
+        }
+
+        return $real + $bonus;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function formatSite(UserSite $site): array
     {
         $baseDomain = $this->cloudflare->baseDomain();
@@ -601,7 +942,7 @@ class SiteBuilderController extends Controller
             'preset_id'                  => $site->preset_id,
             'slug'                       => $site->slug,
             'default_hostname'           => $defaultHostname,
-            'default_url'                => "https://{$defaultHostname}",
+            'default_url'                => $defaultHostname ? "https://{$defaultHostname}" : null,
             'custom_domain'              => $site->custom_domain,
             'custom_domain_url'          => $site->custom_domain ? "https://{$site->custom_domain}" : null,
             'custom_domain_status'       => $site->custom_domain_status,

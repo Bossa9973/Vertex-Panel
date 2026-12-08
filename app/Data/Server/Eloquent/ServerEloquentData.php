@@ -25,6 +25,10 @@ class ServerEloquentData extends Data
         public int $reactivation_codes_completed = 0,
         public int $reactivation_codes_required = 3,
         public string $lifecycle_phase = 'active',
+        public ?string $primary_ip = null,
+        public ?string $primary_ip_type = null,
+        public ?string $primary_ip_preference = null,
+        public string $effective_primary_ip_version = 'ipv4',
     )
     {
     }

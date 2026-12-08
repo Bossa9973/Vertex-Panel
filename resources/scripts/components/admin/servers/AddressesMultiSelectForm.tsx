@@ -41,14 +41,14 @@ const AddressesMultiSelectForm = ({ disabled, nodeId: propNodeId }: Props) => {
                       })
                       .map(address => ({
                           value: address.id.toString(),
-                          label: address.address,
+                          label: `${address.address} (${address.type.toUpperCase()})`,
                       }))
                 : []
 
         const selected = selectedAddresses
             ? selectedAddresses.items.map(address => ({
                   value: address.id.toString(),
-                  label: address.address,
+                  label: `${address.address} (${address.type.toUpperCase()})`,
               }))
             : []
 

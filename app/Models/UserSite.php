@@ -42,9 +42,14 @@ class UserSite extends Model
         return $this->hasMany(SiteFormSubmission::class, 'site_id');
     }
 
-    public function getDefaultHostname(string $baseDomain): string
+    public function getDefaultHostname(string $baseDomain): ?string
     {
-        return strtolower($this->slug . '.' . ltrim($baseDomain, '.'));
+        $slug = trim((string) ($this->slug ?? ''));
+        if ($slug === '') {
+            return null;
+        }
+
+        return strtolower($slug . '.' . ltrim($baseDomain, '.'));
     }
 
     protected static function boot(): void

@@ -1408,7 +1408,8 @@ class BotApiController extends Controller
                 $location = $node?->location;
                 $locationName = $location ? ($location->description ?: $location->short_code) : ($node?->name ?? 'Default Location');
                 $locationCode = $location ? strtoupper($location->short_code) : 'N/A';
-                $realIp = $srv->addresses->first()?->address ?? ($node?->fqdn ?? 'N/A');
+                $primaryAddr = $srv->getPrimaryAddress();
+                $realIp = $primaryAddr?->address ?? ($node?->fqdn ?? 'N/A');
 
                 return [
                     'id'            => $srv->id,
@@ -1740,7 +1741,8 @@ class BotApiController extends Controller
                     $planName = trim($pMatches[1]);
                 }
 
-                $realIp = $server->addresses->first()?->address ?? $server->addresses->first()?->ip ?? $server->node?->fqdn ?? 'N/A';
+                $primaryAddr = $server->getPrimaryAddress();
+                $realIp = $primaryAddr?->address ?? $server->node?->fqdn ?? 'N/A';
                 $loc = $server->node?->location;
                 $locName = $loc ? ($loc->description ?: $loc->short_code) : ($server->node?->name ?? 'Default Location');
 
@@ -4301,13 +4303,8 @@ class BotApiController extends Controller
             ->withCount(['servers'])
             ->get()
             ->map(function (\Convoy\Models\Node $node) {
-                $freeIps = \Convoy\Models\Address::whereNull('server_id')
-                    ->whereIn('address_pool_id', function ($sub) use ($node) {
-                        $sub->select('address_pool_id')
-                            ->from('address_pool_to_node')
-                            ->where('node_id', $node->id);
-                    })
-                    ->count();
+                $freeCounts = $node->getFreeIpCounts();
+                $freeIps = $freeCounts['ipv4'] + $freeCounts['ipv6'];
 
                 $loc = $node->location;
                 $locationDesc = $loc ? ($loc->description ?: $loc->short_code) : ($node->name ?? 'Default Location');
@@ -4319,7 +4316,11 @@ class BotApiController extends Controller
                     'fqdn'                  => $node->fqdn,
                     'cluster'               => $node->cluster,
                     'allow_relocation'      => (bool) ($node->allow_relocation ?? true),
+                    'ip_allocation_mode'    => $node->getEffectiveIpAllocationMode()->value,
+                    'primary_ip_version'    => $node->getEffectivePrimaryIpVersion(),
                     'free_ips_count'        => $freeIps,
+                    'free_ipv4_count'       => $freeCounts['ipv4'],
+                    'free_ipv6_count'       => $freeCounts['ipv6'],
                     'servers_count'         => (int) $node->servers_count,
                     'location'              => $locationDesc,
                     'location_name'         => $locationDesc,

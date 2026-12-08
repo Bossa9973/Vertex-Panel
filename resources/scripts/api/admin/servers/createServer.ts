@@ -1,5 +1,5 @@
 import http from '@/api/http'
-import { rawDataToServerBuild } from '@/api/server/getServer'
+import { AddressType, rawDataToServerBuild } from '@/api/server/getServer'
 
 interface ServerLimits {
     cpu: number
@@ -17,6 +17,7 @@ interface CreateServerParameters {
     nodeId: number
     vmid: number | null
     hostname: string
+    primaryIpPreference?: AddressType | null
     limits: ServerLimits
     accountPassword: string | null
     shouldCreateServer: boolean
@@ -27,6 +28,7 @@ interface CreateServerParameters {
 const createServer = async ({
     nodeId,
     userId,
+    primaryIpPreference,
     accountPassword,
     shouldCreateServer,
     templateUuid,
@@ -39,6 +41,7 @@ const createServer = async ({
     } = await http.post('/api/admin/servers', {
         node_id: nodeId,
         user_id: userId,
+        primary_ip_preference: primaryIpPreference ?? null,
         ...params,
         limits: {
             ...limits,

@@ -6,6 +6,7 @@ interface Props
     extends Omit<SelectProps, 'error' | keyof ControllerRenderProps> {
     control?: Control<any, any>
     name: string
+    disabled?: boolean
 }
 
 const SelectForm = ({ control, ...props }: Props) => {

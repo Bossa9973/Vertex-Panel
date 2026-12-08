@@ -645,7 +645,8 @@ class PterodactylInstallService
                 }
 
                 $rawSlug = (string) ($validated['subdomain'] ?? $validated['ptero_subdomain'] ?? '');
-                $availability = $this->cloudflare->validateAndCheckAvailability($rawSlug, $server->id);
+                $isAdmin = (bool) ($server->user?->root_admin ?? false);
+                $availability = $this->cloudflare->validateAndCheckAvailability($rawSlug, $server->id, $isAdmin);
                 if (!$availability['available']) {
                     throw new HttpException(422, $availability['reason'] ?? 'Selected subdomain is unavailable.');
                 }
@@ -855,7 +856,8 @@ class PterodactylInstallService
                     throw new HttpException(422, 'Managed Vertex subdomains are not configured. Please use Edit Settings & Retry with your own Cloudflare Tunnel.');
                 }
 
-                $availability = $this->cloudflare->validateAndCheckAvailability((string) $deploy->subdomain_slug, $server->id);
+                $isAdmin = (bool) ($server->user?->root_admin ?? false);
+                $availability = $this->cloudflare->validateAndCheckAvailability((string) $deploy->subdomain_slug, $server->id, $isAdmin);
                 if (!$availability['available']) {
                     throw new HttpException(422, $availability['reason'] ?? 'Previously selected subdomain is no longer available. Please use Edit Settings & Retry.');
                 }

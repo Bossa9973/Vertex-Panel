@@ -13,6 +13,7 @@ import useServersSWR from '@/api/admin/servers/useServersSWR'
 import FlashMessageRender from '@/components/elements/FlashMessageRenderer'
 import Modal from '@/components/elements/Modal'
 import CheckboxForm from '@/components/elements/forms/CheckboxForm'
+import SelectForm from '@/components/elements/forms/SelectForm'
 import TextInputForm from '@/components/elements/forms/TextInputForm'
 
 import AddressesMultiSelectForm from '@/components/admin/servers/AddressesMultiSelectForm'
@@ -52,6 +53,7 @@ const CreateServerModal = ({ nodeId, userId, open, onClose }: Props) => {
             z.literal(''),
         ]),
         hostname: hostname().max(191).nonempty(),
+        primaryIpPreference: z.enum(['inherit', 'ipv4', 'ipv6']),
         addressIds: z.array(z.preprocess(Number, z.number())),
         cpu: z.preprocess(Number, z.number().min(1)),
         memory: z.preprocess(Number, z.number().min(16)),
@@ -83,6 +85,7 @@ const CreateServerModal = ({ nodeId, userId, open, onClose }: Props) => {
             z.literal(''),
         ]),
         hostname: hostname().max(191).nonempty(),
+        primaryIpPreference: z.enum(['inherit', 'ipv4', 'ipv6']),
         addressIds: z.array(z.preprocess(Number, z.number())),
         cpu: z.preprocess(Number, z.number().min(1)),
         memory: z.preprocess(Number, z.number().min(16)),
@@ -118,6 +121,7 @@ const CreateServerModal = ({ nodeId, userId, open, onClose }: Props) => {
             userId: userId?.toString() ?? '',
             vmid: '',
             hostname: '',
+            primaryIpPreference: 'inherit' as const,
             addressIds: [],
             cpu: '',
             memory: '',
@@ -145,6 +149,7 @@ const CreateServerModal = ({ nodeId, userId, open, onClose }: Props) => {
             backupLimit,
             bandwidthLimit,
             addressIds,
+            primaryIpPreference,
             accountPassword,
             ...data
         } = _data as z.infer<typeof schema>
@@ -152,6 +157,8 @@ const CreateServerModal = ({ nodeId, userId, open, onClose }: Props) => {
         try {
             const server = await createServer({
                 ...data,
+                primaryIpPreference:
+                    primaryIpPreference === 'inherit' ? null : primaryIpPreference,
                 vmid: vmid !== '' ? vmid : null,
                 limits: {
                     cpu,
@@ -220,6 +227,15 @@ const CreateServerModal = ({ nodeId, userId, open, onClose }: Props) => {
                         />
                         <AddressesMultiSelectForm
                             disabled={watchNodeId === ''}
+                        />
+                        <SelectForm
+                            name={'primaryIpPreference'}
+                            label={'Primary IP Display'}
+                            data={[
+                                { value: 'inherit', label: 'Inherit Node Default' },
+                                { value: 'ipv4', label: 'Force IPv4' },
+                                { value: 'ipv6', label: 'Force IPv6' },
+                            ]}
                         />
                         <div className={'grid grid-cols-2 gap-3'}>
                             <TextInputForm

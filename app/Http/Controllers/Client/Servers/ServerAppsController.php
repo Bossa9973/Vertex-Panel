@@ -46,8 +46,9 @@ class ServerAppsController extends ApiController
         CloudflareTunnelService $cf,
     ): JsonResponse {
         $slug = (string) $request->query('slug', '');
+        $isAdmin = (bool) ($request->user()?->root_admin ?? false);
 
-        return response()->json($cf->validateAndCheckAvailability($slug, $server->id));
+        return response()->json($cf->validateAndCheckAvailability($slug, $server->id, $isAdmin));
     }
 
     public function installPterodactyl(

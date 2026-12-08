@@ -10,6 +10,16 @@ use Convoy\Http\Requests\BaseApiRequest;
 
 class UpdateBuildRequest extends BaseApiRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('primary_ip_preference')) {
+            $pref = $this->input('primary_ip_preference');
+            if ($pref === '' || $pref === 'inherit') {
+                $this->merge(['primary_ip_preference' => null]);
+            }
+        }
+    }
+
     public function rules(): array
     {
         $server = $this->parameter('server', Server::class);
@@ -21,6 +31,7 @@ class UpdateBuildRequest extends BaseApiRequest
             'disk' => $rules['disk'],
             'address_ids' => 'present|nullable|array',
             'address_ids.*' => 'integer|exists:ip_addresses,id',
+            'primary_ip_preference' => $rules['primary_ip_preference'],
             'snapshot_limit' => $rules['snapshot_limit'],
             'backup_limit' => $rules['backup_limit'],
             'bandwidth_limit' => $rules['bandwidth_limit'],

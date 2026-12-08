@@ -16,7 +16,8 @@ class PterodactylDeployController extends Controller
     public function checkSubdomain(Request $request, CloudflareTunnelService $cf): JsonResponse
     {
         $slug = (string) $request->query('slug', '');
-        return response()->json($cf->validateAndCheckAvailability($slug));
+        $isAdmin = (bool) ($request->user()?->root_admin ?? false);
+        return response()->json($cf->validateAndCheckAvailability($slug, null, $isAdmin));
     }
 
     /**

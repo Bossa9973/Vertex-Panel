@@ -38,6 +38,27 @@ class ServerTransformer extends TransformerAbstract
         $data['id'] = $data['uuid_short'];
         unset($data['uuid_short']);
 
+        // Client responses must expose ONLY the resolved primary IP (hide secondary IPs from clients)
+        $primaryAddress = $server->getPrimaryAddress();
+        $filteredAddresses = [
+            'ipv4' => [],
+            'ipv6' => [],
+        ];
+        if ($primaryAddress) {
+            $primaryType = $primaryAddress->type === 'ipv6' ? 'ipv6' : 'ipv4';
+            $matchingList = $data['limits']['addresses'][$primaryType] ?? [];
+            foreach ($matchingList as $addr) {
+                if ((int) ($addr['id'] ?? 0) === (int) $primaryAddress->id) {
+                    $filteredAddresses[$primaryType] = [$addr];
+                    break;
+                }
+            }
+        }
+        $data['limits']['addresses'] = $filteredAddresses;
+        $data['primary_ip'] = $primaryAddress?->address;
+        $data['primary_ip_type'] = $primaryAddress?->type;
+        unset($data['primary_ip_preference']);
+
         // Attach eager-loaded node details if available
         if ($server->relationLoaded('node') && $server->node) {
             $data['node'] = [

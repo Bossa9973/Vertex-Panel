@@ -1,4 +1,9 @@
-import { Node, rawDataToNode } from '@/api/admin/nodes/nodeTransformers'
+import {
+    IpAllocationMode,
+    Node,
+    PrimaryIpVersion,
+    rawDataToNode,
+} from '@/api/admin/nodes/nodeTransformers'
 import http from '@/api/http'
 
 interface CreateNodeParameters {
@@ -19,6 +24,8 @@ interface CreateNodeParameters {
     backupStorage: string
     isoStorage: string
     network: string
+    ipAllocationMode?: IpAllocationMode
+    primaryIpVersion?: PrimaryIpVersion
 }
 
 const createNode = async (data: CreateNodeParameters): Promise<Node> => {
@@ -42,6 +49,8 @@ const createNode = async (data: CreateNodeParameters): Promise<Node> => {
         backup_storage: data.backupStorage,
         iso_storage: data.isoStorage,
         network: data.network,
+        ip_allocation_mode: data.ipAllocationMode ?? 'ipv4_only',
+        primary_ip_version: data.primaryIpVersion ?? 'ipv4',
     })
 
     return rawDataToNode(responseData)

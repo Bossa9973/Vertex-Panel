@@ -88,6 +88,7 @@ class AddressController extends ApiController
 
             if ($data['server_id']) {
                 try {
+                    $address->server->unsetRelation('addresses');
                     $this->networkService->syncSettings($address->server);
                 } catch (ProxmoxConnectionException) {
                     throw new ServiceUnavailableHttpException(
@@ -117,11 +118,13 @@ class AddressController extends ApiController
             try {
                 // Detach old server
                 if ($oldLinkedServer) {
+                    $oldLinkedServer->unsetRelation('addresses');
                     $this->networkService->syncSettings($oldLinkedServer);
                 }
 
                 // Attach new server
                 if ($address->server) {
+                    $address->server->unsetRelation('addresses');
                     $this->networkService->syncSettings($address->server);
                 }
             } catch (ProxmoxConnectionException) {
@@ -154,6 +157,7 @@ class AddressController extends ApiController
 
             if ($address->server) {
                 try {
+                    $address->server->unsetRelation('addresses');
                     $this->networkService->syncSettings($address->server);
                 } catch (ProxmoxConnectionException) {
                     throw new ServiceUnavailableHttpException(

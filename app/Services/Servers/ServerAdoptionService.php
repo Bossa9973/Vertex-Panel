@@ -20,9 +20,10 @@ use Illuminate\Support\Str;
 class ServerAdoptionService
 {
     public function __construct(
-        private ServerCreationService $creationService,
+        private ServerCreationService   $creationService,
         private ProxmoxServerRepository $serverRepo,
         private ProxmoxConfigRepository $configRepo,
+        private NodeIpAllocationService $ipAllocationService,
     ) {
     }
 
@@ -258,29 +259,29 @@ class ServerAdoptionService
             }
         }
 
-        // 7. Check IP availability
+        // 7. Check IP availability (supports dual-stack)
         $previousIp = null;
         $previousIpAvailable = false;
+        $previousAddressIds = [];
         if ($archive) {
             $rawProps = $archive->raw_properties ?? [];
             if (!empty($rawProps['limits']['address_ids'])) {
-                $addrId = Arr::first($rawProps['limits']['address_ids']);
-                $prevAddr = Address::find($addrId);
-                if ($prevAddr) {
-                    $previousIp = $prevAddr->address;
-                    $previousIpAvailable = is_null($prevAddr->server_id);
+                $prevAddrs = Address::whereIn('id', (array) $rawProps['limits']['address_ids'])->get();
+                foreach ($prevAddrs as $prevAddr) {
+                    if ($previousIp === null) {
+                        $previousIp = $prevAddr->address;
+                        $previousIpAvailable = is_null($prevAddr->server_id);
+                    }
+                    if (is_null($prevAddr->server_id)) {
+                        $previousAddressIds[] = (int) $prevAddr->id;
+                    }
                 }
             }
         }
 
-        // Available free IPs on the node
-        $nodeFreeIpCount = Address::whereNull('server_id')
-            ->whereIn('address_pool_id', function ($q) use ($node) {
-                $q->select('address_pool_id')
-                  ->from('address_pool_to_node')
-                  ->where('node_id', $node->id);
-            })
-            ->count();
+        // Available free IPs on the node by family
+        $freeCounts = $node->getFreeIpCounts();
+        $nodeFreeIpCount = $freeCounts['ipv4'] + $freeCounts['ipv6'];
 
         // 8. Expiry calculation recommendation
         $recommendedExpiresAt = null;
@@ -333,9 +334,14 @@ class ServerAdoptionService
                 'warning'  => $quotaWarning,
             ],
             'ipam'                   => [
-                'previous_ip'           => $previousIp,
-                'previous_ip_available' => $previousIpAvailable,
-                'node_free_ips_count'   => $nodeFreeIpCount,
+                'previous_ip'              => $previousIp,
+                'previous_ip_available'    => $previousIpAvailable,
+                'previous_address_ids'     => $previousAddressIds,
+                'node_free_ips_count'      => $nodeFreeIpCount,
+                'node_free_ipv4_count'     => $freeCounts['ipv4'],
+                'node_free_ipv6_count'     => $freeCounts['ipv6'],
+                'node_ip_allocation_mode'  => $node->getEffectiveIpAllocationMode()->value,
+                'node_primary_ip_version'  => $node->getEffectivePrimaryIpVersion(),
             ],
             'recommended_expires_at' => $recommendedExpiresAt,
         ];
@@ -419,30 +425,26 @@ class ServerAdoptionService
         // Reset free tier activity expiration
         $activityExpiresAt = Carbon::now()->addHours(72);
 
-        // Resolve IP allocation
-        $selectedAddress = null;
-        if (!empty($params['ip_address_id'])) {
-            $selectedAddress = Address::where('id', $params['ip_address_id'])->whereNull('server_id')->first();
+        // Resolve IP allocation (supports dual-stack + explicit admin override)
+        $explicitIds = [];
+        if (!empty($params['address_ids']) && is_array($params['address_ids'])) {
+            $explicitIds = array_values(array_filter(array_map('intval', $params['address_ids']), fn ($id) => $id > 0));
+        } elseif (!empty($params['ip_address_id'])) {
+            $explicitIds = [(int) $params['ip_address_id']];
         }
 
-        // Preserve previous IP if free
-        if (!$selectedAddress && !empty($inspection['ipam']['previous_ip']) && !empty($inspection['ipam']['previous_ip_available'])) {
-            $selectedAddress = Address::where('address', $inspection['ipam']['previous_ip'])->whereNull('server_id')->first();
-        }
-
-        // Allocate next free IP from node pool
-        if (!$selectedAddress) {
-            $selectedAddress = Address::whereNull('server_id')
-                ->whereIn('address_pool_id', function ($q) use ($node) {
-                    $q->select('address_pool_id')
-                      ->from('address_pool_to_node')
-                      ->where('node_id', $node->id);
-                })
-                ->first();
-        }
-
-        if (!$selectedAddress) {
-            throw new \RuntimeException("No unassigned IP address available in IPAM for node '{$node->name}'. Please add an IP to the pool first.");
+        $reusablePrevIds = [];
+        if (empty($explicitIds) && !empty($inspection['ipam']['previous_address_ids'])) {
+            $nodePoolIds = DB::table('address_pool_to_node')
+                ->where('node_id', $node->id)
+                ->pluck('address_pool_id')
+                ->all();
+            $reusablePrevIds = Address::whereIn('id', $inspection['ipam']['previous_address_ids'])
+                ->whereNull('server_id')
+                ->whereIn('address_pool_id', $nodePoolIds)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
         }
 
         // Generate unique UUID and short slug
@@ -470,8 +472,13 @@ class ServerAdoptionService
             $planTier,
             $expiresAt,
             $activityExpiresAt,
-            $selectedAddress
+            $explicitIds,
+            $reusablePrevIds
         ) {
+            $addressIdsToBind = !empty($explicitIds)
+                ? $explicitIds
+                : $this->ipAllocationService->selectAddressIdsForNode($node, $reusablePrevIds);
+
             $server = Server::create([
                 'uuid'                         => $uuid,
                 'uuid_short'                   => $uuidShort,
@@ -496,13 +503,14 @@ class ServerAdoptionService
                 'description'                  => $description,
             ]);
 
-            // Bind IP
-            $selectedAddress->update(['server_id' => $server->id]);
+            $server->setRelation('node', $node);
+            $this->ipAllocationService->allocateAndAttach($server, $addressIdsToBind);
 
             return $server;
         });
 
-        $assignedIp = $selectedAddress->address ?? ($node->fqdn ?? 'N/A');
+        $newServer->loadMissing(['addresses', 'node']);
+        $assignedIp = $newServer->getPrimaryAddress()?->address ?? ($node->fqdn ?? 'N/A');
 
         // Immutable Activity Log
         try {

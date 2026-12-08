@@ -32,6 +32,12 @@ Route::post('/settings/2x-event/stop', [Admin\AdminSettingsController::class, 's
 Route::get('/settings/website', [Admin\AdminWebsiteController::class, 'index']);
 Route::post('/settings/website', [Admin\AdminWebsiteController::class, 'update']);
 Route::post('/settings/website/sync', [Admin\AdminWebsiteController::class, 'sync']);
+Route::get('/settings/website/domain-policy', [Admin\AdminWebsiteController::class, 'domainPolicyIndex']);
+Route::post('/settings/website/domain-policy', [Admin\AdminWebsiteController::class, 'domainPolicyUpdate']);
+Route::post('/settings/website/domain-policy/test', [Admin\AdminWebsiteController::class, 'domainPolicyTest']);
+Route::post('/settings/website/sites/{uuid}/suspend', [Admin\AdminWebsiteController::class, 'suspendSite']);
+Route::post('/settings/website/sites/{uuid}/unsuspend', [Admin\AdminWebsiteController::class, 'unsuspendSite']);
+Route::delete('/settings/website/sites/{uuid}', [Admin\AdminWebsiteController::class, 'deleteSite']);
 
 
 /*

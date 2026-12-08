@@ -13,6 +13,7 @@ import Button from '@/components/elements/Button'
 import FlashMessageRender from '@/components/elements/FlashMessageRenderer'
 import FormCard from '@/components/elements/FormCard'
 import CheckboxForm from '@/components/elements/forms/CheckboxForm'
+import SelectForm from '@/components/elements/forms/SelectForm'
 import TextInputForm from '@/components/elements/forms/TextInputForm'
 
 import LocationsSelectForm from '@/components/admin/nodes/LocationsSelectForm'
@@ -45,6 +46,8 @@ const NodeInformationCard = () => {
         backupStorage: z.string().min(1).max(191),
         isoStorage: z.string().min(1).max(191),
         network: z.string().min(1).max(191),
+        ipAllocationMode: z.enum(['dual_stack', 'ipv4_only', 'ipv6_only']),
+        primaryIpVersion: z.enum(['ipv4', 'ipv6']),
     })
 
     const form = useForm({
@@ -67,8 +70,19 @@ const NodeInformationCard = () => {
             backupStorage: node.backupStorage,
             isoStorage: node.isoStorage,
             network: node.network,
+            ipAllocationMode: node.ipAllocationMode ?? 'ipv4_only',
+            primaryIpVersion: node.primaryIpVersion ?? 'ipv4',
         },
     })
+
+    const watchIpMode = form.watch('ipAllocationMode')
+    useEffect(() => {
+        if (watchIpMode === 'ipv4_only' && form.getValues('primaryIpVersion') !== 'ipv4') {
+            form.setValue('primaryIpVersion', 'ipv4', { shouldDirty: true })
+        } else if (watchIpMode === 'ipv6_only' && form.getValues('primaryIpVersion') !== 'ipv6') {
+            form.setValue('primaryIpVersion', 'ipv6', { shouldDirty: true })
+        }
+    }, [watchIpMode])
 
     useEffect(() => {
         if (node) {
@@ -90,9 +104,11 @@ const NodeInformationCard = () => {
                 backupStorage: node.backupStorage,
                 isoStorage: node.isoStorage,
                 network: node.network,
+                ipAllocationMode: node.ipAllocationMode ?? 'ipv4_only',
+                primaryIpVersion: node.primaryIpVersion ?? 'ipv4',
             })
         }
-    }, [node?.id, node?.name, node?.fqdn, node?.port, node?.memory, node?.disk])
+    }, [node?.id, node?.name, node?.fqdn, node?.port, node?.memory, node?.disk, node?.ipAllocationMode, node?.primaryIpVersion])
 
     const submit = async (_data: any) => {
         const { memory, disk, ...data } = _data as z.infer<typeof schema>
@@ -129,6 +145,8 @@ const NodeInformationCard = () => {
                 backupStorage: data.backupStorage,
                 isoStorage: data.isoStorage,
                 network: data.network,
+                ipAllocationMode: updatedNode.ipAllocationMode,
+                primaryIpVersion: updatedNode.primaryIpVersion,
             })
         } catch (error) {
             clearAndAddHttpError(error as Error)
@@ -236,6 +254,43 @@ const NodeInformationCard = () => {
                                 label={tStrings('network')}
                                 placeholder='vmbr0'
                             />
+                            <div className='grid gap-3 grid-cols-2'>
+                                <SelectForm
+                                    name='ipAllocationMode'
+                                    label='IP Allocation Mode'
+                                    data={[
+                                        { value: 'dual_stack', label: 'Dual-Stack (IPv4 + IPv6)' },
+                                        { value: 'ipv4_only', label: 'IPv4 Only' },
+                                        { value: 'ipv6_only', label: 'IPv6 Only' },
+                                    ]}
+                                />
+                                <SelectForm
+                                    name='primaryIpVersion'
+                                    label='Default Primary IP (for inheriting VMs)'
+                                    disabled={watchIpMode !== 'dual_stack'}
+                                    data={[
+                                        { value: 'ipv4', label: 'IPv4' },
+                                        { value: 'ipv6', label: 'IPv6' },
+                                    ]}
+                                />
+                            </div>
+                            {(node.freeIpv4Count !== undefined || node.freeIpv6Count !== undefined) && (
+                                <p className='text-xs text-accent-500'>
+                                    Available IPAM stock on this node:{' '}
+                                    <span className='font-mono font-semibold text-foreground'>
+                                        {node.freeIpv4Count ?? 0} IPv4
+                                    </span>
+                                    {' · '}
+                                    <span className='font-mono font-semibold text-foreground'>
+                                        {node.freeIpv6Count ?? 0} IPv6
+                                    </span>
+                                    {watchIpMode === 'dual_stack' && ((node.freeIpv4Count ?? 0) === 0 || (node.freeIpv6Count ?? 0) === 0) && (
+                                        <span className='text-amber-400 ml-2'>
+                                            (Deployments will block until both families have free IPs)
+                                        </span>
+                                    )}
+                                </p>
+                            )}
                         </div>
                     </FormCard.Body>
                     <FormCard.Footer>
