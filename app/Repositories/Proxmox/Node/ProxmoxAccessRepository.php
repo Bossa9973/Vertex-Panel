@@ -54,18 +54,73 @@ class ProxmoxAccessRepository extends ProxmoxRepository
         ]);
     }
 
-    public function deleteUser(string $id, RealmType $realmType)
+    /**
+     * Creates a Proxmox VE user with an explicit userid (e.g. "admin@pve").
+     */
+    public function createPveUser(
+        string $userid,
+        ?string $password = null,
+        ?string $email = null,
+        ?string $comment = null,
+        bool $enabled = true
+    ): void {
+        Assert::isInstanceOf($this->node, Node::class);
+
+        $payload = [
+            'userid' => $userid,
+            'enable' => $enabled ? 1 : 0,
+            'expire' => 0,
+        ];
+
+        if ($password !== null && $password !== '') {
+            $payload['password'] = $password;
+        }
+
+        if ($email !== null && $email !== '') {
+            $payload['email'] = $email;
+        }
+
+        if ($comment !== null && $comment !== '') {
+            $payload['comment'] = $comment;
+        }
+
+        $this->getHttpClient()
+            ->post('/api2/json/access/users', $payload);
+    }
+
+    /**
+     * Grants a Proxmox VE ACL role to a user on the given path.
+     */
+    public function grantAcl(string $path, string $userid, string $role, bool $propagate = true): void
+    {
+        Assert::isInstanceOf($this->node, Node::class);
+
+        $this->getHttpClient()
+            ->put('/api2/json/access/acl', [
+                'path'      => $path,
+                'users'     => $userid,
+                'roles'     => $role,
+                'propagate' => $propagate ? 1 : 0,
+            ]);
+    }
+
+    public function deleteUserById(string $userid)
     {
         Assert::isInstanceOf($this->node, Node::class);
 
         $response = $this->getHttpClient()
             ->withUrlParameters([
-                'user' => $id.'@'.$realmType->value,
+                'user' => $userid,
             ])
             ->delete('/api2/json/access/users/{user}')
             ->json();
 
         return $this->getData($response);
+    }
+
+    public function deleteUser(string $id, RealmType $realmType)
+    {
+        return $this->deleteUserById($id.'@'.$realmType->value);
     }
 
     public function createRole(string $name, string $privileges)

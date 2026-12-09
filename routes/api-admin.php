@@ -75,6 +75,7 @@ Route::prefix('/nodes')->group(function () {
         Route::put('/', [Admin\Nodes\NodeController::class, 'update']);
         Route::delete('/', [Admin\Nodes\NodeController::class, 'destroy']);
         Route::post('/reset-root-password', [Admin\Nodes\NodeController::class, 'resetRootPassword']);
+        Route::post('/create-admin-user', [Admin\Nodes\NodeController::class, 'createPveAdminUser']);
         Route::post('/toggle-relocation', [Admin\Nodes\NodeController::class, 'toggleRelocation']);
 
         /*

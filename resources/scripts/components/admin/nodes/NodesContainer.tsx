@@ -23,6 +23,7 @@ import Table, {
 
 import SearchBar from '@/components/admin/SearchBar'
 import CreateNodeModal from '@/components/admin/nodes/CreateNodeModal'
+import CreatePveAdminUserModal from '@/components/admin/nodes/CreatePveAdminUserModal'
 import ResetPveRootPasswordModal from '@/components/admin/nodes/ResetPveRootPasswordModal'
 import CopyTemplatesModal from '@/components/admin/nodes/templates/CopyTemplatesModal'
 
@@ -32,6 +33,7 @@ const NodesContainer = () => {
     const [page, setPage] = usePagination()
     const [open, setOpen] = useState(false)
     const [passwordResetNode, setPasswordResetNode] = useState<Node | null>(null)
+    const [createAdminNode, setCreateAdminNode] = useState<Node | null>(null)
     const [copyTemplatesNode, setCopyTemplatesNode] = useState<Node | null>(null)
     const { clearFlashes, clearAndAddHttpError } =
         useFlashKey('admin.nodes.index')
@@ -201,6 +203,11 @@ const NodesContainer = () => {
                     Reset PVE Password
                 </Menu.Item>
                 <Menu.Item
+                    onClick={() => setCreateAdminNode(node)}
+                >
+                    Create PVE Admin User
+                </Menu.Item>
+                <Menu.Item
                     onClick={() => setCopyTemplatesNode(node)}
                 >
                     Copy Templates from Node...
@@ -234,6 +241,11 @@ const NodesContainer = () => {
                     open={Boolean(passwordResetNode)}
                     onClose={() => setPasswordResetNode(null)}
                     node={passwordResetNode}
+                />
+                <CreatePveAdminUserModal
+                    open={Boolean(createAdminNode)}
+                    onClose={() => setCreateAdminNode(null)}
+                    node={createAdminNode}
                 />
                 <CopyTemplatesModal
                     open={Boolean(copyTemplatesNode)}

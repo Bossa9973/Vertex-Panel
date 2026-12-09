@@ -1,3 +1,4 @@
+import CreatePveAdminUserCard from '@/components/admin/nodes/settings/partials/general/CreatePveAdminUserCard'
 import DeleteNodeCard from '@/components/admin/nodes/settings/partials/general/DeleteNodeCard'
 import NodeInformationCard from '@/components/admin/nodes/settings/partials/general/NodeInformationCard'
 import ResetPveRootPasswordCard from '@/components/admin/nodes/settings/partials/general/ResetPveRootPasswordCard'
@@ -9,6 +10,7 @@ const GeneralContainer = () => {
             <NodeInformationCard />
             <SshSettingsCard />
             <ResetPveRootPasswordCard />
+            <CreatePveAdminUserCard />
             <DeleteNodeCard />
         </>
     )

@@ -2,13 +2,16 @@
 
 namespace Convoy\Http\Controllers\Admin\Nodes;
 
+use Convoy\Exceptions\Repository\Proxmox\ProxmoxConnectionException;
 use Convoy\Http\Controllers\ApiController;
 use Convoy\Http\Requests\Admin\Nodes\StoreNodeRequest;
 use Convoy\Http\Requests\Admin\Nodes\UpdateNodeRequest;
 use Convoy\Models\Filters\FiltersNodeWildcard;
 use Convoy\Models\Node;
+use Convoy\Repositories\Proxmox\Node\ProxmoxAccessRepository;
 use Convoy\Transformers\Admin\NodeTransformer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -80,7 +83,7 @@ class NodeController extends ApiController
     public function resetRootPassword(
         Request $request,
         Node $node,
-        \Convoy\Repositories\Proxmox\Node\ProxmoxAccessRepository $accessRepository
+        ProxmoxAccessRepository $accessRepository
     ) {
         $request->validate([
             'password' => 'required|string|min:6|max:128',
@@ -98,25 +101,14 @@ class NodeController extends ApiController
                 $request->input('password')
             );
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("Failed to reset PVE password for {$userid} on node #{$node->id} ({$node->name}): {$e->getMessage()}");
-
-            $raw = $e->getMessage();
-            if (str_contains($raw, 'cURL error 28') || str_contains(strtolower($raw), 'timed out')) {
-                $detail = "Connection to Proxmox VE node {$node->name} ({$node->fqdn}:{$node->port}) timed out. Ensure the node is online and port {$node->port} is open in firewalls.";
-            } elseif (str_contains($raw, '403') || str_contains(strtolower($raw), 'permission denied')) {
-                $detail = "Proxmox API returned 403 Forbidden. Ensure the API token has Administrator permissions on path / with privilege separation disabled.";
-            } elseif (str_contains($raw, '401') || str_contains(strtolower($raw), 'authentication failed')) {
-                $detail = "Proxmox authentication failed. Please verify the node's API Token ID and Secret in Node Settings.";
-            } else {
-                $detail = "Failed to reset Proxmox password: " . $raw;
-            }
+            Log::error("Failed to reset PVE password for {$userid} on node #{$node->id} ({$node->name}): {$e->getMessage()}");
 
             return response()->json([
                 'errors' => [
                     [
                         'code'   => 'ProxmoxPasswordResetFailedException',
                         'status' => '500',
-                        'detail' => $detail,
+                        'detail' => $this->formatProxmoxErrorMessage($node, $e, 'Failed to reset Proxmox password'),
                     ]
                 ]
             ], 500);
@@ -131,6 +123,135 @@ class NodeController extends ApiController
             'success' => true,
             'message' => "Successfully updated PVE password for {$userid} on {$node->name}.",
         ]);
+    }
+
+    /**
+     * Creates a new Proxmox VE Administrator user on the node and grants Administrator role on /.
+     */
+    public function createPveAdminUser(
+        Request $request,
+        Node $node,
+        ProxmoxAccessRepository $accessRepository
+    ) {
+        $request->validate([
+            'username' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[A-Za-z0-9._-]+(@(pve|pam))?$/'],
+            'password' => ['required', 'string', 'min:6', 'max:128'],
+            'email'    => ['sometimes', 'nullable', 'email', 'max:191'],
+            'comment'  => ['sometimes', 'nullable', 'string', 'max:255'],
+        ]);
+
+        $rawUsername = trim((string) $request->input('username'));
+        $userid = str_contains($rawUsername, '@') ? $rawUsername : "{$rawUsername}@pve";
+
+        if (strtolower($userid) === 'root@pam') {
+            return response()->json([
+                'errors' => [
+                    [
+                        'code'   => 'ProxmoxCreateAdminUserValidationException',
+                        'status' => '422',
+                        'detail' => 'Cannot create root@pam as a new user; use Reset PVE Password to update root@pam.',
+                    ]
+                ]
+            ], 422);
+        }
+
+        $email = $request->filled('email') ? trim((string) $request->input('email')) : null;
+        $comment = $request->filled('comment') ? trim((string) $request->input('comment')) : null;
+
+        try {
+            $repo = $accessRepository->setNode($node);
+            $repo->createPveUser(
+                $userid,
+                $request->input('password'),
+                $email,
+                $comment
+            );
+
+            try {
+                $repo->grantAcl('/', $userid, 'Administrator', true);
+            } catch (\Throwable $aclError) {
+                try {
+                    $repo->deleteUserById($userid);
+                } catch (\Throwable) {
+                }
+
+                throw $aclError;
+            }
+        } catch (\Throwable $e) {
+            Log::error("Failed to create PVE admin user {$userid} on node #{$node->id} ({$node->name}): {$e->getMessage()}");
+
+            $raw = $this->extractProxmoxErrorText($e);
+            if (str_contains(strtolower($raw), 'already exists')) {
+                return response()->json([
+                    'errors' => [
+                        [
+                            'code'   => 'ProxmoxAdminUserAlreadyExistsException',
+                            'status' => '422',
+                            'detail' => "User {$userid} already exists on Proxmox VE node {$node->name}.",
+                        ]
+                    ]
+                ], 422);
+            }
+
+            return response()->json([
+                'errors' => [
+                    [
+                        'code'   => 'ProxmoxCreateAdminUserFailedException',
+                        'status' => '500',
+                        'detail' => $this->formatProxmoxErrorMessage($node, $e, 'Failed to create Proxmox admin user'),
+                    ]
+                ]
+            ], 500);
+        }
+
+        \Convoy\Facades\Activity::event('node:create-pve-admin-user')
+            ->subject($node)
+            ->property([
+                'node_id'   => $node->id,
+                'node_name' => $node->name,
+                'userid'    => $userid,
+                'role'      => 'Administrator',
+            ])
+            ->log("Created PVE Administrator user {$userid} on node {$node->name}");
+
+        return response()->json([
+            'success' => true,
+            'userid'  => $userid,
+            'role'    => 'Administrator',
+            'message' => "Successfully created PVE Administrator user {$userid} on {$node->name}.",
+        ]);
+    }
+
+    private function extractProxmoxErrorText(\Throwable $e): string
+    {
+        if ($e instanceof ProxmoxConnectionException && $e->getResponse() !== null) {
+            $body = trim($e->getResponse()->body());
+            if ($body !== '') {
+                return $e->getMessage() . ' ' . $body;
+            }
+        }
+
+        return $e->getMessage();
+    }
+
+    private function formatProxmoxErrorMessage(Node $node, \Throwable $e, string $fallbackPrefix): string
+    {
+        $raw = $this->extractProxmoxErrorText($e);
+        $lower = strtolower($raw);
+
+        if (str_contains($raw, 'cURL error 28') || str_contains($lower, 'timed out')) {
+            return "Connection to Proxmox VE node {$node->name} ({$node->fqdn}:{$node->port}) timed out. Ensure the node is online and port {$node->port} is open in firewalls.";
+        }
+
+        if (str_contains($raw, '403') || str_contains($lower, 'permission denied')) {
+            return 'Proxmox API returned 403 Forbidden. Ensure the API token has Administrator permissions on path / with privilege separation disabled.';
+        }
+
+        if (str_contains($raw, '401') || str_contains($lower, 'authentication failed')) {
+            return "Proxmox authentication failed. Please verify the node's API Token ID and Secret in Node Settings.";
+        }
+
+        return "{$fallbackPrefix}: {$e->getMessage()}";
     }
 
     /**
