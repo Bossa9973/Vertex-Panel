@@ -344,6 +344,79 @@ class AdminWebsiteController extends ApiController
         ]);
     }
 
+    public function listSites(Request $request): JsonResponse
+    {
+        if (!$request->user()?->hasAdminPermission('view_website')) {
+            return response()->json(['success' => false, 'message' => 'Insufficient permissions.'], 403);
+        }
+
+        $baseDomain = $this->cloudflareSites->baseDomain();
+        $search = strtolower(trim((string) $request->query('search', '')));
+        $statusFilter = trim((string) $request->query('status', ''));
+
+        $allSites = UserSite::query()
+            ->with('user:id,name,email')
+            ->orderByDesc('updated_at')
+            ->get();
+
+        $summary = [
+            'total'          => $allSites->count(),
+            'published'      => $allSites->where('status', UserSite::STATUS_PUBLISHED)->count(),
+            'draft'          => $allSites->where('status', UserSite::STATUS_DRAFT)->count(),
+            'suspended'      => $allSites->where('status', UserSite::STATUS_SUSPENDED)->count(),
+            'custom_domains' => $allSites->filter(fn (UserSite $s) => !empty($s->custom_domain))->count(),
+        ];
+
+        $sites = $allSites
+            ->filter(function (UserSite $site) use ($statusFilter, $search, $baseDomain) {
+                if ($statusFilter !== '' && $statusFilter !== 'all' && $site->status !== $statusFilter) {
+                    return false;
+                }
+                if ($search === '') {
+                    return true;
+                }
+
+                $haystack = strtolower(implode(' ', array_filter([
+                    $site->slug,
+                    $site->getDefaultHostname($baseDomain),
+                    $site->custom_domain,
+                    $site->template_id,
+                    $site->user?->name,
+                    $site->user?->email,
+                ])));
+
+                return str_contains($haystack, $search);
+            })
+            ->map(function (UserSite $site) use ($baseDomain) {
+                return [
+                    'uuid'                 => $site->uuid,
+                    'slug'                 => $site->slug,
+                    'hostname'             => $site->getDefaultHostname($baseDomain),
+                    'custom_domain'        => $site->custom_domain,
+                    'custom_domain_status' => $site->custom_domain_status,
+                    'template_id'          => $site->template_id,
+                    'preset_id'            => $site->preset_id,
+                    'status'               => $site->status,
+                    'owner_id'             => $site->user_id,
+                    'owner_name'           => $site->user?->name,
+                    'owner_email'          => $site->user?->email,
+                    'published_at'         => $site->published_at?->toIso8601String(),
+                    'created_at'           => $site->created_at?->toIso8601String(),
+                    'updated_at'           => $site->updated_at?->toIso8601String(),
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'base_domain' => $baseDomain,
+                'summary'     => $summary,
+                'sites'       => $sites,
+            ],
+        ]);
+    }
+
     public function suspendSite(Request $request, string $uuid): JsonResponse
     {
         if (!$request->user()?->hasAdminPermission('manage_website')) {

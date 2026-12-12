@@ -35,6 +35,7 @@ Route::post('/settings/website/sync', [Admin\AdminWebsiteController::class, 'syn
 Route::get('/settings/website/domain-policy', [Admin\AdminWebsiteController::class, 'domainPolicyIndex']);
 Route::post('/settings/website/domain-policy', [Admin\AdminWebsiteController::class, 'domainPolicyUpdate']);
 Route::post('/settings/website/domain-policy/test', [Admin\AdminWebsiteController::class, 'domainPolicyTest']);
+Route::get('/settings/website/sites', [Admin\AdminWebsiteController::class, 'listSites']);
 Route::post('/settings/website/sites/{uuid}/suspend', [Admin\AdminWebsiteController::class, 'suspendSite']);
 Route::post('/settings/website/sites/{uuid}/unsuspend', [Admin\AdminWebsiteController::class, 'unsuspendSite']);
 Route::delete('/settings/website/sites/{uuid}', [Admin\AdminWebsiteController::class, 'deleteSite']);
