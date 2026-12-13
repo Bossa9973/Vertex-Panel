@@ -86,14 +86,19 @@ class Tracker(commands.Cog):
             self._message_buffer = {}
 
         failed: dict[str, int] = {}
-        for user_id, count in snapshot.items():
-            try:
-                ok = await panel_api.add_message(user_id, amount=count)
-                if not ok:
+        sem = asyncio.Semaphore(8)
+
+        async def _flush_one(user_id: str, count: int) -> None:
+            async with sem:
+                try:
+                    ok = await panel_api.add_message(user_id, amount=count)
+                    if not ok:
+                        failed[user_id] = failed.get(user_id, 0) + count
+                except Exception as e:
+                    print(f"[tracker] Failed to flush {count} messages for {user_id}: {e}")
                     failed[user_id] = failed.get(user_id, 0) + count
-            except Exception as e:
-                print(f"[tracker] Failed to flush {count} messages for {user_id}: {e}")
-                failed[user_id] = failed.get(user_id, 0) + count
+
+        await asyncio.gather(*(_flush_one(uid, cnt) for uid, cnt in snapshot.items()))
 
         if failed:
             for user_id, count in failed.items():
@@ -107,7 +112,7 @@ class Tracker(commands.Cog):
     async def on_ready(self) -> None:
         for guild in self.bot.guilds:
             if guild.id not in self.invites:
-                await self._cache_guild_invites(guild)
+                self._spawn_task(self._cache_guild_invites(guild))
 
     async def _cache_guild_invites(self, guild: discord.Guild) -> None:
         async with self._get_guild_lock(guild.id):

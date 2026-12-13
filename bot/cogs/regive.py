@@ -74,6 +74,7 @@ class RegiveActiveStatusView(BaseSafeView):
 
     @discord.ui.button(label="🔄 Refresh Status", style=discord.ButtonStyle.secondary, emoji="🔄")
     async def btn_refresh(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.defer()
         status = await panel_api.get_regive_rule_status()
         rule = status.get("rule") if status.get("active") else None
         if not rule:
@@ -82,7 +83,7 @@ class RegiveActiveStatusView(BaseSafeView):
                 description="The program is currently inactive or has expired. Run `vdb regive-toggle` or `!regive-toggle` to configure.",
                 color=0xEF4444,
             )
-            await interaction.response.edit_message(embed=embed, view=None)
+            await interaction.edit_original_response(embed=embed, view=None)
             self.stop()
             return
 
@@ -100,7 +101,7 @@ class RegiveActiveStatusView(BaseSafeView):
             timestamp=discord.utils.utcnow(),
         )
         embed.set_footer(text="Vertex CEO Operations • Re-Give System")
-        await interaction.response.edit_message(embed=embed, view=self)
+        await interaction.edit_original_response(embed=embed, view=self)
 
 
 class RegiveSetupWizardView(BaseSafeView):

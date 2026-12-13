@@ -31,9 +31,11 @@ _client: Optional[httpx.AsyncClient] = None
 def _get_client() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
-        limits = httpx.Limits(max_keepalive_connections=50, max_connections=200, keepalive_expiry=30.0)
+        # Short keepalive expiry (5s) avoids reusing stale idle Nginx/Cloudflare sockets
+        limits = httpx.Limits(max_keepalive_connections=50, max_connections=200, keepalive_expiry=5.0)
+        timeout = httpx.Timeout(15.0, connect=5.0)
         _client = httpx.AsyncClient(
-            timeout=10.0,
+            timeout=timeout,
             limits=limits,
             verify=config.PANEL_SSL_VERIFY,
             follow_redirects=True,

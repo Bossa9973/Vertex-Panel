@@ -543,6 +543,10 @@ class SecureBaView(BaseSafeView):
     @discord.ui.button(label="🛡️ Approve All Pending", style=discord.ButtonStyle.success, emoji="✅", row=1)
     async def btn_approve_all(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not is_ceo_or_owner(interaction.user, interaction.guild):
+            await interaction.response.send_message(
+                "❌ Access Denied. Strictly restricted to CEO / Server Owner.\n⚠️ The Server Owner has been alerted via Direct Message.",
+                ephemeral=True,
+            )
             await dm_owner_security_alert(
                 bot_instance=self.bot,
                 title="🚨 SECURITY ALERT: Admin Attempted Bulk Booster Protection",
@@ -558,7 +562,7 @@ class SecureBaView(BaseSafeView):
                 ],
                 guild=interaction.guild,
             )
-            return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.\n⚠️ The Server Owner has been alerted via Direct Message.", ephemeral=True)
+            return
 
         pending_ids = [b["discord_id"] for b in self.boosters if not b.get("is_secured") and b.get("is_linked")]
         if not pending_ids:
@@ -642,7 +646,7 @@ class BoosterAbuseCog(commands.Cog):
         active_ids: set[str] = set()
         for guild in self.bot.guilds:
             try:
-                if not guild.chunked:
+                if not guild.chunked and not guild.members:
                     await guild.chunk()
             except Exception as e:
                 print(f"[booster_abuse] guild.chunk warning on {guild.name}: {e}")
@@ -669,32 +673,37 @@ class BoosterAbuseCog(commands.Cog):
             verified_boosters = []
             unboosted_abusers = []
             changed_notified = False
+            sem = asyncio.Semaphore(8)
 
-            for c in claimants:
+            async def _sync_one(c: dict) -> None:
+                nonlocal changed_notified
                 disc_id = str(c.get("discord_id") or "").strip()
                 if not disc_id:
-                    continue
+                    return
 
-                is_boosting = disc_id in active_booster_ids
-                had_err = False
+                async with sem:
+                    is_boosting = disc_id in active_booster_ids
+                    had_err = False
 
-                if not is_boosting and disc_id.isdigit():
-                    is_boosting, _, had_err = await _check_user_active_booster(self.bot, disc_id)
+                    if not is_boosting and disc_id.isdigit():
+                        is_boosting, _, had_err = await _check_user_active_booster(self.bot, disc_id)
+                        if is_boosting:
+                            active_booster_ids.add(disc_id)
+
+                    if had_err and not is_boosting:
+                        # Skip updating panel for this claimant when Discord REST errored transiently
+                        return
+
+                    await panel_api.update_booster_status(disc_id, is_boosting=is_boosting)
                     if is_boosting:
-                        active_booster_ids.add(disc_id)
+                        verified_boosters.append(c)
+                        if disc_id in self._notified_removal_users:
+                            self._notified_removal_users.discard(disc_id)
+                            changed_notified = True
+                    else:
+                        unboosted_abusers.append(c)
 
-                if had_err and not is_boosting:
-                    # Skip updating panel for this claimant when Discord REST errored transiently
-                    continue
-
-                await panel_api.update_booster_status(disc_id, is_boosting=is_boosting)
-                if is_boosting:
-                    verified_boosters.append(c)
-                    if disc_id in self._notified_removal_users:
-                        self._notified_removal_users.discard(disc_id)
-                        changed_notified = True
-                else:
-                    unboosted_abusers.append(c)
+            await asyncio.gather(*(_sync_one(c) for c in claimants))
 
             if changed_notified:
                 await asyncio.to_thread(_save_notified_users, self._notified_removal_users)
@@ -1206,7 +1215,7 @@ class BoosterAbuseCog(commands.Cog):
 
         for guild in self.bot.guilds:
             try:
-                if not guild.chunked:
+                if not guild.chunked and not guild.members:
                     await guild.chunk()
             except Exception:
                 pass
@@ -1396,10 +1405,10 @@ class BoosterAbuseCog(commands.Cog):
 
     @app_commands.command(
         name="secure-ba",
-        description="CEO / Staff: Review active boosters and confirm/secure their VM status",
+        description="CEO: Review active boosters and confirm/secure their VM status",
     )
     @app_commands.guild_only()
-    @app_commands.default_permissions(manage_messages=True)
+    @app_commands.default_permissions(administrator=True)
     @app_commands.describe(
         target="Specific user to verify and secure (leave empty to open interactive review)",
         approve_all_pending="Immediately approve and secure all pending boosters",
@@ -1449,6 +1458,12 @@ class BoosterAbuseCog(commands.Cog):
                     f"• **Action Taken:** Execution blocked immediately."
                 )
 
+            await interaction.response.send_message(
+                "🛑 **ACCESS DENIED // CRITICAL SECURITY POLICY VIOLATION**\n\n"
+                "Booster status verification and VM protection is strictly restricted to the **CEO / Server Owner**.\n"
+                "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
+                ephemeral=True,
+            )
             await dm_owner_security_alert(
                 bot_instance=self.bot,
                 title=title,
@@ -1460,12 +1475,7 @@ class BoosterAbuseCog(commands.Cog):
                 ],
                 guild=interaction.guild,
             )
-            return await interaction.response.send_message(
-                "🛑 **ACCESS DENIED // CRITICAL SECURITY POLICY VIOLATION**\n\n"
-                "Booster status verification and VM protection is strictly restricted to the **CEO / Server Owner**.\n"
-                "⚠️ **The Server Owner has been notified of this attempt via Direct Message.**",
-                ephemeral=True
-            )
+            return
 
         await interaction.response.defer(ephemeral=True)
 

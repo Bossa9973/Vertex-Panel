@@ -856,7 +856,6 @@ class Purge(commands.Cog):
 
         srv["confirmed"] = True
         srv["confirmed_at"] = time.time()
-        await self.save_state()
 
         conf_embed = make_dm_confirmed_embed(srv)
         try:
@@ -866,6 +865,8 @@ class Purge(commands.Cog):
             )
         except Exception as e:
             print(f"[Purge] Failed sending confirm reply: {e}")
+
+        await self.save_state()
 
         if interaction.message:
             try:
@@ -895,17 +896,19 @@ class Purge(commands.Cog):
         cur_page = int(session.get("current_page", 0))
 
         if action == "prev":
+            await interaction.response.defer()
             if cur_page > 0:
                 session["current_page"] = cur_page - 1
                 await self.save_state()
-            await interaction.response.edit_message(embed=make_dashboard_embed(session), view=AdminDashboardView(session))
+            await interaction.edit_original_response(embed=make_dashboard_embed(session), view=AdminDashboardView(session))
             return
 
         if action == "next":
+            await interaction.response.defer()
             if cur_page < total_pages - 1:
                 session["current_page"] = cur_page + 1
                 await self.save_state()
-            await interaction.response.edit_message(embed=make_dashboard_embed(session), view=AdminDashboardView(session))
+            await interaction.edit_original_response(embed=make_dashboard_embed(session), view=AdminDashboardView(session))
             return
 
         if action == "refresh":
@@ -943,12 +946,13 @@ class Purge(commands.Cog):
             return
 
         if action == "cancel":
+            await interaction.response.defer()
             session["status"] = "cancelled"
             task = self.active_tasks.pop(session_id, None)
             if task and not task.done():
                 task.cancel()
             await self.save_state()
-            await interaction.response.edit_message(embed=make_dashboard_embed(session), view=AdminDashboardView(session))
+            await interaction.edit_original_response(embed=make_dashboard_embed(session), view=AdminDashboardView(session))
             await interaction.followup.send("⏹️ Purge session has been cancelled.", ephemeral=True)
 
     def _schedule_dashboard_refresh(self, session_id: str) -> None:

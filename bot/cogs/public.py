@@ -38,7 +38,7 @@ class PublicCommands(commands.Cog):
                     "`/reset_user_stats @user` / `/reset_all_stats` — Reset community stats\n"
                     "`/2x <action>` — Launch, inspect, or stop 2X Multiplier events\n"
                     "`/activity-grace` (`status`, `cancel`) — Launch or cancel grace campaigns\n"
-                    "`/list-ba` / `/sync-ba` / `/punish-ba` — Booster abuse management\n"
+                    "`/list-ba` / `/sync-ba` / `/punish-ba` / `/secure-ba` — Booster abuse management\n"
                     "`/adopt-vm` (or `vdb adopt-vm <node_id> <vmid>`) — Adopt Proxmox VM\n"
                     "`vdb regive-toggle` & `!sync [clear-global]` — Program toggle & slash sync"
                 ),
@@ -53,7 +53,6 @@ class PublicCommands(commands.Cog):
                     "`/fix-status @user` — Reset `install_failed` servers back to ready (Staff+)\n"
                     "`/restore-vm @user` / `/re-give @user` — Redeploy or re-give VMs (Staff+)\n"
                     "`/resolve-ticket` / `/ticket-audit` / `/ticket-stats` — Ticket reward audit (Staff+)\n"
-                    "`/secure-ba` — Review active boosters (Staff+ / CEO)\n"
                     "`/relocate_node` — Toggle node inbound relocations (Relocation Role+)\n"
                     "`/vm-delete @user` & `/relocate @user` — Verified delete / relocate (Admin+)\n"
                     "`/backup nodes|all|node|vm|server|set_tier` — Proxmox → Drive backups (Admin+)\n"

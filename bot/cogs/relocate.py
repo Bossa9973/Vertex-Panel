@@ -256,6 +256,7 @@ class DispatchView(BaseSafeView):
             channel=self.parent.channel,
         )
 
+        await interaction.response.defer()
         try:
             sent_msg = await self.parent.channel.send(
                 content=f"🔔 {self.parent.target_user.mention} A server relocation request requires your authorization.",
@@ -264,13 +265,13 @@ class DispatchView(BaseSafeView):
             )
             user_confirm_view.message = sent_msg
         except Exception as e:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 f"❌ Failed to post relocation prompt in {self.parent.channel.mention}: `{e}`",
                 ephemeral=True,
             )
             return
 
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=discord.Embed(
                 title="✅ Relocation Request Dispatched",
                 description=f"Relocation confirmation prompt has been posted in {self.parent.channel.mention} for {self.parent.target_user.mention}.",

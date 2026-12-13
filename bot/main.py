@@ -8,6 +8,7 @@ shared panel HTTP client on shutdown.
 """
 from __future__ import annotations
 
+import asyncio
 import discord
 from discord.app_commands import AppCommandError, TransformerError
 from discord.ext import commands
@@ -68,9 +69,10 @@ class LumenHelper(commands.Bot):
         super().__init__(
             command_prefix=_get_command_prefixes,
             intents=intents,
-            chunk_guilds_at_startup=True,
+            chunk_guilds_at_startup=False,
         )
         self._commands_synced = False
+        self._chunk_task: asyncio.Task | None = None
         self.add_command(sync_commands_prefix)
 
     async def get_context(self, message: discord.Message, *, cls=commands.Context):
@@ -111,7 +113,11 @@ class LumenHelper(commands.Bot):
             except Exception as e:
                 print(f"[main] Command sync error: {e}")
 
-        for guild in self.guilds:
+        if self._chunk_task is None or self._chunk_task.done():
+            self._chunk_task = asyncio.create_task(self._chunk_guilds_bg())
+
+    async def _chunk_guilds_bg(self) -> None:
+        for guild in list(self.guilds):
             try:
                 if not guild.chunked:
                     await guild.chunk()
@@ -123,6 +129,8 @@ class LumenHelper(commands.Bot):
                 print(f"[main] Guild chunk error on {guild.name}: {e}")
 
     async def close(self) -> None:
+        if self._chunk_task and not self._chunk_task.done():
+            self._chunk_task.cancel()
         try:
             await panel_api.close_client()
         except Exception as e:

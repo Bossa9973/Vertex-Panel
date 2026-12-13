@@ -944,13 +944,13 @@ class RevokePromoInteractiveFlow:
             @discord.ui.button(label="✏️ Custom Revoke Reason", style=discord.ButtonStyle.secondary, emoji="✏️")
             async def on_custom_reason(self, i: discord.Interaction, btn: discord.ui.Button) -> None:
                 async def reason_cb(modal_i: discord.Interaction, custom_reason: str) -> None:
+                    await modal_i.response.defer(ephemeral=True)
                     self.disable_all()
                     if self.message is not None:
                         try:
                             await self.message.edit(view=self)
                         except Exception:
                             pass
-                    await modal_i.response.defer(ephemeral=True)
                     await flow.execute_revocation(modal_i, code=code, reason=custom_reason, confirm_view=self, from_modal=True)
 
                 await i.response.send_modal(CustomReasonModal(reason_cb))

@@ -135,7 +135,6 @@ class TestSlashVisibilityAndAbuseGuard(unittest.IsolatedAsyncioTestCase):
                 "backup",
                 "purge-inactive",
                 "set_log_channel",
-                "secure-ba",
                 "resolve-ticket",
                 "ticket-audit",
                 "ticket-stats",
@@ -146,7 +145,7 @@ class TestSlashVisibilityAndAbuseGuard(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(cmd.default_permissions.manage_messages, f"/{name} should allow manage_messages")
                 self.assertFalse(cmd.default_permissions.administrator, f"/{name} must NOT require administrator")
 
-            ceo_only_cmds = ["add_bolts", "2x", "adopt-vm", "staff-strike", "list-ba", "activity-grace"]
+            ceo_only_cmds = ["add_bolts", "2x", "adopt-vm", "staff-strike", "list-ba", "secure-ba", "activity-grace"]
             for name in ceo_only_cmds:
                 cmd = cmd_map[name]
                 self.assertIsNotNone(cmd.default_permissions, f"/{name} missing default_permissions")

@@ -659,6 +659,7 @@ class StaffRestoreSelectView(BaseSafeView):
             channel=self.channel,
         )
 
+        await interaction.response.defer()
         try:
             sent_msg = await self.channel.send(
                 content=f"{self.target_user.mention}",
@@ -667,13 +668,13 @@ class StaffRestoreSelectView(BaseSafeView):
             )
             user_confirm_view.message = sent_msg
         except Exception as e:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 f"❌ Failed to post redeployment prompt in {self.channel.mention}: `{e}`",
                 ephemeral=True,
             )
             return
 
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=discord.Embed(
                 title="✅ Redeployment Request Dispatched",
                 description=f"Official authorization prompt posted in {self.channel.mention} for {self.target_user.mention}.",
