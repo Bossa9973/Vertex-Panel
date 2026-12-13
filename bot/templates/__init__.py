@@ -1,0 +1,1 @@
+"""HTML transcript and certificate templates for Vertex Panel Bot."""

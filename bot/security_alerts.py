@@ -9,32 +9,21 @@ Handles immediate DM alerts to the Server Owner / CEO whenever an admin attempts
 """
 from __future__ import annotations
 
-import os
 from typing import Optional, Union, Sequence
 import discord
 from discord.ext import commands
 
-PRIMARY_CEO_IDS = {1276619530310778891}
+import config
+
+PRIMARY_CEO_IDS = config.PRIMARY_CEO_IDS
 
 
 def get_owner_and_ceo_ids(
     guild: Optional[discord.Guild] = None,
-    bot_instance: Optional[commands.Bot] = None
+    bot_instance: Optional[commands.Bot] = None,
 ) -> set[int]:
     """Collect all known CEO and Server Owner Discord user IDs."""
-    ids = set(PRIMARY_CEO_IDS)
-
-    # 1. Check CEO_USER_IDS (comma-separated)
-    env_ceo_ids = os.getenv("CEO_USER_IDS", "").strip()
-    if env_ceo_ids:
-        for piece in env_ceo_ids.split(","):
-            p = piece.strip()
-            if p.isdigit():
-                ids.add(int(p))
-
-    env_ceo = os.getenv("CEO_DISCORD_ID", "").strip()
-    if env_ceo and env_ceo.isdigit():
-        ids.add(int(env_ceo))
+    ids = config.get_ceo_user_ids()
 
     if guild and guild.owner_id:
         ids.add(int(guild.owner_id))
@@ -49,88 +38,71 @@ def get_owner_and_ceo_ids(
 
 def is_ceo_or_server_owner(
     user: Union[discord.Member, discord.User],
-    guild: Optional[discord.Guild] = None
+    guild: Optional[discord.Guild] = None,
 ) -> bool:
     """
     Strictly verify if the user is the Server Owner or CEO.
-    Checks PRIMARY_CEO_IDS, CEO_USER_IDS, CEO_DISCORD_ID, guild owner,
-    configured CEO_ROLE_ID, and role name matches.
+    Checks configured CEO user IDs, guild owner ID, and configured CEO_ROLE_ID.
+    (Does NOT trust arbitrary role names.)
     """
-    if user.id in PRIMARY_CEO_IDS:
+    if user.id in config.get_ceo_user_ids():
         return True
 
-    # 1. Comma-separated CEO_USER_IDS
-    env_ceo_ids = os.getenv("CEO_USER_IDS", "").strip()
-    if env_ceo_ids:
-        for piece in env_ceo_ids.split(","):
-            p = piece.strip()
-            if p.isdigit() and int(p) == user.id:
-                return True
-
-    env_ceo = os.getenv("CEO_DISCORD_ID", "").strip()
-    if env_ceo and str(user.id) == env_ceo:
+    if guild and guild.owner_id and user.id == guild.owner_id:
         return True
 
-    if guild and user.id == guild.owner_id:
-        return True
-
-    # 2. Check CEO_ROLE_ID and member roles
-    ceo_role_id = int(os.getenv("CEO_ROLE_ID", "0") or "0")
-
-    roles = getattr(user, "roles", [])
-    if roles:
-        for role in roles:
-            if ceo_role_id and getattr(role, "id", None) == ceo_role_id:
-                return True
-            role_name = getattr(role, "name", "").strip().lower()
-            if any(term in role_name for term in ["ceo", "server owner", "founder"]):
-                return True
+    if config.CEO_ROLE_ID and isinstance(user, discord.Member):
+        if any(getattr(role, "id", None) == config.CEO_ROLE_ID for role in getattr(user, "roles", [])):
+            return True
 
     return False
+
+
+def _member_has_admin_or_staff_perms(member: discord.Member) -> bool:
+    if member.guild and member.guild.owner_id and member.id == member.guild.owner_id:
+        return True
+    if member.guild_permissions.administrator:
+        return True
+
+    allowed_roles = {
+        rid
+        for rid in (
+            config.ADMIN_ROLE_ID,
+            config.HEAD_ADMIN_ROLE_ID,
+            config.STAFF_ROLE_ID,
+            config.CEO_ROLE_ID,
+        )
+        if rid
+    }
+    if not allowed_roles:
+        return False
+    return any(getattr(r, "id", None) in allowed_roles for r in getattr(member, "roles", []))
 
 
 def is_admin_or_staff(
     user: Union[discord.Member, discord.User],
     guild: Optional[discord.Guild] = None,
-    bot_instance: Optional[commands.Bot] = None
+    bot_instance: Optional[commands.Bot] = None,
 ) -> bool:
-    """Check if the user holds administrative or staff roles."""
+    """
+    Check if the user holds administrative or staff roles via verified IDs
+    or Discord administrator permission (never via substring role names).
+    """
     if is_ceo_or_server_owner(user, guild):
         return True
 
-    admin_role_id = int(os.getenv("DISCORD_ADMIN_ROLE_ID", "0"))
-    head_admin_role_id = int(os.getenv("DISCORD_HEAD_ADMIN_ROLE_ID", "0"))
-
     if isinstance(user, discord.Member):
-        if user.guild_permissions.administrator:
-            return True
-        for r in getattr(user, "roles", []):
-            if admin_role_id and r.id == admin_role_id:
-                return True
-            if head_admin_role_id and r.id == head_admin_role_id:
-                return True
-            rname = getattr(r, "name", "").lower()
-            if any(term in rname for term in ["admin", "staff", "mod", "management"]):
-                return True
+        return _member_has_admin_or_staff_perms(user)
 
     search_guilds = [guild] if guild else (getattr(bot_instance, "guilds", []) if bot_instance else [])
     for g in search_guilds:
         if not g:
             continue
-        if user.id == g.owner_id:
+        if g.owner_id and user.id == g.owner_id:
             return True
-        m = g.get_member(user.id)
-        if m:
-            if m.guild_permissions.administrator:
-                return True
-            for r in getattr(m, "roles", []):
-                if admin_role_id and r.id == admin_role_id:
-                    return True
-                if head_admin_role_id and r.id == head_admin_role_id:
-                    return True
-                rname = getattr(r, "name", "").lower()
-                if any(term in rname for term in ["admin", "staff", "mod", "management"]):
-                    return True
+        member = g.get_member(user.id)
+        if member and _member_has_admin_or_staff_perms(member):
+            return True
 
     return False
 
@@ -148,14 +120,14 @@ async def dm_owner_security_alert(
     Also forwards the alert to the audit log channel if configured.
     """
     embed = discord.Embed(
-        title=title,
-        description=description,
+        title=title[:256],
+        description=description[:4096],
         color=color,
-        timestamp=discord.utils.utcnow()
+        timestamp=discord.utils.utcnow(),
     )
     if fields:
-        for name, value, inline in fields:
-            embed.add_field(name=name, value=value, inline=inline)
+        for name, value, inline in list(fields)[:25]:
+            embed.add_field(name=str(name)[:256], value=str(value)[:1024], inline=inline)
     embed.set_footer(text="Vertex Host // Anti-Abuse Security Dispatcher")
 
     owner_ids = get_owner_and_ceo_ids(guild=guild, bot_instance=bot_instance)
@@ -163,23 +135,18 @@ async def dm_owner_security_alert(
 
     for oid in owner_ids:
         try:
-            owner_user = bot_instance.get_user(oid)
-            if not owner_user:
-                owner_user = await bot_instance.fetch_user(oid)
+            owner_user = bot_instance.get_user(oid) or await bot_instance.fetch_user(oid)
             if owner_user:
                 await owner_user.send(embed=embed)
                 sent_any = True
-                print(f"[security_alerts] Successfully dispatched security alert DM to owner {oid} ({owner_user.name})")
+                print(f"[security_alerts] Dispatched security alert DM to owner {oid} ({owner_user.name})")
         except Exception as e:
             print(f"[security_alerts] Could not send DM to owner {oid}: {e}")
 
-    # Forward to audit channel
-    log_ch_id = os.getenv("DISCORD_LOG_CHANNEL_ID", "0").strip()
-    if log_ch_id and log_ch_id.isdigit() and int(log_ch_id) != 0:
+    log_ch_id = config.get_log_channel_id()
+    if log_ch_id:
         try:
-            ch = bot_instance.get_channel(int(log_ch_id))
-            if not ch:
-                ch = await bot_instance.fetch_channel(int(log_ch_id))
+            ch = bot_instance.get_channel(log_ch_id) or await bot_instance.fetch_channel(log_ch_id)
             if ch and hasattr(ch, "send"):
                 await ch.send(embed=embed)
         except Exception as e:

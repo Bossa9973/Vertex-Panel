@@ -3,14 +3,17 @@ from __future__ import annotations
 import asyncio
 import datetime
 import re
+import time
 from typing import Optional, Union
 
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+import config
 import panel_api
 from security_alerts import is_ceo_or_server_owner
+from utils.views import BaseSafeModal, BaseSafeView
 
 PURPLE_EMBED = 0x8B5CF6
 GREEN_EMBED = 0x10B981
@@ -30,8 +33,8 @@ def parse_duration_string(duration_str: str) -> Optional[int]:
     cleaned = duration_str.strip().lower()
     
     # Check for days (e.g. '3d', '3 days')
-    day_match = re.search(r"(\d+)\s*(?:d|day|days)", cleaned)
-    hour_match = re.search(r"(\d+)\s*(?:h|hr|hrs|hour|hours)", cleaned)
+    day_match = re.search(r"\b(\d+)\s*(?:d|day|days)\b", cleaned)
+    hour_match = re.search(r"\b(\d+)\s*(?:h|hr|hrs|hour|hours)\b", cleaned)
     
     total_hours = 0
     if day_match:
@@ -54,15 +57,28 @@ class Event2X(commands.Cog):
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        # Mapping: inviter_id -> batch dict to debounce and consolidate DMs during invite surges
         self._invite_dm_queue: dict[int, dict] = {}
         self._dm_queue_lock = asyncio.Lock()
-        self.sync_task.start()
-        self.dm_batcher_task.start()
+        self._conclude_lock = asyncio.Lock()
+        self._concluded_event_ids: set[str] = set()
 
-    def cog_unload(self):
+    async def cog_load(self) -> None:
+        if not self.sync_task.is_running():
+            self.sync_task.start()
+        if not self.dm_batcher_task.is_running():
+            self.dm_batcher_task.start()
+
+    async def cog_unload(self) -> None:
         self.sync_task.cancel()
         self.dm_batcher_task.cancel()
+        async with self._dm_queue_lock:
+            remaining = list(self._invite_dm_queue.values())
+            self._invite_dm_queue.clear()
+        for batch in remaining:
+            try:
+                await self._send_consolidated_invite_dm(batch)
+            except Exception as e:
+                print(f"[event_2x] Unload DM flush error: {e}")
 
     # ── Background Task: Monitor goals and timer ──────────────────────────────
 
@@ -75,7 +91,11 @@ class Event2X(commands.Cog):
                 return
 
             event = active_res["event"]
-            guild = self.bot.guilds[0] if self.bot.guilds else None
+            guild = (
+                self.bot.get_guild(config.DISCORD_GUILD_ID)
+                if config.DISCORD_GUILD_ID
+                else (self.bot.guilds[0] if self.bot.guilds else None)
+            )
             if not guild:
                 return
 
@@ -100,6 +120,10 @@ class Event2X(commands.Cog):
     async def before_sync(self):
         await self.bot.wait_until_ready()
 
+    @sync_task.error
+    async def on_sync_error(self, error: Exception) -> None:
+        print(f"[event_2x] Unhandled sync_task error: {error}")
+
     # ── Background Task: DM Rate-Limiting & Debouncing Batcher ─────────────────
 
     @tasks.loop(seconds=2.0)
@@ -108,12 +132,11 @@ class Event2X(commands.Cog):
         if not self._invite_dm_queue:
             return
 
-        now = asyncio.get_event_loop().time()
+        now = time.monotonic()
         to_flush = []
 
         async with self._dm_queue_lock:
             for inviter_id, item in list(self._invite_dm_queue.items()):
-                # Flush if debounced for 3.5s, or in queue for > 10.0s, or has >= 8 joins
                 time_since_update = now - item["last_updated"]
                 time_in_queue = now - item["first_queued"]
                 count = len(item["joined_members"])
@@ -126,10 +149,15 @@ class Event2X(commands.Cog):
                 await self._send_consolidated_invite_dm(batch)
             except Exception as e:
                 print(f"[event_2x] Error sending consolidated DM to {batch.get('inviter')}: {e}")
+            await asyncio.sleep(0.25)
 
     @dm_batcher_task.before_loop
     async def before_dm_batcher(self):
         await self.bot.wait_until_ready()
+
+    @dm_batcher_task.error
+    async def on_dm_batcher_error(self, error: Exception) -> None:
+        print(f"[event_2x] Unhandled dm_batcher_task error: {error}")
 
     async def _send_consolidated_invite_dm(self, batch: dict):
         """Dispatches a consolidated summary DM to the inviter, handling 429 backoff gracefully."""
@@ -196,11 +224,18 @@ class Event2X(commands.Cog):
 
             if len(members) == 1:
                 single_name = members[0]["name"]
-                title = "🎉 2X Multiplier Bonus Activated!"
-                desc = (
-                    f"Great job, {inviter.mention}! **{single_name}** just joined using your invite link!\n"
-                    f"Because the **2X Event** is active, this invite was **DOUBLED**! 🚀"
-                )
+                if bonus_count > 0:
+                    title = "🎉 2X Multiplier Bonus Activated!"
+                    desc = (
+                        f"Great job, {inviter.mention}! **{single_name}** just joined using your invite link!\n"
+                        "Because the **2X Event** is active, this invite was **DOUBLED**! 🚀"
+                    )
+                else:
+                    title = "🎁 Verified Invite Recorded (2X Cap Reached)"
+                    desc = (
+                        f"Nice job, {inviter.mention}! **{single_name}** joined using your invite link.\n"
+                        "You have reached your per-user 2X bonus cap for this event, so it was counted as a standard verified invite."
+                    )
             else:
                 names_str = ", ".join(f"**{m['name']}**" for m in members[:5])
                 if len(members) > 5:
@@ -231,7 +266,7 @@ class Event2X(commands.Cog):
                     f"• Real Invites: **`{real_inv}`**\n"
                     f"• 2X Bonus Invites: **`+{bonus_inv}`**\n"
                     f"• **Total Valid Invites:** **`{total_valid}`**\n\n"
-                    "👉 *Claim your BOLTs rewards on the dashboard at:* **[panel.vertex.com/earn](https://panel.vertex.com/earn)**"
+                    f"👉 *Claim your BOLTs rewards on the dashboard at:* **[{config.PANEL_PUBLIC_URL}/earn]({config.PANEL_PUBLIC_URL}/earn)**"
                 ),
                 inline=False,
             )
@@ -244,9 +279,9 @@ class Event2X(commands.Cog):
             pass  # User has DMs disabled
         except discord.HTTPException as e:
             if e.status == 429:
-                retry_sec = getattr(e, "retry_after", 5.0)
+                retry_sec = getattr(e, "retry_after", None) or 5.0
                 print(f"[event_2x] Rate limited (429) while DMing {inviter}. Backing off for {retry_sec}s.")
-                await asyncio.sleep(retry_sec)
+                await asyncio.sleep(float(retry_sec))
                 try:
                     await inviter.send(embed=embed)
                 except Exception:
@@ -257,72 +292,73 @@ class Event2X(commands.Cog):
     # ── Handle Event Completion ───────────────────────────────────────────────
 
     async def handle_event_concluded(self, guild: discord.Guild, event: dict, reason: str):
-        """Marks the Discord scheduled event completed and announces finale."""
-        scheduled_event_id = event.get("discord_event_id")
-        if scheduled_event_id:
-            try:
-                ev_id = int(str(scheduled_event_id).strip())
-                sc_event = guild.get_scheduled_event(ev_id)
-                if not sc_event:
-                    sc_event = await guild.fetch_scheduled_event(ev_id)
-                if sc_event and sc_event.status == discord.EventStatus.active:
-                    await sc_event.edit(status=discord.EventStatus.completed)
-            except Exception as e:
-                print(f"[event_2x] Could not update Discord scheduled event {scheduled_event_id}: {e}")
+        """Marks the Discord scheduled event completed and announces finale once per event."""
+        async with self._conclude_lock:
+            ev_key = str(event.get("id") or event.get("discord_event_id") or event.get("title") or "active")
+            if ev_key in self._concluded_event_ids:
+                return
+            self._concluded_event_ids.add(ev_key)
+            if len(self._concluded_event_ids) > 50:
+                self._concluded_event_ids.clear()
 
-        # Post announcement if channel set
-        channel_id = event.get("announcement_channel_id")
-        if channel_id:
-            try:
-                ch = guild.get_channel(int(channel_id))
-                if ch and isinstance(ch, discord.TextChannel):
-                    reason_labels = {
-                        "member_goal_reached": f"🎯 Member Goal Hit! ({event.get('goal_members')} Members Reached)",
-                        "boost_goal_reached": f"🚀 Server Boost Goal Hit! ({event.get('goal_boosts')} Boosts Reached)",
-                        "time_expired": "⏳ Event Duration Finished!",
-                        "cancelled_by_admin": "🛑 Concluded by Administration",
-                        "manual_stop": "🛑 Concluded by CEO",
-                    }
-                    reason_text = reason_labels.get(reason, f"Event Ended ({reason})")
+            scheduled_event_id = event.get("discord_event_id")
+            if scheduled_event_id:
+                try:
+                    ev_id = int(str(scheduled_event_id).strip())
+                    sc_event = guild.get_scheduled_event(ev_id) or await guild.fetch_scheduled_event(ev_id)
+                    if sc_event and sc_event.status == discord.EventStatus.active:
+                        await sc_event.edit(status=discord.EventStatus.completed)
+                except Exception as e:
+                    print(f"[event_2x] Could not update Discord scheduled event {scheduled_event_id}: {e}")
 
-                    embed = discord.Embed(
-                        title=f"🏆 {event.get('title', '2X Multiplier Event')} Has Concluded!",
-                        description=(
-                            f"**{reason_text}**\n\n"
-                            "Thank you to everyone who invited new members and boosted the server! "
-                            "All bonus invites and boosts earned during this event remain stored in your balance permanently—"
-                            "head over to the **[Vertex Panel Earn Page](https://panel.vertex.com/earn)** to claim your BOLTs rewards!"
-                        ),
-                        color=GOLD_EMBED,
-                    )
-                    embed.add_field(
-                        name="📊 Final Community Stats",
-                        value=(
-                            f"• Total Bonus Invites Awarded: **{event.get('total_bonus_invites_awarded', 0):,}**\n"
-                            f"• Total Bonus Boosts Awarded: **{event.get('total_bonus_boosts_awarded', 0):,}**\n"
-                            f"• Server Member Count: **{guild.member_count:,}**\n"
-                            f"• Total Server Boosts: **{guild.premium_subscription_count or 0}**"
-                        ),
-                        inline=False,
-                    )
-                    embed.set_footer(text="Vertex Community • 2X Event Finished")
-                    await ch.send(embed=embed)
-            except Exception as e:
-                print(f"[event_2x] Could not send finale announcement: {e}")
+            channel_id = event.get("announcement_channel_id")
+            if channel_id:
+                try:
+                    ch = guild.get_channel(int(channel_id)) or await guild.fetch_channel(int(channel_id))
+                    if ch and isinstance(ch, discord.TextChannel):
+                        reason_labels = {
+                            "member_goal_reached": f"🎯 Member Goal Hit! ({event.get('goal_members')} Members Reached)",
+                            "boost_goal_reached": f"🚀 Server Boost Goal Hit! ({event.get('goal_boosts')} Boosts Reached)",
+                            "time_expired": "⏳ Event Duration Finished!",
+                            "cancelled_by_admin": "🛑 Concluded by Administration",
+                            "manual_stop": "🛑 Concluded by CEO",
+                        }
+                        reason_text = reason_labels.get(reason, f"Event Ended ({reason})")
+                        earn_url = f"{config.PANEL_PUBLIC_URL}/earn"
+
+                        embed = discord.Embed(
+                            title=f"🏆 {event.get('title', '2X Multiplier Event')} Has Concluded!",
+                            description=(
+                                f"**{reason_text}**\n\n"
+                                "Thank you to everyone who invited new members and boosted the server! "
+                                "All bonus invites and boosts earned during this event remain stored in your balance permanently—"
+                                f"head over to the **[Vertex Panel Earn Page]({earn_url})** to claim your BOLTs rewards!"
+                            ),
+                            color=GOLD_EMBED,
+                        )
+                        embed.add_field(
+                            name="📊 Final Community Stats",
+                            value=(
+                                f"• Total Bonus Invites Awarded: **{event.get('total_bonus_invites_awarded', 0):,}**\n"
+                                f"• Total Bonus Boosts Awarded: **{event.get('total_bonus_boosts_awarded', 0):,}**\n"
+                                f"• Server Member Count: **{guild.member_count:,}**\n"
+                                f"• Total Server Boosts: **{guild.premium_subscription_count or 0}**"
+                            ),
+                            inline=False,
+                        )
+                        embed.set_footer(text="Vertex Community • 2X Event Finished")
+                        await ch.send(embed=embed)
+                except Exception as e:
+                    print(f"[event_2x] Could not send finale announcement: {e}")
 
     # ── Events: Join & Boost Handlers with Debounced DMs ──────────────────────
-
-    @commands.Cog.listener()
-    async def on_member_join(self, member: discord.Member):
-        """Called when a member joins. Handled in tracker.py which dispatches invite_reward."""
-        pass
 
     @commands.Cog.listener()
     async def on_invite_reward(self, member: discord.Member, inviter: discord.User | discord.Member, res: dict, is_fake: bool):
         """Dispatched from tracker.py with API response to deliver buffered DMs and check goals."""
         guild = member.guild
         inviter_id = inviter.id
-        now = asyncio.get_event_loop().time()
+        now = time.monotonic()
         is_rejoin = bool(res.get("is_rejoin", False))
         bonus_awarded = bool(res.get("bonus_awarded", False))
 
@@ -375,8 +411,9 @@ class Event2X(commands.Cog):
                 bonus_b = res.get("total_bonus_boosts", 1)
                 total_v = res.get("total_valid_boosts", real_b + bonus_b)
 
-                goal_boosts = res.get("goal_boosts")
-                curr_boosts = res.get("current_boosts") or guild.premium_subscription_count or 0
+                curr_boosts = res.get("current_boosts")
+                if curr_boosts is None:
+                    curr_boosts = guild.premium_subscription_count if (guild and guild.premium_subscription_count is not None) else 0
                 goal_str = f"{curr_boosts} / {goal_boosts} boosts" if goal_boosts else "Active"
 
                 embed = discord.Embed(
@@ -401,7 +438,7 @@ class Event2X(commands.Cog):
                         f"• Real Boosts: **`{real_b}`**\n"
                         f"• 2X Bonus Boosts: **`+{bonus_b}`**\n"
                         f"• **Total Valid Boosts:** **`{total_v}`**\n\n"
-                        "👉 *Claim your Server Booster Rewards at:* **[panel.vertex.com/earn](https://panel.vertex.com/earn)**"
+                        f"👉 *Claim your Server Booster Rewards at:* **[{config.PANEL_PUBLIC_URL}/earn]({config.PANEL_PUBLIC_URL}/earn)**"
                     ),
                     inline=False,
                 )
@@ -425,6 +462,8 @@ class Event2X(commands.Cog):
     # ── Slash Command: /2x ────────────────────────────────────────────────────
 
     @app_commands.command(name="2x", description="CEO Only: Launch, inspect, or stop a 2X Multiplier Event.")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     @app_commands.describe(action="Choose an action: setup (default), status, or stop")
     @app_commands.choices(action=[
         app_commands.Choice(name="⚡ Setup New 2X Event (Interactive)", value="setup"),
@@ -447,9 +486,10 @@ class Event2X(commands.Cog):
 
     async def show_status(self, interaction: discord.Interaction):
         """Displays real-time status of the current 2X event."""
+        await interaction.response.defer(ephemeral=True)
         res = await panel_api.get_active_2x_event()
         if not res.get("is_active") or not res.get("event"):
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "ℹ️ **No 2X event is currently active.** Use `/2x` to launch one!",
                 ephemeral=True,
             )
@@ -460,7 +500,11 @@ class Event2X(commands.Cog):
         member_goal = ev.get("goal_members")
         boost_goal = ev.get("goal_boosts")
         curr_m = guild.member_count if guild else ev.get("current_member_count", 0)
-        curr_b = (guild.premium_subscription_count if guild else 0) or ev.get("current_boost_count", 0)
+        curr_b = (
+            guild.premium_subscription_count
+            if (guild and guild.premium_subscription_count is not None)
+            else ev.get("current_boost_count", 0)
+        )
 
         m_progress = f"`{curr_m:,} / {member_goal:,}` ({int((curr_m / member_goal) * 100)}%)" if member_goal else "Not Set"
         b_progress = f"`{curr_b} / {boost_goal}` ({int((curr_b / boost_goal) * 100)}%)" if boost_goal else "Not Set"
@@ -494,48 +538,63 @@ class Event2X(commands.Cog):
             embed.add_field(name="📅 Discord Scheduled Event", value=f"ID: `{ev.get('discord_event_id')}` (Appears at top of server)", inline=False)
 
         embed.set_footer(text="CEO Event Controls • Vertex Operations")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await interaction.followup.send(embed=embed, ephemeral=True)
 
     async def show_stop_confirmation(self, interaction: discord.Interaction):
         """Allows CEO to cleanly stop the active event."""
+        await interaction.response.defer(ephemeral=True)
         res = await panel_api.get_active_2x_event()
         if not res.get("is_active") or not res.get("event"):
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "ℹ️ **No 2X event is currently active.**",
                 ephemeral=True,
             )
 
         ev = res["event"]
 
-        class StopView(discord.ui.View):
+        class StopView(BaseSafeView):
             def __init__(self, cog: Event2X):
                 super().__init__(timeout=60)
                 self.cog = cog
 
+            async def interaction_check(self, i: discord.Interaction) -> bool:
+                if not is_ceo_or_owner(i.user, i.guild):
+                    return await self.deny_interaction(i, "❌ Restricted to CEO.")
+                return True
+
             @discord.ui.button(label="🛑 Confirm Stop Event", style=discord.ButtonStyle.danger)
             async def btn_stop(self, i: discord.Interaction, btn: discord.ui.Button):
-                await panel_api.end_2x_event(reason="manual_stop")
-                await self.cog.handle_event_concluded(
-                    guild=i.guild,
-                    event=ev,
-                    reason="manual_stop",
-                )
-                await i.response.edit_message(
+                prev_states = self.snapshot_disabled_states()
+                self.disable_all()
+                await i.response.defer()
+                end_res = await panel_api.end_2x_event(reason="manual_stop")
+                if not end_res.get("ok"):
+                    self.restore_disabled_states(prev_states)
+                    await i.edit_original_response(view=self)
+                    await i.followup.send(f"❌ Failed to stop event: `{end_res.get('error', 'API error')}`", ephemeral=True)
+                    return
+
+                if i.guild:
+                    await self.cog.handle_event_concluded(guild=i.guild, event=ev, reason="manual_stop")
+                await i.edit_original_response(
                     content=f"✅ **Event '{ev.get('title')}' has been stopped successfully.**",
                     embed=None,
                     view=None,
                 )
+                self.stop()
 
             @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
             async def btn_cancel(self, i: discord.Interaction, btn: discord.ui.Button):
                 await i.response.edit_message(content="Operation cancelled.", embed=None, view=None)
+                self.stop()
 
         embed = discord.Embed(
             title="🛑 Stop 2X Event Confirmation",
             description=f"Are you sure you want to stop the active 2X event: **{ev.get('title')}**?\n\nThis will complete the Discord scheduled event and announce finale.",
             color=RED_EMBED,
         )
-        await interaction.response.send_message(embed=embed, view=StopView(self), ephemeral=True)
+        sv = StopView(self)
+        sv.message = await interaction.followup.send(embed=embed, view=sv, ephemeral=True, wait=True)
 
     async def start_interactive_setup(self, interaction: discord.Interaction):
         """Step 1: Ephemeral Selector to choose reward type."""
@@ -592,7 +651,7 @@ class Event2X(commands.Cog):
                     placeholder="Describe event rewards, rules, and link to dashboard...",
                     default=(
                         f"All verified {reward_type} are DOUBLED! "
-                        "Earn rewards twice as fast on the dashboard at panel.vertex.com/earn until goals are reached!"
+                        f"Earn rewards twice as fast on the dashboard at {config.PANEL_PUBLIC_URL}/earn until goals are reached!"
                     ),
                     max_length=800,
                     required=True,
@@ -663,11 +722,11 @@ class Event2X(commands.Cog):
         duration_hours = None
 
         if goals_str:
-            m_match = re.search(r"(\d+)\s*(?:m|member|members)", goals_str, re.IGNORECASE)
+            m_match = re.search(r"\b(\d+)\s*(?:m|member|members)\b", goals_str, re.IGNORECASE)
             if m_match:
                 goal_members = int(m_match.group(1))
 
-            b_match = re.search(r"(\d+)\s*(?:b|boost|boosts)", goals_str, re.IGNORECASE)
+            b_match = re.search(r"\b(\d+)\s*(?:b|boost|boosts)\b", goals_str, re.IGNORECASE)
             if b_match:
                 goal_boosts = int(b_match.group(1))
 
@@ -682,8 +741,14 @@ class Event2X(commands.Cog):
             ch_match = re.search(r"(\d{16,20})", ch_part)
             if ch_match:
                 announcement_channel_id = ch_match.group(1)
-            elif interaction.channel:
+            elif ch_part.lower() in ("here", "current") and interaction.channel:
                 announcement_channel_id = str(interaction.channel.id)
+            else:
+                await interaction.response.send_message(
+                    "❌ Invalid announcement channel. Provide a numeric channel ID (e.g. `123456789012345678 | everyone`), `here`, or leave blank.",
+                    ephemeral=True,
+                )
+                return
 
             if len(parts) > 1:
                 p_text = parts[1].lower()
@@ -694,7 +759,7 @@ class Event2X(commands.Cog):
 
         guild = interaction.guild
         curr_members = guild.member_count if guild else 0
-        curr_boosts = (guild.premium_subscription_count if guild else 0) or 0
+        curr_boosts = guild.premium_subscription_count if (guild and guild.premium_subscription_count is not None) else 0
 
         embed = discord.Embed(
             title="🚀 2X Event Ready to Launch // Confirmation",
@@ -730,15 +795,25 @@ class Event2X(commands.Cog):
 
         cog = self
 
-        class ConfirmLaunchView(discord.ui.View):
+        class ConfirmLaunchView(BaseSafeView):
             def __init__(self):
                 super().__init__(timeout=180)
 
+            async def interaction_check(self, i: discord.Interaction) -> bool:
+                if not is_ceo_or_owner(i.user, i.guild):
+                    return await self.deny_interaction(i, "❌ Restricted to CEO.")
+                return True
+
             @discord.ui.button(label="🚀 Launch 2X Event", style=discord.ButtonStyle.success)
             async def btn_confirm(self, i: discord.Interaction, btn: discord.ui.Button):
-                await i.response.defer(ephemeral=True)
+                if not guild:
+                    await i.response.send_message("❌ Must be executed inside a server.", ephemeral=True)
+                    return
 
-                # 1. Create Discord Scheduled Event (Calendar event at top of server)
+                self.disable_all()
+                await i.response.edit_message(view=self)
+
+                sc_event = None
                 discord_event_id = None
                 try:
                     start_dt = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=2)
@@ -757,7 +832,6 @@ class Event2X(commands.Cog):
                 except Exception as sc_err:
                     print(f"[event_2x] Failed to create Discord Scheduled Event: {sc_err}")
 
-                # 2. Register event in Panel DB via API
                 payload = {
                     "title": title,
                     "description": description,
@@ -775,40 +849,48 @@ class Event2X(commands.Cog):
 
                 try:
                     res = await panel_api.start_2x_event(payload)
+                    if not res.get("ok"):
+                        raise RuntimeError(res.get("error", "Panel rejected 2X event creation"))
                 except Exception as api_err:
-                    return await i.followup.send(f"❌ Failed to start 2X event on panel: {api_err}", ephemeral=True)
+                    # Clean up orphaned Discord Scheduled Event if panel registration failed
+                    if sc_event is not None:
+                        try:
+                            await sc_event.delete()
+                        except Exception:
+                            pass
+                    await i.followup.send(f"❌ Failed to start 2X event on panel: {api_err}", ephemeral=True)
+                    return
 
-                # 3. Post Announcement in selected channel
                 if announcement_channel_id:
                     try:
-                        ch = guild.get_channel(int(announcement_channel_id))
+                        ch = guild.get_channel(int(announcement_channel_id)) or await guild.fetch_channel(int(announcement_channel_id))
                         if ch and isinstance(ch, discord.TextChannel):
                             ping_prefix = ""
+                            allowed = discord.AllowedMentions.none()
                             if ping_type == "everyone":
                                 ping_prefix = "@everyone\n"
+                                allowed = discord.AllowedMentions(everyone=True)
                             elif ping_type == "here":
                                 ping_prefix = "@here\n"
+                                allowed = discord.AllowedMentions(everyone=True)
 
+                            earn_url = f"{config.PANEL_PUBLIC_URL}/earn"
                             announce_embed = discord.Embed(
                                 title=f"🔥 {title}",
                                 description=(
                                     f"**{description}**\n\n"
                                     "✨ **How it Works:**\n"
                                     f"• Every new valid member you invite is **DOUBLED** (up to {bonus_cap} bonus invites)!\n"
-                                    f"• On every invite, you will receive a direct DM with your live progress!\n"
+                                    "• On every invite, you will receive a direct DM with your live progress!\n"
                                     "• Earned bonus invites & boosts count directly towards claiming BOLTs rewards on the dashboard!\n\n"
-                                    "👉 **Track & Claim Rewards:** **[panel.vertex.com/earn](https://panel.vertex.com/earn)**"
+                                    f"👉 **Track & Claim Rewards:** **[{earn_url}]({earn_url})**"
                                 ),
                                 color=PURPLE_EMBED,
                             )
                             if goal_members or goal_boosts or duration_hours:
-                                announce_embed.add_field(
-                                    name="🎯 Event Completion Targets",
-                                    value="\n".join(goals_summary),
-                                    inline=False,
-                                )
+                                announce_embed.add_field(name="🎯 Event Completion Targets", value="\n".join(goals_summary), inline=False)
                             announce_embed.set_footer(text="Vertex Rewards • Powered by CEO")
-                            await ch.send(content=ping_prefix if ping_prefix else None, embed=announce_embed)
+                            await ch.send(content=ping_prefix or None, embed=announce_embed, allowed_mentions=allowed)
                     except Exception as ann_err:
                         print(f"[event_2x] Announcement send failed: {ann_err}")
 
@@ -817,18 +899,25 @@ class Event2X(commands.Cog):
                     description=(
                         f"The **{title}** is now **LIVE** across Discord and the Vertex Panel!\n\n"
                         f"• **Discord Scheduled Event:** Created at top of server (`{discord_event_id or 'None'}`)\n"
-                        f"• **Panel Status:** Active & synced\n"
-                        f"• **Real-time DM Tracking:** Enabled"
+                        "• **Panel Status:** Active & synced\n"
+                        "• **Real-time DM Tracking:** Enabled"
                     ),
                     color=GREEN_EMBED,
                 )
-                await i.followup.send(embed=success_embed, ephemeral=True)
+                await i.edit_original_response(embed=success_embed, view=None)
+                self.stop()
 
             @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
             async def btn_cancel(self, i: discord.Interaction, btn: discord.ui.Button):
                 await i.response.edit_message(content="Launch cancelled.", embed=None, view=None)
+                self.stop()
 
-        await interaction.response.send_message(embed=embed, view=ConfirmLaunchView(), ephemeral=True)
+        clv = ConfirmLaunchView()
+        await interaction.response.send_message(embed=embed, view=clv, ephemeral=True)
+        try:
+            clv.message = await interaction.original_response()
+        except Exception:
+            pass
 
 
 async def setup(bot: commands.Bot):

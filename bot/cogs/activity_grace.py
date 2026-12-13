@@ -226,41 +226,66 @@ class ActivityGrace(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._dispatch_lock = asyncio.Lock()
-        self.reminder_loop.start()
+        self._wave1_task: Optional[asyncio.Task] = None
 
-    def cog_unload(self):
+    async def cog_load(self) -> None:
+        if not self.reminder_loop.is_running():
+            self.reminder_loop.start()
+
+    async def cog_unload(self) -> None:
         self.reminder_loop.cancel()
+        if self._wave1_task and not self._wave1_task.done():
+            self._wave1_task.cancel()
 
     @tasks.loop(seconds=30.0)
-    async def reminder_loop(self):
+    async def reminder_loop(self) -> None:
         """Dispatch scheduled reminder waves across the grace window."""
         async with self._dispatch_lock:
-            campaign = _load_campaign()
-            if not campaign or campaign.get("status") != "running":
-                return
+            try:
+                campaign = await asyncio.to_thread(_load_campaign)
+                if not campaign or campaign.get("status") != "running":
+                    return
 
-            now = time.time()
-            waves: List[Dict[str, Any]] = campaign.get("waves", [])
-            due_waves = [w for w in waves if w.get("status") == "pending" and float(w.get("send_at", 0)) <= now]
-            if not due_waves:
-                if all(w.get("status") != "pending" for w in waves):
-                    campaign["status"] = "completed"
-                    _save_campaign(campaign)
-                return
+                now = time.time()
+                deadline_ts = int(campaign.get("deadline_ts", 0) or 0)
+                waves: List[Dict[str, Any]] = campaign.get("waves", [])
 
-            # If multiple waves came due (e.g., after a bot restart), skip older ones so users aren't burst-spammed.
-            if len(due_waves) > 1:
-                for older in due_waves[:-1]:
-                    older["status"] = "skipped"
-                    older["sent_at"] = now
-                _save_campaign(campaign)
+                # If bot was offline past the grace deadline, skip remaining waves instead of firing late warnings
+                if deadline_ts > 0 and now > deadline_ts + 300:
+                    for w in waves:
+                        if w.get("status") == "pending":
+                            w["status"] = "skipped"
+                            w["sent_at"] = now
+                    campaign["status"] = "expired"
+                    await asyncio.to_thread(_save_campaign, campaign)
+                    print(f"[ActivityGrace] Campaign {campaign.get('campaign_id')} expired past deadline; skipped pending waves.")
+                    return
 
-            target_wave = due_waves[-1]
-            await self._execute_wave(campaign, target_wave)
+                due_waves = [w for w in waves if w.get("status") == "pending" and float(w.get("send_at", 0)) <= now]
+                if not due_waves:
+                    if all(w.get("status") != "pending" for w in waves):
+                        campaign["status"] = "completed"
+                        await asyncio.to_thread(_save_campaign, campaign)
+                    return
+
+                if len(due_waves) > 1:
+                    for older in due_waves[:-1]:
+                        older["status"] = "skipped"
+                        older["sent_at"] = now
+                    await asyncio.to_thread(_save_campaign, campaign)
+
+                target_wave = due_waves[-1]
+                await self._execute_wave(campaign, target_wave)
+            except Exception as e:
+                print(f"[ActivityGrace] reminder_loop tick error: {e}")
 
     @reminder_loop.before_loop
-    async def before_reminder_loop(self):
+    async def before_reminder_loop(self) -> None:
         await self.bot.wait_until_ready()
+
+    @reminder_loop.error
+    async def on_reminder_loop_error(self, error: Exception) -> None:
+        print(f"[ActivityGrace] Unhandled reminder_loop error: {error}")
 
     async def _execute_wave(self, campaign: Dict[str, Any], wave: Dict[str, Any]) -> None:
         """Re-check pending servers (for waves > 1) and DM unrenewed owners once per wave."""
@@ -272,27 +297,25 @@ class ActivityGrace(commands.Cog):
         dashboard_url = str(campaign.get("dashboard_url", ""))
         targets_map: Dict[str, Dict[str, Any]] = campaign.get("targets", {})
 
-        pending_ids = [int(sid) for sid in targets_map.keys()]
+        pending_ids = [int(sid) for sid in targets_map.keys() if str(sid).isdigit()]
         if not pending_ids:
             wave["status"] = "skipped"
             wave["sent_at"] = time.time()
             campaign["status"] = "completed"
-            _save_campaign(campaign)
+            await asyncio.to_thread(_save_campaign, campaign)
             return
 
         skipped_renewed = 0
         if step > 1:
             check_res = await panel_api.check_activity_grace_status(pending_ids, deadline_ts)
             if not check_res.get("ok"):
-                # Transient API failure — retry on next 30s tick (unless well past expiry)
                 print(f"[ActivityGrace] Wave {step} status check failed: {check_res.get('error')}")
                 return
 
             fresh_list = check_res.get("still_pending_servers", [])
-            fresh_by_id = {str(s["server_id"]): s for s in fresh_list}
+            fresh_by_id = {str(s["server_id"]): s for s in fresh_list if "server_id" in s}
             skipped_renewed = int(check_res.get("resolved_count", 0))
 
-            # Preserve owner_discord_id if missing and update latest status/progress
             updated_targets: Dict[str, Dict[str, Any]] = {}
             for sid_str, srv in fresh_by_id.items():
                 prev = targets_map.get(sid_str, {})
@@ -311,17 +334,16 @@ class ActivityGrace(commands.Cog):
                 if w.get("status") == "pending":
                     w["status"] = "skipped"
             campaign["status"] = "completed"
-            _save_campaign(campaign)
+            await asyncio.to_thread(_save_campaign, campaign)
             print(f"[ActivityGrace] Wave {step}/{total_steps}: all tracked servers renewed! Campaign completed.")
             return
 
-        # Group pending servers by Discord user ID (1 consolidated DM per user)
         by_user: Dict[str, List[Dict[str, Any]]] = {}
         for srv in targets_map.values():
-            disc_id = srv.get("owner_discord_id")
-            if not disc_id:
+            disc_id = str(srv.get("owner_discord_id") or "").strip()
+            if not disc_id.isdigit():
                 continue
-            by_user.setdefault(str(disc_id), []).append(srv)
+            by_user.setdefault(disc_id, []).append(srv)
 
         sent_users = 0
         failed_users = 0
@@ -329,7 +351,8 @@ class ActivityGrace(commands.Cog):
 
         for disc_id, user_servers in by_user.items():
             try:
-                user = await self.bot.fetch_user(int(disc_id))
+                uid = int(disc_id)
+                user = self.bot.get_user(uid) or await self.bot.fetch_user(uid)
                 embed = _make_dm_embed(user_servers, step, total_steps, hours, deadline_ts)
                 if view is not None:
                     await user.send(embed=embed, view=view)
@@ -338,6 +361,21 @@ class ActivityGrace(commands.Cog):
                 sent_users += 1
             except discord.Forbidden:
                 failed_users += 1
+            except discord.HTTPException as e:
+                if e.status == 429:
+                    retry_sec = getattr(e, "retry_after", None) or 5.0
+                    await asyncio.sleep(float(retry_sec))
+                    try:
+                        if view is not None:
+                            await user.send(embed=embed, view=view)
+                        else:
+                            await user.send(embed=embed)
+                        sent_users += 1
+                    except Exception:
+                        failed_users += 1
+                else:
+                    print(f"[ActivityGrace] Failed DM to {disc_id} on wave {step}: {e}")
+                    failed_users += 1
             except Exception as e:
                 print(f"[ActivityGrace] Failed DM to {disc_id} on wave {step}: {e}")
                 failed_users += 1
@@ -353,7 +391,7 @@ class ActivityGrace(commands.Cog):
         if all(w.get("status") != "pending" for w in waves):
             campaign["status"] = "completed"
 
-        _save_campaign(campaign)
+        await asyncio.to_thread(_save_campaign, campaign)
         print(
             f"[ActivityGrace] Wave {step}/{total_steps} completed: "
             f"sent={sent_users}, failed={failed_users}, skipped_renewed={skipped_renewed}"
@@ -361,10 +399,12 @@ class ActivityGrace(commands.Cog):
 
     @app_commands.command(
         name="activity-grace",
-        description="CEO Only: Grant +5h grace to free VPS timers and send 5 DM reminders (optional public post).",
+        description="CEO Only: Grant grace hours to free VPS timers and send 5 DM reminders (optional public post).",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     @app_commands.describe(
-        hours="Hours to grant/extend (default: 5)",
+        hours="Hours to grant/extend (1–72, default: 5)",
         channel="Optional channel for a public announcement (leave empty to send DMs only)",
         ping="Mention to include in the public announcement (only used if channel is selected)",
         dry_run="Preview counts without changing timers or sending any messages",
@@ -390,13 +430,14 @@ class ActivityGrace(commands.Cog):
                 ephemeral=True,
             )
 
-        existing = _load_campaign()
-        if not dry_run and existing and existing.get("status") == "running":
-            return await interaction.response.send_message(
-                "⚠️ An `/activity-grace` reminder campaign is already running.\n"
-                "Use `/activity-grace-status` to inspect it or `/activity-grace-cancel` to stop it first.",
-                ephemeral=True,
-            )
+        async with self._dispatch_lock:
+            existing = await asyncio.to_thread(_load_campaign)
+            if not dry_run and existing and existing.get("status") == "running":
+                return await interaction.response.send_message(
+                    "⚠️ An `/activity-grace` reminder campaign is already running.\n"
+                    "Use `/activity-grace-status` to inspect it or `/activity-grace-cancel` to stop it first.",
+                    ephemeral=True,
+                )
 
         await interaction.response.defer(ephemeral=True)
 
@@ -480,22 +521,28 @@ class ActivityGrace(commands.Cog):
             "targets": targets_dict,
             "waves": waves,
         }
-        _save_campaign(campaign)
+        async with self._dispatch_lock:
+            await asyncio.to_thread(_save_campaign, campaign)
 
-        # Dispatch Wave 1 immediately in background under the dispatch lock
         if targets_dict:
-            async def _kickoff_wave_one():
-                async with self._dispatch_lock:
-                    fresh = _load_campaign()
-                    if fresh and fresh.get("campaign_id") == campaign["campaign_id"] and fresh.get("status") == "running":
-                        w1 = fresh["waves"][0]
-                        if w1.get("status") == "pending":
-                            await self._execute_wave(fresh, w1)
+            async def _kickoff_wave_one() -> None:
+                try:
+                    async with self._dispatch_lock:
+                        fresh = await asyncio.to_thread(_load_campaign)
+                        if fresh and fresh.get("campaign_id") == campaign["campaign_id"] and fresh.get("status") == "running":
+                            w1 = fresh["waves"][0]
+                            if w1.get("status") == "pending":
+                                await self._execute_wave(fresh, w1)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    print(f"[ActivityGrace] Wave 1 kickoff failed: {e}")
 
-            asyncio.create_task(_kickoff_wave_one())
+            self._wave1_task = asyncio.create_task(_kickoff_wave_one())
 
+        total_waves = len(waves)
         wave_lines = "\n".join(
-            f"• Wave {w['step']}/5 (`{w['label']}` left): <t:{int(w['send_at'])}:t> (<t:{int(w['send_at'])}:R>)"
+            f"• Wave {w['step']}/{total_waves} (`{w['label']}` left): <t:{int(w['send_at'])}:t> (<t:{int(w['send_at'])}:R>)"
             for w in waves
         )
 
@@ -524,6 +571,8 @@ class ActivityGrace(commands.Cog):
         name="activity-grace-status",
         description="CEO Only: Check progress of the 5-wave activity grace reminder campaign.",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def cmd_activity_grace_status(self, interaction: discord.Interaction):
         if not is_ceo_or_server_owner(interaction.user, interaction.guild):
             return await interaction.response.send_message(
@@ -531,7 +580,7 @@ class ActivityGrace(commands.Cog):
                 ephemeral=True,
             )
 
-        campaign = _load_campaign()
+        campaign = await asyncio.to_thread(_load_campaign)
         if not campaign or not campaign.get("campaign_id"):
             return await interaction.response.send_message(
                 "ℹ️ No `/activity-grace` campaign has been run yet.",
@@ -539,15 +588,22 @@ class ActivityGrace(commands.Cog):
             )
 
         waves = campaign.get("waves", [])
+        total_waves = len(waves) or 5
         wave_lines = []
         for w in waves:
             st = w.get("status", "pending")
             icon = "✅" if st == "sent" else ("⏭️" if st == "skipped" else "⏳")
-            extra = ""
             if st == "sent":
                 extra = f" — sent `{w.get('sent_users', 0)}`, failed `{w.get('failed_users', 0)}`, skipped renewed `{w.get('skipped_renewed', 0)}`"
+                time_part = f"<t:{int(w.get('send_at', 0))}:R>"
+            elif st == "skipped":
+                extra = " — *(skipped / cancelled)*"
+                time_part = f"<t:{int(w.get('send_at', 0))}:t>"
+            else:
+                extra = ""
+                time_part = f"<t:{int(w.get('send_at', 0))}:R>"
             wave_lines.append(
-                f"{icon} **Wave {w.get('step')}/5** (`{w.get('label')}` left) · <t:{int(w.get('send_at', 0))}:R>{extra}"
+                f"{icon} **Wave {w.get('step')}/{total_waves}** (`{w.get('label')}` left) · {time_part}{extra}"
             )
 
         embed = discord.Embed(
@@ -555,6 +611,7 @@ class ActivityGrace(commands.Cog):
             color=COLOR_INFO if campaign.get("status") == "running" else COLOR_SUCCESS,
             description=(
                 f"• **Status:** `{str(campaign.get('status', 'unknown')).upper()}`\n"
+                f"• **Grace Window:** `+{campaign.get('hours', 5)}h`\n"
                 f"• **Deadline:** <t:{int(campaign.get('deadline_ts', 0))}:F> (<t:{int(campaign.get('deadline_ts', 0))}:R>)\n"
                 f"• **Remaining Unrenewed Servers Tracked:** `{len(campaign.get('targets', {}))}`\n\n"
                 + "\n".join(wave_lines)
@@ -566,6 +623,8 @@ class ActivityGrace(commands.Cog):
         name="activity-grace-cancel",
         description="CEO Only: Stop remaining DM reminder waves for the active grace campaign.",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def cmd_activity_grace_cancel(self, interaction: discord.Interaction):
         if not is_ceo_or_server_owner(interaction.user, interaction.guild):
             return await interaction.response.send_message(
@@ -573,22 +632,24 @@ class ActivityGrace(commands.Cog):
                 ephemeral=True,
             )
 
-        campaign = _load_campaign()
-        if not campaign or campaign.get("status") != "running":
-            return await interaction.response.send_message(
-                "ℹ️ There is no active `/activity-grace` campaign running.",
-                ephemeral=True,
-            )
+        async with self._dispatch_lock:
+            campaign = await asyncio.to_thread(_load_campaign)
+            if not campaign or campaign.get("status") != "running":
+                return await interaction.response.send_message(
+                    "ℹ️ There is no active `/activity-grace` campaign running.",
+                    ephemeral=True,
+                )
 
-        campaign["status"] = "cancelled"
-        for w in campaign.get("waves", []):
-            if w.get("status") == "pending":
-                w["status"] = "skipped"
-        _save_campaign(campaign)
+            campaign["status"] = "cancelled"
+            for w in campaign.get("waves", []):
+                if w.get("status") == "pending":
+                    w["status"] = "skipped"
+            await asyncio.to_thread(_save_campaign, campaign)
 
+        hours_val = int(campaign.get("hours", 5))
         await interaction.response.send_message(
             f"🛑 Cancelled remaining reminder waves for campaign `{campaign.get('campaign_id')}`. "
-            f"(Existing +5h server deadline extensions remain intact.)",
+            f"(Existing +{hours_val}h server deadline extensions remain intact.)",
             ephemeral=True,
         )
 

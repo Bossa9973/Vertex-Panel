@@ -11,40 +11,105 @@ Authorized:
 """
 from __future__ import annotations
 
+import asyncio
+import json
+import os
 import re
-import datetime
 from typing import Optional, Union
+
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+import config
 import panel_api
 from security_alerts import (
     dm_owner_security_alert,
-    is_ceo_or_server_owner,
     is_admin_or_staff,
+    is_ceo_or_server_owner,
 )
+from utils.permissions import log_to_channel
+from utils.views import BaseSafeModal, BaseSafeView
 
-ACCENT  = 0x5865F2
+ACCENT = 0x5865F2
 PRIMARY = ACCENT
 SUCCESS = 0x57F287
 WARNING = 0xFEE75C
-DANGER  = 0xED4245
+DANGER = 0xED4245
 
-CEO_USER_IDS = {1276619530310778891}
+NOTIFIED_FILE = str(config.DATA_DIR / "booster_notified.json")
 
 
 def is_ceo_or_owner(user: Union[discord.Member, discord.User], guild: Optional[discord.Guild] = None) -> bool:
-    """
-    Check if user is the CEO or Server Owner.
-    Delegates to strict is_ceo_or_server_owner security check.
-    """
+    """Check if user is the CEO or Server Owner."""
     return is_ceo_or_server_owner(user, guild)
 
 
+def _is_member_active_booster(member: discord.Member, guild: discord.Guild) -> bool:
+    """Verify active booster status using official Discord flags/roles only (never spoofable role names)."""
+    if member.premium_since is not None:
+        return True
+    booster_role = guild.premium_subscriber_role
+    if booster_role and booster_role in member.roles:
+        return True
+    return any(getattr(r, "is_premium_subscriber", lambda: False)() for r in member.roles)
+
+
+async def _check_user_active_booster(
+    bot: commands.Bot,
+    discord_id_str: str,
+) -> tuple[bool, Optional[discord.Member], bool]:
+    """
+    Returns (is_boosting, member_or_None, had_transient_api_error).
+    If a transient Discord API error occurs (e.g. 429/500), fails safe so active
+    boosters are not falsely treated as unboosted.
+    """
+    if not discord_id_str or not discord_id_str.isdigit():
+        return False, None, False
+    uid = int(discord_id_str)
+    had_error = False
+    for guild in bot.guilds:
+        try:
+            m = guild.get_member(uid)
+            if not m:
+                m = await guild.fetch_member(uid)
+            if m and _is_member_active_booster(m, guild):
+                return True, m, False
+        except discord.NotFound:
+            continue
+        except discord.Forbidden:
+            had_error = True
+        except Exception as e:
+            print(f"[booster_abuse] fetch_member transient error for {discord_id_str} in {guild.id}: {e}")
+            had_error = True
+    return False, None, had_error
+
+
+def _load_notified_users() -> set[str]:
+    try:
+        if os.path.exists(NOTIFIED_FILE):
+            with open(NOTIFIED_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                return {str(x) for x in data if str(x).isdigit()}
+    except Exception as e:
+        print(f"[booster_abuse] Failed loading {NOTIFIED_FILE}: {e}")
+    return set()
+
+
+def _save_notified_users(users: set[str]) -> None:
+    try:
+        os.makedirs(os.path.dirname(NOTIFIED_FILE), exist_ok=True)
+        tmp = f"{NOTIFIED_FILE}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(sorted(users), f)
+        os.replace(tmp, NOTIFIED_FILE)
+    except Exception as e:
+        print(f"[booster_abuse] Failed saving {NOTIFIED_FILE}: {e}")
+
 
 def extract_target_id(target_str: str) -> Optional[str]:
-    """Extract clean snowflake/numeric ID from user mention, username, or plain string."""
+    """Extract clean snowflake/numeric ID from user mention or numeric ID string."""
     cleaned = target_str.strip()
     match = re.search(r"(\d{16,20})", cleaned)
     if match:
@@ -54,19 +119,37 @@ def extract_target_id(target_str: str) -> Optional[str]:
     return None
 
 
-async def send_audit_log(bot: commands.Bot, embed: discord.Embed):
-    """Sends audit embed to DISCORD_LOG_CHANNEL_ID if configured."""
-    log_ch_id = __import__("os").getenv("DISCORD_LOG_CHANNEL_ID", "0").strip()
-    if not log_ch_id or not log_ch_id.isdigit() or int(log_ch_id) == 0:
-        return
+async def send_audit_log(bot: commands.Bot, embed: discord.Embed) -> None:
+    """Sends audit embed to configured log channel."""
+    await log_to_channel(bot, embed)
+
+
+async def _send_dm_safe(bot: commands.Bot, discord_id: Union[str, int], embed: discord.Embed) -> bool:
+    sid = str(discord_id or "").strip()
+    if not sid.isdigit():
+        return False
+    uid = int(sid)
     try:
-        ch = bot.get_channel(int(log_ch_id))
-        if not ch:
-            ch = await bot.fetch_channel(int(log_ch_id))
-        if ch and hasattr(ch, "send"):
-            await ch.send(embed=embed)
+        user_obj = bot.get_user(uid) or await bot.fetch_user(uid)
+        if user_obj:
+            await user_obj.send(embed=embed)
+            return True
+    except discord.Forbidden:
+        return False
+    except discord.HTTPException as e:
+        if e.status == 429:
+            retry_sec = getattr(e, "retry_after", None) or 5.0
+            await asyncio.sleep(float(retry_sec))
+            try:
+                user_obj = bot.get_user(uid) or await bot.fetch_user(uid)
+                if user_obj:
+                    await user_obj.send(embed=embed)
+                    return True
+            except Exception:
+                return False
     except Exception as e:
-        print(f"[booster_abuse] send_audit_log failed: {e}")
+        print(f"[booster_abuse] Could not send DM to {sid}: {e}")
+    return False
 
 
 def format_booster_abuse_embed(abusers: list) -> discord.Embed:
@@ -132,9 +215,9 @@ def format_booster_abuse_embed(abusers: list) -> discord.Embed:
     return embed
 
 
-class PunishConfirmModal(discord.ui.Modal, title="Confirm VM Wipe & Punishment"):
+class PunishConfirmModal(BaseSafeModal, title="Confirm VM Wipe & Punishment"):
     target_input = discord.ui.TextInput(
-        label="Confirm Target (Discord ID or Username)",
+        label="Confirm Target (Discord ID, User ID, or Name)",
         placeholder="Type target ID or username to confirm permanent wipe...",
         required=True,
     )
@@ -146,28 +229,40 @@ class PunishConfirmModal(discord.ui.Modal, title="Confirm VM Wipe & Punishment")
         self.bot = bot
 
     async def on_submit(self, interaction: discord.Interaction):
+        entered = self.target_input.value.strip().lower()
+        valid_matches = {
+            str(v).strip().lower()
+            for v in (
+                self.abuser.get("discord_id"),
+                self.abuser.get("user_id"),
+                self.abuser.get("discord_username"),
+                self.abuser.get("name"),
+            )
+            if v is not None and str(v).strip()
+        }
+        if entered not in valid_matches:
+            await interaction.response.send_message(
+                "❌ Confirmation mismatch: entered value does not match the target's Discord ID, panel ID, or username.",
+                ephemeral=True,
+            )
+            return
+
         await interaction.response.defer(ephemeral=True)
 
-        # Pre-execution check: verify target is not currently an active Discord booster
         disc_id_check = str(self.abuser.get("discord_id") or "").strip()
-        if disc_id_check and disc_id_check.isdigit():
-            for guild in self.bot.guilds:
-                try:
-                    m = guild.get_member(int(disc_id_check))
-                    if not m:
-                        m = await guild.fetch_member(int(disc_id_check))
-                    if m:
-                        booster_role = guild.premium_subscriber_role
-                        if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
-                            getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
-                            for r in m.roles
-                        ):
-                            return await interaction.followup.send(
-                                f"❌ **Action Blocked**: <@{disc_id_check}> is currently an **active Discord Server Booster**! Active boosters have permanent immunity from deletion.",
-                                ephemeral=True,
-                            )
-                except Exception:
-                    pass
+        is_boosting, _, had_err = await _check_user_active_booster(self.bot, disc_id_check)
+        if is_boosting:
+            await interaction.followup.send(
+                f"❌ **Action Blocked**: <@{disc_id_check}> is currently an **active Discord Server Booster**! Active boosters have permanent immunity from deletion.",
+                ephemeral=True,
+            )
+            return
+        if had_err:
+            await interaction.followup.send(
+                f"⚠️ Could not verify live Discord boost status for <@{disc_id_check}> due to a temporary Discord API error. Please retry.",
+                ephemeral=True,
+            )
+            return
 
         res = await panel_api.punish_booster_abuse(
             admin_discord_id=str(self.admin.id),
@@ -197,27 +292,20 @@ class PunishConfirmModal(discord.ui.Modal, title="Confirm VM Wipe & Punishment")
         )
         await interaction.followup.send(embed=embed, ephemeral=True)
 
-        # Notify user via DM
         disc_id = self.abuser.get("discord_id")
         if disc_id:
-            try:
-                user_obj = await self.bot.fetch_user(int(disc_id))
-                if user_obj:
-                    dm_embed = discord.Embed(
-                        title="⚠️ Vertex Host // Cloud Instance Terminated",
-                        color=DANGER,
-                        description=(
-                            "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
-                            "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
-                            "24-hour grace window expired without reinstatement.\n\n"
-                            "If you believe this was an error, please contact server administration."
-                        ),
-                    )
-                    await user_obj.send(embed=dm_embed)
-            except Exception as e:
-                print(f"[booster_abuse] Could not send DM to {disc_id}: {e}")
+            dm_embed = discord.Embed(
+                title="⚠️ Vertex Host // Cloud Instance Terminated",
+                color=DANGER,
+                description=(
+                    "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
+                    "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
+                    "24-hour grace window expired without reinstatement.\n\n"
+                    "If you believe this was an error, please contact server administration."
+                ),
+            )
+            await _send_dm_safe(self.bot, disc_id, dm_embed)
 
-        # Post audit log
         await send_audit_log(self.bot, embed)
 
 
@@ -261,7 +349,7 @@ class BoosterAbuseSelect(discord.ui.Select):
         await interaction.response.send_modal(modal)
 
 
-class PunishAllConfirmModal(discord.ui.Modal, title="Confirm Mass VM Wipe"):
+class PunishAllConfirmModal(BaseSafeModal, title="Confirm Mass VM Wipe"):
     confirm_input = discord.ui.TextInput(
         label="Type 'PUNISH ALL' to confirm permanent wipe",
         placeholder="PUNISH ALL",
@@ -275,8 +363,8 @@ class PunishAllConfirmModal(discord.ui.Modal, title="Confirm Mass VM Wipe"):
         self.count = count
 
     async def on_submit(self, interaction: discord.Interaction):
-        if self.confirm_input.value.strip().upper() not in ["PUNISH ALL", "CONFIRM", "YES"]:
-            return await interaction.response.send_message("❌ Mass wipe cancelled: confirmation text did not match.", ephemeral=True)
+        if self.confirm_input.value.strip().upper() != "PUNISH ALL":
+            return await interaction.response.send_message("❌ Mass wipe cancelled: please type `PUNISH ALL` exactly.", ephemeral=True)
 
         await interaction.response.defer(ephemeral=True)
 
@@ -300,28 +388,24 @@ class PunishAllConfirmModal(discord.ui.Modal, title="Confirm Mass VM Wipe"):
         for u in users:
             disc_id = u.get("discord_id")
             if disc_id:
-                try:
-                    user_obj = await self.bot.fetch_user(int(disc_id))
-                    if user_obj:
-                        dm_embed = discord.Embed(
-                            title="⚠️ Vertex Host // Cloud Instance Terminated",
-                            color=DANGER,
-                            description=(
-                                "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
-                                "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
-                                "24-hour grace window expired without reinstatement.\n\n"
-                                "If you believe this was an error, please contact server administration."
-                            ),
-                        )
-                        await user_obj.send(embed=dm_embed)
-                except Exception:
-                    pass
+                dm_embed = discord.Embed(
+                    title="⚠️ Vertex Host // Cloud Instance Terminated",
+                    color=DANGER,
+                    description=(
+                        "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
+                        "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
+                        "24-hour grace window expired without reinstatement.\n\n"
+                        "If you believe this was an error, please contact server administration."
+                    ),
+                )
+                await _send_dm_safe(self.bot, disc_id, dm_embed)
+                await asyncio.sleep(0.25)
 
         embed = discord.Embed(
             title="💥 Mass Booster Abuse Remediation Complete",
             color=SUCCESS,
             description=(
-                f"Successfully remediated all active booster abusers:\n\n"
+                "Successfully remediated all active booster abusers:\n\n"
                 f"• **Accounts Remediated:** `{users_punished}`\n"
                 f"• **VMs Permanently Wiped:** `{servers_wiped}` (Purged from Proxmox VE & DB)\n"
                 f"• **Total Rewards Revoked:** `-{bolts_revoked:,.2f} BOLTs`\n"
@@ -332,7 +416,7 @@ class PunishAllConfirmModal(discord.ui.Modal, title="Confirm Mass VM Wipe"):
         await send_audit_log(self.bot, embed)
 
 
-class BoosterAbuseView(discord.ui.View):
+class BoosterAbuseView(BaseSafeView):
     def __init__(self, abusers: list, admin: discord.Member | discord.User, bot: commands.Bot):
         super().__init__(timeout=300)
         self.abusers = abusers
@@ -342,11 +426,13 @@ class BoosterAbuseView(discord.ui.View):
         if abusers:
             self.add_item(BoosterAbuseSelect(abusers=abusers, admin=admin, bot=bot))
 
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if not is_ceo_or_owner(interaction.user, interaction.guild):
+            return await self.deny_interaction(interaction, "❌ Access Denied. Restricted to CEO/Owner.")
+        return True
+
     @discord.ui.button(label="💥 Punish All Abusers", style=discord.ButtonStyle.danger, emoji="⚠️", row=1)
     async def btn_punish_all(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not is_ceo_or_owner(interaction.user, interaction.guild):
-            return await interaction.response.send_message("❌ Access Denied. Restricted to CEO/Owner.", ephemeral=True)
-
         if not self.abusers:
             return await interaction.response.send_message("No booster abusers found to punish.", ephemeral=True)
 
@@ -354,7 +440,7 @@ class BoosterAbuseView(discord.ui.View):
         await interaction.response.send_modal(modal)
 
 
-class SecureBaView(discord.ui.View):
+class SecureBaView(BaseSafeView):
     def __init__(
         self,
         boosters: list[dict],
@@ -376,9 +462,9 @@ class SecureBaView(discord.ui.View):
         self.btn_prev.disabled = (self.current_page == 0)
         self.btn_next.disabled = (self.current_page >= self.total_pages - 1)
         self.btn_page_num.label = f"Page {self.current_page + 1}/{self.total_pages}"
-        pending_count = sum(1 for b in self.boosters if not b.get("is_secured"))
+        pending_count = sum(1 for b in self.boosters if not b.get("is_secured") and b.get("is_linked"))
         self.btn_approve_all.disabled = (pending_count == 0)
-        self.btn_approve_all.label = f"🛡️ Approve All Pending ({pending_count})"
+        self.btn_approve_all.label = f"🛡️ Approve All Linked Pending ({pending_count})"
 
     def build_embed(self) -> discord.Embed:
         confirmed_count = sum(1 for b in self.boosters if b.get("is_secured"))
@@ -474,16 +560,15 @@ class SecureBaView(discord.ui.View):
             )
             return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.\n⚠️ The Server Owner has been alerted via Direct Message.", ephemeral=True)
 
-        pending_ids = [b["discord_id"] for b in self.boosters if not b.get("is_secured")]
+        pending_ids = [b["discord_id"] for b in self.boosters if not b.get("is_secured") and b.get("is_linked")]
         if not pending_ids:
-            return await interaction.response.send_message("ℹ️ No pending boosters to approve. Everyone is confirmed!", ephemeral=True)
+            return await interaction.response.send_message("ℹ️ No linked pending boosters to approve.", ephemeral=True)
 
         await interaction.response.defer()
 
         res = await panel_api.secure_booster(
             admin_discord_id=str(interaction.user.id),
             discord_ids=pending_ids,
-            all_pending=True,
         )
 
         if not res.get("ok"):
@@ -493,7 +578,6 @@ class SecureBaView(discord.ui.View):
         total_secured = res.get("total_secured", len(pending_ids))
         total_restored = res.get("total_servers_restored", 0)
 
-        # Update local states
         for b in self.boosters:
             if b["discord_id"] in pending_ids:
                 b["is_secured"] = True
@@ -502,25 +586,20 @@ class SecureBaView(discord.ui.View):
         self._sync_buttons()
         await interaction.edit_original_response(embed=self.build_embed(), view=self)
 
-        # Send confirmation DMs to approved users
         for did in pending_ids:
-            try:
-                u_obj = await self.bot.fetch_user(int(did))
-                if u_obj:
-                    dm_embed = discord.Embed(
-                        title="🛡️ Vertex Host // Server Booster Status Verified",
-                        color=SUCCESS,
-                        description=(
-                            "Hello,\n\n"
-                            "Your Discord Server Booster status has been **verified and confirmed** by the CEO.\n\n"
-                            "• **Status:** Active & Protected Booster\n"
-                            "• **Cloud VMs:** Fully secured and active (any suspensions revoked)\n\n"
-                            "Thank you for supporting Vertex Host!"
-                        ),
-                    )
-                    await u_obj.send(embed=dm_embed)
-            except Exception:
-                pass
+            dm_embed = discord.Embed(
+                title="🛡️ Vertex Host // Server Booster Status Verified",
+                color=SUCCESS,
+                description=(
+                    "Hello,\n\n"
+                    "Your Discord Server Booster status has been **verified and confirmed** by the CEO.\n\n"
+                    "• **Status:** Active & Protected Booster\n"
+                    "• **Cloud VMs:** Fully secured and active (any suspensions revoked)\n\n"
+                    "Thank you for supporting Vertex Host!"
+                ),
+            )
+            await _send_dm_safe(self.bot, did, dm_embed)
+            await asyncio.sleep(0.25)
 
         audit_embed = discord.Embed(
             title="🛡️ Booster Security Approval Completed",
@@ -548,28 +627,19 @@ class BoosterAbuseCog(commands.Cog):
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self._notified_removal_users: set[str] = set()
+        self._notified_removal_users: set[str] = _load_notified_users()
+        self._sync_lock = asyncio.Lock()
 
     async def cog_load(self):
-        self.booster_audit_task.start()
+        if not self.booster_audit_task.is_running():
+            self.booster_audit_task.start()
         print("[booster_abuse] Cog loaded and audit loop started.")
 
     async def cog_unload(self):
         self.booster_audit_task.cancel()
 
-    # ── Method: get_active_guild_booster_ids (Fast Discord Audit) ─────────────
-
     async def get_active_guild_booster_ids(self) -> set[str]:
-        """
-        Discovers all Discord user IDs that currently possess an active Server Boost.
-        Scans all guilds, ensures members are chunked, and checks:
-        1. guild.premium_subscribers
-        2. member.premium_since is not None
-        3. guild.premium_subscriber_role in member.roles
-        4. Any role with is_premium_subscriber() or named 'Server Booster' / 'Booster'
-        """
         active_ids: set[str] = set()
-
         for guild in self.bot.guilds:
             try:
                 if not guild.chunked:
@@ -577,80 +647,65 @@ class BoosterAbuseCog(commands.Cog):
             except Exception as e:
                 print(f"[booster_abuse] guild.chunk warning on {guild.name}: {e}")
 
-            # 1. Native premium subscribers list
             for m in guild.premium_subscribers:
                 active_ids.add(str(m.id))
 
-            # 2. Member iteration for booster roles / premium_since
-            booster_role = guild.premium_subscriber_role
             for m in guild.members:
-                if m.premium_since is not None:
-                    active_ids.add(str(m.id))
-                elif booster_role and booster_role in m.roles:
-                    active_ids.add(str(m.id))
-                elif any(getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"] for r in m.roles):
+                if _is_member_active_booster(m, guild):
                     active_ids.add(str(m.id))
 
-        print(f"[booster_abuse] Discovered {len(active_ids)} active Discord boosters across guilds.")
         return active_ids
 
-    # ── Method: sync_booster_claimants (Live Discord Audit) ───────────────────
-
     async def sync_booster_claimants(self) -> dict:
-        """
-        Audits all VM claimants against live active Discord boosters.
-        """
-        res = await panel_api.get_booster_claimants()
-        if not res.get("ok"):
-            return {"ok": False, "error": res.get("error")}
+        """Audits all VM claimants against live active Discord boosters."""
+        async with self._sync_lock:
+            res = await panel_api.get_booster_claimants()
+            if not res.get("ok"):
+                return {"ok": False, "error": res.get("error")}
 
-        claimants = res.get("claimants", [])
-        active_booster_ids = await self.get_active_guild_booster_ids()
+            claimants = res.get("claimants", [])
+            active_booster_ids = await self.get_active_guild_booster_ids()
 
-        verified_boosters = []
-        unboosted_abusers = []
+            verified_boosters = []
+            unboosted_abusers = []
+            changed_notified = False
 
-        for c in claimants:
-            disc_id = str(c.get("discord_id") or "").strip()
-            if not disc_id:
-                continue
+            for c in claimants:
+                disc_id = str(c.get("discord_id") or "").strip()
+                if not disc_id:
+                    continue
 
-            is_boosting = (disc_id in active_booster_ids)
+                is_boosting = disc_id in active_booster_ids
+                had_err = False
 
-            # If not found in cache, run a direct REST API query to prevent false-positives from cache misses
-            if not is_boosting and disc_id.isdigit():
-                for guild in self.bot.guilds:
-                    try:
-                        m = guild.get_member(int(disc_id))
-                        if not m:
-                            m = await guild.fetch_member(int(disc_id))
-                        if m:
-                            booster_role = guild.premium_subscriber_role
-                            if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
-                                getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
-                                for r in m.roles
-                            ):
-                                is_boosting = True
-                                active_booster_ids.add(disc_id)
-                                break
-                    except Exception:
-                        pass
+                if not is_boosting and disc_id.isdigit():
+                    is_boosting, _, had_err = await _check_user_active_booster(self.bot, disc_id)
+                    if is_boosting:
+                        active_booster_ids.add(disc_id)
 
-            # Send live verification to panel
-            await panel_api.update_booster_status(disc_id, is_boosting=is_boosting)
-            if is_boosting:
-                verified_boosters.append(c)
-                self._notified_removal_users.discard(disc_id)
-            else:
-                unboosted_abusers.append(c)
+                if had_err and not is_boosting:
+                    # Skip updating panel for this claimant when Discord REST errored transiently
+                    continue
 
-        return {
-            "ok": True,
-            "total_claimants": len(claimants),
-            "total_discord_boosters": len(active_booster_ids),
-            "verified_boosters": len(verified_boosters),
-            "unboosted_abusers": len(unboosted_abusers),
-        }
+                await panel_api.update_booster_status(disc_id, is_boosting=is_boosting)
+                if is_boosting:
+                    verified_boosters.append(c)
+                    if disc_id in self._notified_removal_users:
+                        self._notified_removal_users.discard(disc_id)
+                        changed_notified = True
+                else:
+                    unboosted_abusers.append(c)
+
+            if changed_notified:
+                await asyncio.to_thread(_save_notified_users, self._notified_removal_users)
+
+            return {
+                "ok": True,
+                "total_claimants": len(claimants),
+                "total_discord_boosters": len(active_booster_ids),
+                "verified_boosters": len(verified_boosters),
+                "unboosted_abusers": len(unboosted_abusers),
+            }
 
     # ── Background Task: Automated Guild Sync & 24h Freeze Loop ──────────────
 
@@ -768,35 +823,34 @@ class BoosterAbuseCog(commands.Cog):
                     # If confirmed unboosted and we haven't sent the initial 24h warning DM yet
                     if disc_id not in self._notified_removal_users and not a.get("is_frozen"):
                         self._notified_removal_users.add(disc_id)
+                        await asyncio.to_thread(_save_notified_users, self._notified_removal_users)
                         hours_left = a.get("hours_remaining", 24)
-                        try:
-                            u_obj = await self.bot.fetch_user(int(disc_id))
-                            if u_obj:
-                                warn_dm = discord.Embed(
-                                    title="⚠️ Vertex Host // Boost Removal Notice",
-                                    color=DANGER,
-                                    description=(
-                                        f"Hello **{a.get('name')}**,\n\n"
-                                        "We detected that your Discord Server Boost was removed from our server.\n\n"
-                                        f"Because you claimed a VM reward using your booster status, you have a **24-hour grace period** "
-                                        f"(approximately `{hours_left:g}h remaining`) to reinstate your server boost.\n\n"
-                                        "• If you re-boost within 24 hours, your VM remains fully active.\n"
-                                        "• If 24 hours expire without a boost, your VM will be **frozen (suspended)** and "
-                                        "queued for administrative wipe (`!punish-ba`)."
-                                    ),
-                                )
-                                warn_dm.set_footer(text="Automated Vertex Security Guard • Single-account binding")
-                                await u_obj.send(embed=warn_dm)
-                        except Exception as e:
+                        warn_dm = discord.Embed(
+                            title="⚠️ Vertex Host // Boost Removal Notice",
+                            color=DANGER,
+                            description=(
+                                f"Hello **{a.get('name')}**,\n\n"
+                                "We detected that your Discord Server Boost was removed from our server.\n\n"
+                                f"Because you claimed a VM reward using your booster status, you have a **24-hour grace period** "
+                                f"(approximately `{hours_left:g}h remaining`) to reinstate your server boost.\n\n"
+                                "• If you re-boost within 24 hours, your VM remains fully active.\n"
+                                "• If 24 hours expire without a boost, your VM will be **frozen (suspended)** and "
+                                "queued for administrative wipe (`/punish-ba`)."
+                            ),
+                        )
+                        warn_dm.set_footer(text="Automated Vertex Security Guard • Single-account binding")
+                        delivered = await _send_dm_safe(self.bot, disc_id, warn_dm)
+                        if not delivered:
                             fb_embed = discord.Embed(
                                 title="⚠️ Booster Notice Delivery Fallback",
                                 color=WARNING,
                                 description=(
-                                    f"Could not DM user <@{disc_id}> (`{a.get('name')}`): `{e}`\n"
+                                    f"Could not DM user <@{disc_id}> (`{a.get('name')}`).\n"
                                     f"Boost removal was flagged. Grace countdown active: `{hours_left:g}h remaining`."
                                 ),
                             )
                             await send_audit_log(self.bot, fb_embed)
+                        await asyncio.sleep(0.25)
 
         except Exception as e:
             print(f"[booster_abuse] booster_audit_task iteration error: {e}")
@@ -804,6 +858,10 @@ class BoosterAbuseCog(commands.Cog):
     @booster_audit_task.before_loop
     async def before_booster_audit_task(self):
         await self.bot.wait_until_ready()
+
+    @booster_audit_task.error
+    async def on_booster_audit_error(self, error: Exception) -> None:
+        print(f"[booster_abuse] Unhandled booster_audit_task error: {error}")
 
     # ── Command: !list-ba (CEO list booster abuse) ────────────────────────────
 
@@ -845,6 +903,8 @@ class BoosterAbuseCog(commands.Cog):
         name="list-ba",
         description="CEO: List users who claimed a VM via boosting and removed their boost",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def list_ba_slash(self, interaction: discord.Interaction):
         """Slash command alias for !list-ba."""
         if not is_ceo_or_owner(interaction.user, interaction.guild):
@@ -909,12 +969,14 @@ class BoosterAbuseCog(commands.Cog):
         name="sync-ba",
         description="CEO: Live audit and sync all booster claimants against Discord roles",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def sync_ba_slash(self, interaction: discord.Interaction):
         """Slash command alias for !sync-ba."""
         if not is_ceo_or_owner(interaction.user, interaction.guild):
             return await interaction.response.send_message("❌ Access Denied. Strictly restricted to CEO / Server Owner.", ephemeral=True)
 
-        await interaction.response.defer(ephemeral=False)
+        await interaction.response.defer(ephemeral=True)
         res = await self.sync_booster_claimants()
         if not res.get("ok"):
             return await interaction.followup.send(f"❌ Live sync failed: `{res.get('error')}`", ephemeral=True)
@@ -928,15 +990,15 @@ class BoosterAbuseCog(commands.Cog):
             title="🔄 Live Booster Audit & Sync Complete",
             color=PRIMARY,
             description=(
-                f"Successfully audited all panel VM claimants against Discord server roles:\n\n"
+                "Successfully audited all panel VM claimants against Discord server roles:\n\n"
                 f"• **Discord Active Boosters Detected:** `{discord_boosters}` 💎\n"
                 f"• **Total VM Claimants Checked:** `{total}`\n"
                 f"• **Claimants Actively Boosting:** `{verified}` 🟢\n"
                 f"• **Claimants Unboosted (Abusers):** `{abusers}` ⚠️\n\n"
-                f"Run `/list-ba` to inspect abusers or `/punish-ba` to remediate."
+                "Run `/list-ba` to inspect abusers or `/punish-ba` to remediate."
             ),
         )
-        await interaction.followup.send(embed=embed)
+        await interaction.followup.send(embed=embed, ephemeral=True)
 
 
     # ── Command: !punish-ba <target> (CEO wipe VM & revoke claim) ─────────────
@@ -953,61 +1015,40 @@ class BoosterAbuseCog(commands.Cog):
         if not target:
             return await ctx.send("❌ Please specify the target abuser: `!punish-ba @user`, `!punish-ba <discord_id>`, or `!punish-ba all`")
 
-        # ── Branch A: Mass wipe of all active booster abusers ────────────
+        # ── Branch A: Mass wipe of all active booster abusers (requires confirmation) ──
         if target.strip().lower() in ["all", "everyone", "*"]:
-            async with ctx.typing():
-                res = await panel_api.punish_booster_abuse(
-                    admin_discord_id=str(ctx.author.id),
-                    punish_all=True,
-                )
+            confirm_view = BaseSafeView(timeout=120)
+            cog_ref = self
 
-                if not res.get("ok"):
-                    err = res.get("error") or "Unknown error contacting panel."
-                    return await ctx.send(f"❌ Mass punishment failed: `{err}`")
+            class PrefixMassPunishView(BaseSafeView):
+                def __init__(self):
+                    super().__init__(timeout=120)
 
-                users_punished = res.get("total_users_punished", 0)
-                servers_wiped = res.get("total_servers_wiped", 0)
-                bolts_revoked = res.get("total_bolts_revoked", 0)
-                users = res.get("users", [])
+                async def interaction_check(self, i: discord.Interaction) -> bool:
+                    if i.user.id != ctx.author.id or not is_ceo_or_owner(i.user, i.guild):
+                        return await self.deny_interaction(i, "❌ Restricted to the initiating CEO.")
+                    return True
 
-                if users_punished == 0:
-                    return await ctx.send("ℹ️ No active booster abusers found to punish.")
+                @discord.ui.button(label="💥 Confirm Mass Wipe All Abusers", style=discord.ButtonStyle.danger)
+                async def btn_confirm(self, i: discord.Interaction, btn: discord.ui.Button) -> None:
+                    await i.response.send_modal(PunishAllConfirmModal(admin=i.user, bot=cog_ref.bot, count=0))
+                    self.stop()
 
-                embed = discord.Embed(
-                    title="💥 Mass Booster Abuse Remediation Complete",
-                    color=SUCCESS,
-                    description=(
-                        f"Successfully remediated all active booster abusers:\n\n"
-                        f"• **Accounts Remediated:** `{users_punished}`\n"
-                        f"• **VMs Permanently Wiped:** `{servers_wiped}` (Purged from Proxmox VE & DB)\n"
-                        f"• **Total Rewards Revoked:** `-{bolts_revoked:,.2f} BOLTs`\n"
-                        f"• **Executed by CEO:** {ctx.author.mention}"
-                    ),
-                )
-                await ctx.send(embed=embed)
+                @discord.ui.button(label="❌ Cancel", style=discord.ButtonStyle.secondary)
+                async def btn_cancel(self, i: discord.Interaction, btn: discord.ui.Button) -> None:
+                    await i.response.edit_message(content="Mass punishment cancelled.", embed=None, view=None)
+                    self.stop()
 
-                for u in users:
-                    disc_id = u.get("discord_id")
-                    if disc_id:
-                        try:
-                            user_obj = await self.bot.fetch_user(int(disc_id))
-                            if user_obj:
-                                dm_embed = discord.Embed(
-                                    title="⚠️ Vertex Host // Cloud Instance Terminated",
-                                    color=DANGER,
-                                    description=(
-                                        "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
-                                        "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
-                                        "24-hour grace window expired without reinstatement.\n\n"
-                                        "If you believe this was an error, please contact server administration."
-                                    ),
-                                )
-                                await user_obj.send(embed=dm_embed)
-                        except Exception:
-                            pass
-
-                await send_audit_log(self.bot, embed)
-                return
+            pv = PrefixMassPunishView()
+            pv.message = await ctx.send(
+                embed=discord.Embed(
+                    title="⚠️ Confirm Mass Booster Abuse Wipe",
+                    description="Click below to type `PUNISH ALL` and permanently wipe all expired booster abusers.",
+                    color=DANGER,
+                ),
+                view=pv,
+            )
+            return
 
         # ── Branch B: Targeted user punishment ───────────────────────────
         target_id = extract_target_id(target)
@@ -1015,29 +1056,18 @@ class BoosterAbuseCog(commands.Cog):
             return await ctx.send(f"❌ Could not resolve Discord ID or User ID from `{target}`. Use `!punish-ba @user` or `!punish-ba all`.")
 
         async with ctx.typing():
-            # Real-time active booster verification check before punishing
             if target_id.isdigit():
-                for guild in self.bot.guilds:
-                    try:
-                        m = guild.get_member(int(target_id))
-                        if not m:
-                            m = await guild.fetch_member(int(target_id))
-                        if m:
-                            booster_role = guild.premium_subscriber_role
-                            if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
-                                getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
-                                for r in m.roles
-                            ):
-                                return await ctx.send(f"❌ **Action Blocked**: {m.mention} (`{m.name}`) is currently an **active Discord Server Booster**! Active boosters cannot be punished or wiped.")
-                    except Exception:
-                        pass
+                is_boosting, m_obj, had_err = await _check_user_active_booster(self.bot, target_id)
+                if is_boosting and m_obj:
+                    return await ctx.send(f"❌ **Action Blocked**: {m_obj.mention} (`{m_obj.name}`) is currently an **active Discord Server Booster**! Active boosters cannot be punished or wiped.")
+                if had_err:
+                    return await ctx.send(f"⚠️ Could not verify live boost status for `{target_id}` due to a temporary Discord API error. Please retry.")
 
             res = await panel_api.punish_booster_abuse(
                 admin_discord_id=str(ctx.author.id),
                 discord_id=target_id,
             )
 
-            # If not found by discord_id, try user_id if numeric
             if not res.get("ok") and target_id.isdigit() and len(target_id) < 10:
                 res = await panel_api.punish_booster_abuse(
                     admin_discord_id=str(ctx.author.id),
@@ -1053,12 +1083,13 @@ class BoosterAbuseCog(commands.Cog):
             new_balance = res.get("new_balance", 0)
             user_name = res.get("name", "User")
             disc_id = res.get("discord_id")
+            user_ref = f"<@{disc_id}>" if disc_id else f"`{user_name}`"
 
             embed = discord.Embed(
                 title="💥 Booster Abuse Remediation Complete",
                 color=SUCCESS,
                 description=(
-                    f"Successfully executed wipe on **{user_name}** (<@{disc_id}>):\n\n"
+                    f"Successfully executed wipe on **{user_name}** ({user_ref}):\n\n"
                     f"• **VMs Permanently Wiped:** `{wiped_count}` (Purged from Proxmox VE & Panel DB)\n"
                     f"• **Boost Reward Revoked:** `-{revoked_bolts:,.2f} BOLTs`\n"
                     f"• **Updated Balance:** `{new_balance:,.2f} BOLTs`\n"
@@ -1067,35 +1098,30 @@ class BoosterAbuseCog(commands.Cog):
             )
             await ctx.send(embed=embed)
 
-            # Attempt DM to user
             if disc_id:
-                try:
-                    user_obj = await self.bot.fetch_user(int(disc_id))
-                    if user_obj:
-                        dm_embed = discord.Embed(
-                            title="⚠️ Vertex Host // Cloud Instance Terminated",
-                            color=DANGER,
-                            description=(
-                                "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
-                                "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
-                                "24-hour grace window expired without reinstatement.\n\n"
-                                "If you believe this was an error, please contact server administration."
-                            ),
-                        )
-                        await user_obj.send(embed=dm_embed)
-                except Exception as e:
-                    print(f"[booster_abuse] Could not send DM to {disc_id}: {e}")
+                dm_embed = discord.Embed(
+                    title="⚠️ Vertex Host // Cloud Instance Terminated",
+                    color=DANGER,
+                    description=(
+                        "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
+                        "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
+                        "24-hour grace window expired without reinstatement.\n\n"
+                        "If you believe this was an error, please contact server administration."
+                    ),
+                )
+                await _send_dm_safe(self.bot, disc_id, dm_embed)
 
-            # Send audit certificate
             await send_audit_log(self.bot, embed)
 
     @app_commands.command(
         name="punish-ba",
         description="CEO: Wipe VM and revoke rewards for a booster abuser, or all abusers",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     @app_commands.describe(
         target="Target Discord member to punish (leave empty if punishing all)",
-        all_abusers="Set to True to punish and wipe ALL active booster abusers",
+        all_abusers="Set to True to punish and wipe ALL active booster abusers (prompts confirmation)",
     )
     async def punish_ba_slash(
         self,
@@ -1110,79 +1136,23 @@ class BoosterAbuseCog(commands.Cog):
         if not target and not all_abusers:
             return await interaction.response.send_message("❌ Please specify either a target user or set `all_abusers: True`.", ephemeral=True)
 
-        await interaction.response.defer(ephemeral=True)
-
         if all_abusers:
-            res = await panel_api.punish_booster_abuse(
-                admin_discord_id=str(interaction.user.id),
-                punish_all=True,
-            )
-
-            if not res.get("ok"):
-                err = res.get("error") or "Unknown error contacting panel."
-                return await interaction.followup.send(f"❌ Mass punishment failed: `{err}`", ephemeral=True)
-
-            users_punished = res.get("total_users_punished", 0)
-            servers_wiped = res.get("total_servers_wiped", 0)
-            bolts_revoked = res.get("total_bolts_revoked", 0)
-            users = res.get("users", [])
-
-            if users_punished == 0:
-                return await interaction.followup.send("ℹ️ No active booster abusers found to punish.", ephemeral=True)
-
-            for u in users:
-                disc_id = u.get("discord_id")
-                if disc_id:
-                    try:
-                        user_obj = await self.bot.fetch_user(int(disc_id))
-                        if user_obj:
-                            dm_embed = discord.Embed(
-                                title="⚠️ Vertex Host // Cloud Instance Terminated",
-                                color=DANGER,
-                                description=(
-                                    "Your cloud VM instances have been permanently wiped and your boost rewards revoked.\n\n"
-                                    "**Reason:** Discord Server Boost was removed after claiming a VM reward, and the "
-                                    "24-hour grace window expired without reinstatement.\n\n"
-                                    "If you believe this was an error, please contact server administration."
-                                ),
-                            )
-                            await user_obj.send(embed=dm_embed)
-                    except Exception:
-                        pass
-
-            embed = discord.Embed(
-                title="💥 Mass Booster Abuse Remediation Complete",
-                color=SUCCESS,
-                description=(
-                    f"Successfully remediated all active booster abusers:\n\n"
-                    f"• **Accounts Remediated:** `{users_punished}`\n"
-                    f"• **VMs Permanently Wiped:** `{servers_wiped}` (Purged from Proxmox VE & DB)\n"
-                    f"• **Total Rewards Revoked:** `-{bolts_revoked:,.2f} BOLTs`\n"
-                    f"• **Executed by CEO:** {interaction.user.mention}"
-                ),
-            )
-            await interaction.followup.send(embed=embed, ephemeral=True)
-            await send_audit_log(self.bot, embed)
+            await interaction.response.send_modal(PunishAllConfirmModal(admin=interaction.user, bot=self.bot, count=0))
             return
 
+        await interaction.response.defer(ephemeral=True)
         if target:
-            for guild in self.bot.guilds:
-                try:
-                    m = guild.get_member(target.id)
-                    if not m:
-                        m = await guild.fetch_member(target.id)
-                    if m:
-                        booster_role = guild.premium_subscriber_role
-                        if m.premium_since is not None or (booster_role and booster_role in m.roles) or any(
-                            getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"]
-                            for r in m.roles
-                        ):
-                            return await interaction.followup.send(
-                                f"❌ **Action Blocked**: {target.mention} is currently an **active Discord Server Booster**! Active boosters have permanent immunity from deletion.",
-                                ephemeral=True,
-                            )
-                except Exception:
-                    pass
+            is_boosting, _, had_err = await _check_user_active_booster(self.bot, str(target.id))
+            if is_boosting:
+                return await interaction.followup.send(
+                    f"❌ **Action Blocked**: {target.mention} is currently an **active Discord Server Booster**! Active boosters have permanent immunity from deletion.",
+                    ephemeral=True,
+                )
+            if had_err:
+                return await interaction.followup.send(
+                    f"⚠️ Could not verify live boost status for {target.mention} due to a temporary Discord API error. Please retry.",
+                    ephemeral=True,
+                )
 
         res = await panel_api.punish_booster_abuse(
             admin_discord_id=str(interaction.user.id),
@@ -1241,14 +1211,8 @@ class BoosterAbuseCog(commands.Cog):
             except Exception:
                 pass
 
-            booster_role = guild.premium_subscriber_role
             for m in guild.members:
-                is_booster = (
-                    m.premium_since is not None
-                    or (booster_role and booster_role in m.roles)
-                    or any(getattr(r, "is_premium_subscriber", lambda: False)() or r.name.lower() in ["server booster", "booster"] for r in m.roles)
-                )
-                if is_booster:
+                if _is_member_active_booster(m, guild):
                     did = str(m.id)
                     if did not in active_map:
                         since = m.premium_since
@@ -1304,6 +1268,9 @@ class BoosterAbuseCog(commands.Cog):
           !secure-ba <discord_id> -> Directly confirm and secure by Discord ID
         """
         if not is_ceo_or_owner(ctx.author, ctx.guild):
+            if not is_admin_or_staff(ctx.author, ctx.guild, self.bot):
+                await ctx.send("❌ Access Denied. This command is restricted to the CEO / Server Owner.", delete_after=8)
+                return
             target_id = extract_target_id(target) if target else None
             is_self = (target_id == str(ctx.author.id)) or (target and target.lower() in ["me", "myself", "self"])
             target_user = None
@@ -1429,8 +1396,10 @@ class BoosterAbuseCog(commands.Cog):
 
     @app_commands.command(
         name="secure-ba",
-        description="CEO: Review active boosters and confirm/secure their VM status",
+        description="CEO / Staff: Review active boosters and confirm/secure their VM status",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     @app_commands.describe(
         target="Specific user to verify and secure (leave empty to open interactive review)",
         approve_all_pending="Immediately approve and secure all pending boosters",
@@ -1443,6 +1412,12 @@ class BoosterAbuseCog(commands.Cog):
     ):
         """Slash command alias for !secure-ba."""
         if not is_ceo_or_owner(interaction.user, interaction.guild):
+            if not is_admin_or_staff(interaction.user, interaction.guild, self.bot):
+                await interaction.response.send_message(
+                    "❌ **Access Denied.** `/secure-ba` is restricted to the CEO / Server Owner.",
+                    ephemeral=True,
+                )
+                return
             is_self = bool(target and target.id == interaction.user.id)
             is_target_admin = is_admin_or_staff(target, interaction.guild, self.bot) if target else False
 
@@ -1492,7 +1467,7 @@ class BoosterAbuseCog(commands.Cog):
                 ephemeral=True
             )
 
-        await interaction.response.defer(ephemeral=False)
+        await interaction.response.defer(ephemeral=True)
 
         if target:
             res = await panel_api.secure_booster(
@@ -1508,29 +1483,25 @@ class BoosterAbuseCog(commands.Cog):
                 color=SUCCESS,
                 description=(
                     f"Successfully verified and secured {target.mention}:\n\n"
-                    f"• **Status:** Active Booster (Protected)\n"
+                    "• **Status:** Active Booster (Protected)\n"
                     f"• **VMs Unsuspended / Restored:** `{restored}`\n"
                     f"• **Confirmed by CEO:** {interaction.user.mention}"
                 ),
             )
-            await interaction.followup.send(embed=embed)
+            await interaction.followup.send(embed=embed, ephemeral=True)
 
-            try:
-                dm_embed = discord.Embed(
-                    title="🛡️ Vertex Host // Booster Verified & VM Secured",
-                    color=SUCCESS,
-                    description=(
-                        "Hello,\n\n"
-                        "Your Discord Server Booster status has been **verified and secured** by the CEO.\n\n"
-                        "• **Cloud Instances:** Fully active and protected.\n"
-                        "• Any suspensions have been lifted.\n\n"
-                        "Thank you for supporting Vertex Host!"
-                    ),
-                )
-                await target.send(embed=dm_embed)
-            except Exception:
-                pass
-
+            dm_embed = discord.Embed(
+                title="🛡️ Vertex Host // Booster Verified & VM Secured",
+                color=SUCCESS,
+                description=(
+                    "Hello,\n\n"
+                    "Your Discord Server Booster status has been **verified and secured** by the CEO.\n\n"
+                    "• **Cloud Instances:** Fully active and protected.\n"
+                    "• Any suspensions have been lifted.\n\n"
+                    "Thank you for supporting Vertex Host!"
+                ),
+            )
+            await _send_dm_safe(self.bot, target.id, dm_embed)
             await send_audit_log(self.bot, embed)
             return
 
@@ -1551,19 +1522,19 @@ class BoosterAbuseCog(commands.Cog):
                     f"CEO {interaction.user.mention} approved all pending boosters:\n\n"
                     f"• **Total Boosters Secured:** `{total}`\n"
                     f"• **VMs Unsuspended / Restored:** `{restored}`\n"
-                    f"• **Status:** Active Immunity Applied"
+                    "• **Status:** Active Immunity Applied"
                 ),
             )
-            await interaction.followup.send(embed=embed)
+            await interaction.followup.send(embed=embed, ephemeral=True)
             await send_audit_log(self.bot, embed)
             return
 
         boosters = await self.get_all_guild_boosters()
         if not boosters:
-            return await interaction.followup.send("ℹ️ No active boosters were found on the connected Discord server(s).")
+            return await interaction.followup.send("ℹ️ No active boosters were found on the connected Discord server(s).", ephemeral=True)
 
         view = SecureBaView(boosters=boosters, admin=interaction.user, bot=self.bot)
-        await interaction.followup.send(embed=view.build_embed(), view=view)
+        view.message = await interaction.followup.send(embed=view.build_embed(), view=view, ephemeral=True, wait=True)
 
 
 async def setup(bot: commands.Bot):

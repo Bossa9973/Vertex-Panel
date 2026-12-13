@@ -5366,7 +5366,20 @@ class BotApiController extends Controller
             'vmid'              => 'required|integer|min:100|max:999999999',
             'target_user_id'    => 'nullable|integer|exists:users,id',
             'target_discord_id' => 'nullable|string|max:32',
+            'target_email'      => 'nullable|email|max:191',
         ]);
+
+        if (empty($validated['target_user_id']) && !empty($validated['target_email'])) {
+            $emailUser = User::where('email', trim((string) $validated['target_email']))->first();
+            if (!$emailUser) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "No panel user found matching email: {$validated['target_email']}",
+                ], 404);
+            }
+            $validated['target_user_id'] = $emailUser->id;
+        }
+        unset($validated['target_email']);
 
         /** @var \Convoy\Services\Servers\ServerAdoptionService $adoptionService */
         $adoptionService = app(\Convoy\Services\Servers\ServerAdoptionService::class);
@@ -5404,6 +5417,7 @@ class BotApiController extends Controller
             'vmid'               => 'required|integer|min:100|max:999999999',
             'target_user_id'     => 'nullable|integer|exists:users,id',
             'target_discord_id'  => 'nullable|string|max:32',
+            'target_email'       => 'nullable|email|max:191',
             'name'               => 'nullable|string|max:191',
             'hostname'           => 'nullable|string|max:191',
             'plan_tier'          => 'nullable|string|in:free,paid',
@@ -5413,6 +5427,18 @@ class BotApiController extends Controller
             'override_quota'     => 'nullable|boolean',
             'description'        => 'nullable|string|max:255',
         ]);
+
+        if (empty($validated['target_user_id']) && !empty($validated['target_email'])) {
+            $emailUser = User::where('email', trim((string) $validated['target_email']))->first();
+            if (!$emailUser) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "No panel user found matching email: {$validated['target_email']}",
+                ], 404);
+            }
+            $validated['target_user_id'] = $emailUser->id;
+        }
+        unset($validated['target_email']);
 
         $ceoUser = User::where('discord_id', $adminDiscordId)->first() ?? User::find(1);
         if (!$ceoUser) {
@@ -6793,10 +6819,11 @@ class BotApiController extends Controller
 
     /**
      * POST /api/bot/staff/ticket-reward
-     * Issues the anti-abuse verified 25 BOLTs reward for staff resolving a ticket.
+     * Issues anti-abuse verified BOLTs reward for staff resolving a ticket.
      * Quality Gates & Limits:
-     * - Flat 25 BOLTs per verified resolved ticket.
-     * - Daily cap: Max 300 BOLTs / 12 tickets per day per staff member.
+     * - Baseline 25 BOLTs (or 50% = 12.50 BOLTs on staff_closed, topped up on rating_topup).
+     * - Star curve: 1★=22 (-3), 2★=23 (-2), 3★=25 (0), 4★=27 (+2), 5★=30 (+5).
+     * - Daily cap: Max 300 BOLTs (clamped on remainder) / 12 tickets per day per staff member.
      * - Cannot reward staff on their own ticket (staff_discord_id !== ticket_creator_id).
      * - Cannot reward tickets created by fellow root admins / staff members (anti-collusion).
      * - Cannot double-reward the same ticket channel ID.
@@ -6810,7 +6837,7 @@ class BotApiController extends Controller
             'staff_discord_id'       => 'required|string|max:32',
             'ticket_channel_id'      => 'required|string|max:64',
             'ticket_creator_id'      => 'required|string|max:32',
-            'resolution_type'        => 'nullable|string|in:client_confirmed,grace_inactivity,staff_closed',
+            'resolution_type'        => 'nullable|string|in:client_confirmed,grace_inactivity,staff_closed,rating_topup',
             'claimed_by_discord_id'  => 'nullable|string|max:32',
             'audit_summary'          => 'nullable|string|max:255',
             'ai_audit_verdict'       => 'nullable|string|in:PASS,FAIL',
@@ -6839,21 +6866,33 @@ class BotApiController extends Controller
             ], 422);
         }
 
-        // Base reward: 25 BOLTs
-        // Star Rating Modifier: 1 star = -3, 2 star = +2, 3 star = 0, 4 star = +2, 5 star = +5
-        $rewardAmount = 25.00;
-        if ($ratingStars !== null) {
-            switch ($ratingStars) {
-                case 1: $rewardAmount = 22.00; break;
-                case 2: $rewardAmount = 27.00; break;
-                case 3: $rewardAmount = 25.00; break;
-                case 4: $rewardAmount = 27.00; break;
-                case 5: $rewardAmount = 30.00; break;
-            }
+        // Base reward: 25 BOLTs (or 50% = 12.50 on staff_closed)
+        // Star Rating Scale: 1★ = 22 (-3), 2★ = 23 (-2), 3★ = 25 (0), 4★ = 27 (+2), 5★ = 30 (+5)
+        $starTargets = [
+            1 => 22.00,
+            2 => 23.00,
+            3 => 25.00,
+            4 => 27.00,
+            5 => 30.00,
+        ];
+
+        $isTopUp = $resolutionType === 'rating_topup';
+        if ($isTopUp && $ratingStars === null) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Rating top-up requires rating_stars (1 to 5).',
+            ], 422);
         }
 
-        $maxDailyBolts       = 300.00;
-        $maxDailyTickets     = 12;
+        $targetAmount = 25.00;
+        if ($resolutionType === 'staff_closed') {
+            $targetAmount = 12.50;
+        } elseif ($ratingStars !== null) {
+            $targetAmount = $starTargets[$ratingStars] ?? 25.00;
+        }
+
+        $maxDailyBolts   = 300.00;
+        $maxDailyTickets = 12;
 
         // 1. Staff cannot reward themselves on their own ticket
         if ($staffDiscordId === $ticketCreatorId) {
@@ -6882,17 +6921,45 @@ class BotApiController extends Controller
             ], 403);
         }
 
-        // 4. Double-claim prevention: Check if this ticket was already rewarded
-        $referenceId = 'TICKET-' . $ticketChannelId;
-        $alreadyRewarded = DB::table('credit_transactions')
-            ->where('reference_id', $referenceId)
-            ->exists();
+        $baseReferenceId = 'TICKET-' . $ticketChannelId;
+        $referenceId     = $isTopUp ? ($baseReferenceId . '-RATING') : $baseReferenceId;
 
-        if ($alreadyRewarded) {
-            return response()->json([
-                'ok'    => false,
-                'error' => "Ticket #{$ticketChannelId} has already been awarded.",
-            ], 409);
+        // 4. Double-claim / Stage verification
+        $baseTx = DB::table('credit_transactions')
+            ->where('reference_id', $baseReferenceId)
+            ->first();
+
+        if ($isTopUp) {
+            if (!$baseTx || (int) $baseTx->user_id !== (int) $staffUser->id) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "No initial staff_closed payout found for Ticket #{$ticketChannelId} to top up.",
+                ], 404);
+            }
+            if (!str_contains((string) ($baseTx->description ?? ''), 'staff_closed')) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "Ticket #{$ticketChannelId} already received a full single-stage reward.",
+                ], 409);
+            }
+            $ratingAlreadyPaid = DB::table('credit_transactions')
+                ->where('reference_id', $referenceId)
+                ->exists();
+            if ($ratingAlreadyPaid) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "Ticket #{$ticketChannelId} rating top-up has already been awarded.",
+                ], 409);
+            }
+            $rewardAmount = round(max(0.0, $targetAmount - (float) $baseTx->amount), 2);
+        } else {
+            if ($baseTx) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "Ticket #{$ticketChannelId} has already been awarded.",
+                ], 409);
+            }
+            $rewardAmount = $targetAmount;
         }
 
         // 5. Daily cap check (start of day UTC / local server time)
@@ -6903,10 +6970,12 @@ class BotApiController extends Controller
             ->where('created_at', '>=', $todayStart)
             ->get();
 
-        $dailyCount = $dailyTransactions->count();
-        $dailyEarned = (float) $dailyTransactions->sum('amount');
+        $dailyCount = $dailyTransactions
+            ->filter(fn ($tx) => !str_ends_with((string) ($tx->reference_id ?? ''), '-RATING'))
+            ->count();
+        $dailyEarned = round((float) $dailyTransactions->sum('amount'), 2);
 
-        if ($dailyCount >= $maxDailyTickets || ($dailyEarned + $rewardAmount) > $maxDailyBolts) {
+        if (!$isTopUp && $dailyCount >= $maxDailyTickets) {
             return response()->json([
                 'ok'           => false,
                 'error'        => "Daily staff ticket reward cap reached ({$dailyEarned}/{$maxDailyBolts} BOLTs, {$dailyCount}/{$maxDailyTickets} tickets today). Great work! Rewards will reset tomorrow.",
@@ -6916,41 +6985,63 @@ class BotApiController extends Controller
             ], 429);
         }
 
-        // 6. Anti-collusion cooldown: Only 1 reward from the same ticket creator per 24 hours
-        $twentyFourHoursAgo = Carbon::now()->subHours(24);
-        $recentWithSameUser = DB::table('activity_log')
-            ->where('description', 'like', "%Staff <@{$staffDiscordId}> earned 25 BOLTs for resolving ticket%")
-            ->where('created_at', '>=', $twentyFourHoursAgo)
-            ->get()
-            ->filter(function ($act) use ($ticketCreatorId) {
-                $props = is_string($act->properties) ? json_decode($act->properties, true) : (array) $act->properties;
-                return isset($props['ticket_creator_id']) && (string) $props['ticket_creator_id'] === (string) $ticketCreatorId;
-            });
-
-        if ($recentWithSameUser->isNotEmpty()) {
+        $dailyRemaining = round(max(0.0, $maxDailyBolts - $dailyEarned), 2);
+        if ($dailyRemaining <= 0) {
             return response()->json([
-                'ok'    => false,
-                'error' => "Anti-collusion cooldown: You have already earned a ticket resolution reward from this client within the last 24 hours.",
+                'ok'           => false,
+                'error'        => "Daily staff ticket reward cap reached ({$dailyEarned}/{$maxDailyBolts} BOLTs, {$dailyCount}/{$maxDailyTickets} tickets today). Great work! Rewards will reset tomorrow.",
+                'daily_earned' => $dailyEarned,
+                'daily_count'  => $dailyCount,
+                'daily_cap'    => $maxDailyBolts,
             ], 429);
+        }
+
+        // Clamp payout cleanly to the remaining daily allowance (e.g. 275 + 30 -> 25)
+        $rewardAmount = round(min($rewardAmount, $dailyRemaining), 2);
+
+        // 6. Anti-collusion cooldown: Only 1 reward from the same ticket creator per 24 hours (skip on Stage 2 rating_topup)
+        if (!$isTopUp) {
+            $twentyFourHoursAgo = Carbon::now()->subHours(24);
+            $recentWithSameUser = DB::table('activity_log')
+                ->where('description', 'like', "%Staff <@{$staffDiscordId}> earned %")
+                ->where('created_at', '>=', $twentyFourHoursAgo)
+                ->get()
+                ->filter(function ($act) use ($ticketCreatorId, $staffDiscordId) {
+                    $props = is_string($act->properties) ? json_decode($act->properties, true) : (array) $act->properties;
+                    return isset($props['ticket_creator_id'])
+                        && (string) $props['ticket_creator_id'] === (string) $ticketCreatorId
+                        && (!isset($props['staff_discord_id']) || (string) $props['staff_discord_id'] === (string) $staffDiscordId);
+                });
+
+            if ($recentWithSameUser->isNotEmpty()) {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "Anti-collusion cooldown: You have already earned a ticket resolution reward from this client within the last 24 hours.",
+                ], 429);
+            }
         }
 
         // 7. Calculate new balance & hard cap check (8000 BOLTs max)
         $oldBalance = round((float) ($staffUser->credits ?? 0), 2);
-        $newBalance = round($oldBalance + $rewardAmount, 2);
-
-        if ($newBalance > 8000) {
+        $balanceRoom = round(max(0.0, 8000.00 - $oldBalance), 2);
+        if ($balanceRoom <= 0) {
             return response()->json([
                 'ok'    => false,
-                'error' => "Cannot award ticket reward: Resulting balance ({$newBalance} BOLTs) would exceed the 8,000 BOLTs hard cap.",
+                'error' => "Cannot award ticket reward: Current balance ({$oldBalance} BOLTs) has reached the 8,000 BOLTs hard cap.",
             ], 422);
         }
+        $rewardAmount = round(min($rewardAmount, $balanceRoom), 2);
+        $newBalance   = round($oldBalance + $rewardAmount, 2);
 
-        // 8. Execute transactional credit
+        $resultingDailyCount  = $isTopUp ? $dailyCount : ($dailyCount + 1);
+        $resultingDailyEarned = round($dailyEarned + $rewardAmount, 2);
+        $totalTicketAwarded   = $isTopUp ? round((float) $baseTx->amount + $rewardAmount, 2) : $rewardAmount;
+
+        // 8. Execute transactional credit with row lock to eliminate concurrent double-credit races
         try {
             DB::transaction(function () use (
                 $staffUser,
                 $rewardAmount,
-                $newBalance,
                 $referenceId,
                 $staffDiscordId,
                 $ticketChannelId,
@@ -6958,13 +7049,25 @@ class BotApiController extends Controller
                 $resolutionType,
                 $claimedByDiscordId,
                 $auditSummary,
-                $dailyEarned,
-                $dailyCount,
+                $resultingDailyEarned,
+                $resultingDailyCount,
                 $ratingStars,
                 $aiAuditScore,
                 $aiAuditVerdict,
-                $aiReasoning
+                $aiReasoning,
+                $isTopUp,
+                $totalTicketAwarded,
+                &$newBalance
             ) {
+                $lockedUser = DB::table('users')->where('id', $staffUser->id)->lockForUpdate()->first();
+                $existsInsideTx = DB::table('credit_transactions')->where('reference_id', $referenceId)->exists();
+                if ($existsInsideTx) {
+                    throw new \RuntimeException('DUPLICATE_REFERENCE');
+                }
+
+                $lockedBalance = round((float) ($lockedUser->credits ?? 0), 2);
+                $newBalance    = round(min(8000.00, $lockedBalance + $rewardAmount), 2);
+
                 DB::table('users')->where('id', $staffUser->id)->update(['credits' => $newBalance]);
 
                 $ratingText = $ratingStars ? " ({$ratingStars}★)" : "";
@@ -6985,17 +7088,25 @@ class BotApiController extends Controller
 
                 // Sync bolts_awarded, rating_stars, ai_audit_verdict into support_tickets table
                 try {
-                    DB::table('support_tickets')->where('ticket_channel_id', $ticketChannelId)->update([
-                        'bolts_awarded'      => $rewardAmount,
-                        'rating_stars'       => $ratingStars,
-                        'ai_audit_verdict'   => $aiAuditVerdict ?: 'PASS',
-                        'ai_audit_score'     => $aiAuditScore,
-                        'ai_audit_reasoning' => $aiReasoning,
-                        'status'             => 'closed',
-                        'closed_at'          => now(),
-                        'closed_by_discord_id' => $staffDiscordId,
-                        'updated_at'         => now(),
-                    ]);
+                    if ($isTopUp) {
+                        DB::table('support_tickets')->where('ticket_channel_id', $ticketChannelId)->update([
+                            'bolts_awarded' => $totalTicketAwarded,
+                            'rating_stars'  => $ratingStars,
+                            'updated_at'    => now(),
+                        ]);
+                    } else {
+                        DB::table('support_tickets')->where('ticket_channel_id', $ticketChannelId)->update([
+                            'bolts_awarded'        => $rewardAmount,
+                            'rating_stars'         => $ratingStars,
+                            'ai_audit_verdict'     => $aiAuditVerdict ?: 'PASS',
+                            'ai_audit_score'       => $aiAuditScore,
+                            'ai_audit_reasoning'   => $aiReasoning,
+                            'status'               => 'closed',
+                            'closed_at'            => now(),
+                            'closed_by_discord_id' => $staffDiscordId,
+                            'updated_at'           => now(),
+                        ]);
+                    }
                 } catch (\Throwable) {}
 
                 try {
@@ -7010,17 +7121,29 @@ class BotApiController extends Controller
                             'claimed_by_discord_id' => $claimedByDiscordId ?: null,
                             'audit_summary'         => $auditSummary ?: null,
                             'reward_amount'         => $rewardAmount,
+                            'total_ticket_awarded'  => $totalTicketAwarded,
                             'rating_stars'          => $ratingStars,
                             'ai_audit_score'        => $aiAuditScore,
                             'ai_audit_verdict'      => $aiAuditVerdict ?: 'PASS',
                             'new_balance'           => $newBalance,
-                            'daily_earned'          => $dailyEarned + $rewardAmount,
-                            'daily_count'           => $dailyCount + 1,
+                            'daily_earned'          => $resultingDailyEarned,
+                            'daily_count'           => $resultingDailyCount,
                         ])
                         ->withRequestMetadata()
                         ->log();
                 } catch (\Throwable $t) {}
             });
+        } catch (\RuntimeException $re) {
+            if ($re->getMessage() === 'DUPLICATE_REFERENCE') {
+                return response()->json([
+                    'ok'    => false,
+                    'error' => "Ticket #{$ticketChannelId} has already been awarded.",
+                ], 409);
+            }
+            return response()->json([
+                'ok'    => false,
+                'error' => $re->getMessage(),
+            ], 500);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("Failed to credit staff ticket reward: " . $e->getMessage(), ['exception' => $e]);
             return response()->json([
@@ -7030,17 +7153,18 @@ class BotApiController extends Controller
         }
 
         return response()->json([
-            'ok'               => true,
-            'awarded'          => $rewardAmount,
-            'rating_stars'     => $ratingStars,
-            'ai_audit_verdict' => $aiAuditVerdict ?: 'PASS',
-            'ai_audit_score'   => $aiAuditScore,
-            'new_balance'      => $newBalance,
-            'daily_earned'     => round($dailyEarned + $rewardAmount, 2),
-            'daily_count'      => $dailyCount + 1,
-            'daily_cap'        => $maxDailyBolts,
-            'max_tickets'      => $maxDailyTickets,
-            'reference_id'     => $referenceId,
+            'ok'                   => true,
+            'awarded'              => $rewardAmount,
+            'total_ticket_awarded' => $totalTicketAwarded,
+            'rating_stars'         => $ratingStars,
+            'ai_audit_verdict'     => $aiAuditVerdict ?: 'PASS',
+            'ai_audit_score'       => $aiAuditScore,
+            'new_balance'          => $newBalance,
+            'daily_earned'         => $resultingDailyEarned,
+            'daily_count'          => $resultingDailyCount,
+            'daily_cap'            => $maxDailyBolts,
+            'max_tickets'          => $maxDailyTickets,
+            'reference_id'         => $referenceId,
         ]);
     }
 
@@ -7073,9 +7197,9 @@ class BotApiController extends Controller
             ->get();
 
         $dailyEarned = (float) $dailyTransactions->sum('amount');
-        $dailyCount  = $dailyTransactions->count();
+        $dailyCount  = $dailyTransactions->filter(fn ($tx) => !str_ends_with((string) ($tx->reference_id ?? ''), '-RATING'))->count();
         $totalEarned = (float) $allTransactions->sum('amount');
-        $totalCount  = $allTransactions->count();
+        $totalCount  = $allTransactions->filter(fn ($tx) => !str_ends_with((string) ($tx->reference_id ?? ''), '-RATING'))->count();
 
         return response()->json([
             'ok'              => true,
@@ -7246,15 +7370,25 @@ class BotApiController extends Controller
      */
     public function markOwnerAlertSent(Request $request): JsonResponse
     {
-        $id = $request->input('id');
-        if ($id) {
-            DB::table('owner_security_alerts_queue')
-                ->where('id', $id)
-                ->update([
-                    'sent'       => true,
-                    'updated_at' => Carbon::now(),
-                ]);
+        $validated = $request->validate([
+            'id' => 'required|integer|min:1',
+        ]);
+        $id = (int) $validated['id'];
+
+        $exists = DB::table('owner_security_alerts_queue')->where('id', $id)->exists();
+        if (!$exists) {
+            return response()->json([
+                'ok'    => false,
+                'error' => 'Alert not found.',
+            ], 404);
         }
+
+        DB::table('owner_security_alerts_queue')
+            ->where('id', $id)
+            ->update([
+                'sent'       => true,
+                'updated_at' => Carbon::now(),
+            ]);
 
         return response()->json(['ok' => true]);
     }

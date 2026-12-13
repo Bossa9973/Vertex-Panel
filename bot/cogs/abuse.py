@@ -14,12 +14,15 @@ Features:
 from __future__ import annotations
 
 import asyncio
-from typing import Optional, Union
+from typing import Optional
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 import panel_api
+from utils.formatting import add_chunked_fields, safe_float, truncate_text
+from utils.permissions import is_admin, log_to_channel
+from utils.views import BaseSafeView
 
 ACCENT  = 0x5865F2
 SUCCESS = 0x57F287
@@ -45,17 +48,18 @@ def format_report_embed(abusers: list, title_prefix: str = "") -> discord.Embed:
     )
 
     for idx, a in enumerate(abusers[:12], start=1):
-        disc_mention = f"<@{a['discord_id']}>" if a.get("discord_id") else f"`{a['name']}`"
-        reasons_str = "\n".join(f"  • {r}" for r in a.get("reasons", []))
+        disc_mention = f"<@{a['discord_id']}>" if a.get("discord_id") else f"`{a.get('name', 'User')}`"
+        reasons_raw = "\n".join(f"  • {r}" for r in a.get("reasons", []))
+        reasons_str = truncate_text(reasons_raw, 500)
         balance_info = (
-            f"Balance: `{a['current_balance']:,.0f}` ➔ **Reset Target: `{a['legitimate_balance']:,.0f}` BOLTs** "
-            f"(`-{a['excess_balance']:,.0f}` excess)"
+            f"Balance: `{safe_float(a.get('current_balance')):,.0f}` ➔ **Reset Target: `{safe_float(a.get('legitimate_balance')):,.0f}` BOLTs** "
+            f"(`-{safe_float(a.get('excess_balance')):,.0f}` excess)"
         )
-        servers_info = f"VPS Servers: `{a['active_servers_count']}` active"
+        servers_info = f"VPS Servers: `{a.get('active_servers_count', 0)}` active"
 
         embed.add_field(
-            name=f"#{idx} {a.get('name', 'User')} ({disc_mention})",
-            value=f"{reasons_str}\n{balance_info}\n{servers_info}",
+            name=truncate_text(f"#{idx} {a.get('name', 'User')} ({disc_mention})", 256),
+            value=truncate_text(f"{reasons_str}\n{balance_info}\n{servers_info}", 1024),
             inline=False,
         )
 
@@ -67,7 +71,7 @@ def format_report_embed(abusers: list, title_prefix: str = "") -> discord.Embed:
     return embed
 
 
-class RemediationConfirmView(discord.ui.View):
+class RemediationConfirmView(BaseSafeView):
     """Confirmation view to execute instant wipe and balance reset."""
 
     def __init__(
@@ -75,11 +79,19 @@ class RemediationConfirmView(discord.ui.View):
         abuser: dict,
         admin: discord.User | discord.Member,
         target_channel: Optional[discord.TextChannel] = None,
+        parent_view: Optional["AbuseAuditView"] = None,
     ):
         super().__init__(timeout=180)
         self.abuser = abuser
         self.admin = admin
         self.target_channel = target_channel
+        self.parent_view = parent_view
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id:
+            await self.deny_interaction(interaction, "❌ Only the command admin can confirm remediation.")
+            return False
+        return True
 
     @discord.ui.button(label="⚡ Wipe VPS & Restore Balance", style=discord.ButtonStyle.danger, emoji="💥")
     async def confirm_remediation(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -91,15 +103,14 @@ class RemediationConfirmView(discord.ui.View):
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.disable_all()
         self.stop()
-        await interaction.response.send_message("Remediation cancelled.", ephemeral=True)
+        await interaction.response.edit_message(content="Remediation cancelled.", view=self)
 
     async def _execute(self, interaction: discord.Interaction, suspend_days: int = 0):
-        if interaction.user.id != self.admin.id:
-            return await interaction.response.send_message("Only the command admin can confirm.", ephemeral=True)
-
         await interaction.response.defer(ephemeral=True)
-        self.stop()
+        prev_states = self.snapshot_disabled_states()
+        self.disable_all()
 
         res = await panel_api.remediate_abuse(
             admin_discord_id=str(self.admin.id),
@@ -111,6 +122,7 @@ class RemediationConfirmView(discord.ui.View):
         )
 
         if not res.get("ok"):
+            self.restore_disabled_states(prev_states)
             err = res.get("error") or "Unknown remediation error."
             fail_embed = discord.Embed(
                 title="❌ Remediation Failed",
@@ -119,10 +131,20 @@ class RemediationConfirmView(discord.ui.View):
             )
             return await interaction.followup.send(embed=fail_embed, ephemeral=True)
 
+        self.stop()
+        try:
+            await interaction.edit_original_response(view=self)
+        except Exception:
+            pass
+
+        if self.parent_view is not None:
+            await self.parent_view.remove_abuser(self.abuser.get("user_id"))
+
         servers_wiped = res.get("servers_wiped", 0)
-        old_bal = res.get("old_balance", 0)
-        new_bal = res.get("new_balance", 0)
-        susp_text = f"• **Account Suspended:** `Yes (14 Days)` — cannot claim rewards or deploy VPS\n" if suspend_days > 0 else ""
+        old_bal = safe_float(res.get("old_balance", 0))
+        new_bal = safe_float(res.get("new_balance", 0))
+        day_label = f"{suspend_days} Day{'s' if suspend_days != 1 else ''}"
+        susp_text = f"• **Account Suspended:** `Yes ({day_label})` — cannot claim rewards or deploy VPS\n" if suspend_days > 0 else ""
 
         success_embed = discord.Embed(
             title="🛡️ Abuse Remediation Complete",
@@ -150,22 +172,32 @@ class RemediationConfirmView(discord.ui.View):
 
 
 class AbuserSelect(discord.ui.Select):
-    """Dropdown to select an abusive user for remediation."""
+    """Dropdown to select an abusive user for remediation (25 per page)."""
 
     def __init__(
         self,
         abusers: list,
         admin: discord.User | discord.Member,
         target_channel: Optional[discord.TextChannel] = None,
+        page: int = 0,
+        parent_view: Optional["AbuseAuditView"] = None,
     ):
         self.abusers_map = {str(a["user_id"]): a for a in abusers}
         self.admin = admin
         self.target_channel = target_channel
+        self.parent_view = parent_view
+
+        start = page * 25
+        page_slice = abusers[start:start + 25]
+        total_pages = max(1, (len(abusers) + 24) // 25)
 
         options = []
-        for a in abusers[:25]:
+        for a in page_slice:
             label = f"{a.get('name', 'User')} (ID #{a['user_id']})"[:100]
-            desc = f"Cur: {a['current_balance']:,.0f} -> Legit: {a['legitimate_balance']:,.0f} | {a['active_servers_count']} VPS"[:100]
+            desc = (
+                f"Cur: {safe_float(a.get('current_balance')):,.0f} -> "
+                f"Legit: {safe_float(a.get('legitimate_balance')):,.0f} | {a.get('active_servers_count', 0)} VPS"
+            )[:100]
             options.append(discord.SelectOption(
                 label=label,
                 value=str(a["user_id"]),
@@ -173,47 +205,55 @@ class AbuserSelect(discord.ui.Select):
                 emoji="⚠️",
             ))
 
+        placeholder = (
+            f"Select an abuser to inspect (Page {page + 1}/{total_pages})..."
+            if total_pages > 1
+            else "Select an abuser to inspect and remediate..."
+        )
         super().__init__(
-            placeholder="Select an abuser to inspect and remediate...",
+            placeholder=placeholder,
             min_values=1,
             max_values=1,
             options=options,
+            row=0,
         )
 
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
 
-        if interaction.user.id != self.admin.id:
-            return await interaction.followup.send("Only the command admin can take action.", ephemeral=True)
-
         selected_id = self.values[0]
         abuser = self.abusers_map.get(selected_id)
         if not abuser:
-            return await interaction.followup.send("User record not found.", ephemeral=True)
+            return await interaction.followup.send("User record not found (may already be remediated).", ephemeral=True)
 
-        reasons = "\n".join(f"• {r}" for r in abuser.get("reasons", []))
+        reasons = truncate_text("\n".join(f"• {r}" for r in abuser.get("reasons", [])), 1500)
         confirm_embed = discord.Embed(
-            title=f"⚠️ Inspect & Remediate: {abuser.get('name')}",
+            title=truncate_text(f"⚠️ Inspect & Remediate: {abuser.get('name')}", 256),
             color=WARNING,
             description=(
                 f"**User:** <@{abuser.get('discord_id')}> (`{abuser.get('email')}`)\n\n"
                 f"**Detected Violations:**\n{reasons}\n\n"
                 f"**Remediation Policy:**\n"
-                f"1. 💣 **Wipe all `{abuser.get('active_servers_count')}` active VPS instances** "
+                f"1. 💣 **Wipe all `{abuser.get('active_servers_count', 0)}` active VPS instances** "
                 f"immediately from Proxmox VE and delete from panel database.\n"
-                f"2. ⚖️ **Restore Balance** from `{abuser.get('current_balance'):,.2f}` ➔ "
-                f"**`{abuser.get('legitimate_balance'):,.2f}` BOLTs** (highest claimed reward, capped at 8k).\n"
+                f"2. ⚖️ **Restore Balance** from `{safe_float(abuser.get('current_balance')):,.2f}` ➔ "
+                f"**`{safe_float(abuser.get('legitimate_balance')):,.2f}` BOLTs** (highest claimed reward, capped at 8k).\n"
                 f"3. 🧹 **Prune duplicate claims** in the database.\n"
                 f"4. ⛔ **Optionally suspend user account** from earning or deploying servers.\n\n"
                 f"Choose a remediation action below:"
             ),
         )
 
-        view = RemediationConfirmView(abuser=abuser, admin=self.admin, target_channel=self.target_channel)
+        view = RemediationConfirmView(
+            abuser=abuser,
+            admin=self.admin,
+            target_channel=self.target_channel,
+            parent_view=self.parent_view,
+        )
         await interaction.followup.send(embed=confirm_embed, view=view, ephemeral=True)
 
 
-class BatchRemediationConfirmView(discord.ui.View):
+class BatchRemediationConfirmView(BaseSafeView):
     """Confirmation view to execute instant wipe and balance reset on ALL abusers at once."""
 
     def __init__(
@@ -229,13 +269,17 @@ class BatchRemediationConfirmView(discord.ui.View):
         self.suspend_days = suspend_days
         self.target_channel = target_channel
 
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id:
+            await self.deny_interaction(interaction, "❌ Only the command admin can confirm batch punishment.")
+            return False
+        return True
+
     @discord.ui.button(label="🔴 CONFIRM & PUNISH ALL NOW", style=discord.ButtonStyle.danger, emoji="💥")
     async def confirm_batch_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != self.admin.id:
-            return await interaction.response.send_message("Only the command admin can confirm batch punishment.", ephemeral=True)
-
         await interaction.response.defer(ephemeral=True)
-        self.stop()
+        prev_states = self.snapshot_disabled_states()
+        self.disable_all()
 
         res = await panel_api.remediate_all_abusers(
             admin_discord_id=str(self.admin.id),
@@ -244,6 +288,7 @@ class BatchRemediationConfirmView(discord.ui.View):
         )
 
         if not res.get("ok"):
+            self.restore_disabled_states(prev_states)
             err = res.get("error") or res.get("message") or "Unknown batch remediation error."
             fail_embed = discord.Embed(
                 title="❌ Batch Remediation Failed",
@@ -252,13 +297,19 @@ class BatchRemediationConfirmView(discord.ui.View):
             )
             return await interaction.followup.send(embed=fail_embed, ephemeral=True)
 
+        self.stop()
+        try:
+            await interaction.edit_original_response(view=self)
+        except Exception:
+            pass
+
         total_users = res.get("total_abusers", len(self.abusers))
         servers_wiped = res.get("servers_wiped", 0)
-        excess_revoked = res.get("total_excess_revoked", 0.0)
+        excess_revoked = safe_float(res.get("total_excess_revoked", 0.0))
         accounts_suspended = res.get("accounts_suspended", 0)
         remediated_users = res.get("remediated_users", [])
 
-        susp_line = f"• **Accounts Suspended (14d):** `{accounts_suspended}`\n" if self.suspend_days > 0 else ""
+        susp_line = f"• **Accounts Suspended ({self.suspend_days}d):** `{accounts_suspended}`\n" if self.suspend_days > 0 else ""
 
         success_embed = discord.Embed(
             title="🛡️ Batch Abuse Punishment Complete",
@@ -276,22 +327,15 @@ class BatchRemediationConfirmView(discord.ui.View):
 
         if remediated_users:
             user_lines = []
-            for item in remediated_users[:15]:
+            for item in remediated_users:
                 u = item.get("user") or item
                 u_name = u.get("name", "User")
                 u_disc = f"<@{u.get('discord_id')}>" if u.get("discord_id") else f"`{u_name}`"
                 wiped = item.get("servers_wiped", 0)
-                diff = abs(item.get("diff", 0.0))
+                diff = abs(safe_float(item.get("diff", 0.0)))
                 user_lines.append(f"• {u_disc}: Wiped `{wiped}` VPS | Revoked `-{diff:,.0f} BOLTs`")
 
-            if len(remediated_users) > 15:
-                user_lines.append(f"*...and {len(remediated_users) - 15} more account(s).*")
-
-            success_embed.add_field(
-                name="📋 Remediated Accounts",
-                value="\n".join(user_lines),
-                inline=False,
-            )
+            add_chunked_fields(success_embed, "📋 Remediated Accounts", user_lines, max_fields=6)
 
         success_embed.set_footer(text="Logged to abuser_records and activity_log audit.")
         await interaction.followup.send(embed=success_embed, ephemeral=True)
@@ -317,11 +361,12 @@ class BatchRemediationConfirmView(discord.ui.View):
 
     @discord.ui.button(label="❌ Cancel & Abort", style=discord.ButtonStyle.secondary)
     async def cancel_batch_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.disable_all()
         self.stop()
-        await interaction.response.send_message("Batch remediation cancelled.", ephemeral=True)
+        await interaction.response.edit_message(content="Batch remediation cancelled.", view=self)
 
 
-class AbuseAuditView(discord.ui.View):
+class AbuseAuditView(BaseSafeView):
     """Main interactive view for /listabuse and /listabusers."""
 
     def __init__(
@@ -329,14 +374,62 @@ class AbuseAuditView(discord.ui.View):
         abusers: list,
         admin: discord.User | discord.Member,
         target_channel: Optional[discord.TextChannel] = None,
+        already_published: bool = False,
     ):
         super().__init__(timeout=300)
-        self.abusers = abusers
+        self.abusers = list(abusers)
         self.admin = admin
         self.target_channel = target_channel
+        self.already_published = already_published
+        self.page = 0
+        self.select_item: Optional[AbuserSelect] = None
+        self._rebuild_select()
 
-        if abusers:
-            self.add_item(AbuserSelect(abusers=abusers, admin=admin, target_channel=target_channel))
+    def _total_pages(self) -> int:
+        return max(1, (len(self.abusers) + 24) // 25)
+
+    def _rebuild_select(self) -> None:
+        if self.select_item is not None:
+            self.remove_item(self.select_item)
+            self.select_item = None
+
+        total_pages = self._total_pages()
+        if self.page >= total_pages:
+            self.page = max(0, total_pages - 1)
+
+        if self.abusers:
+            self.select_item = AbuserSelect(
+                abusers=self.abusers,
+                admin=self.admin,
+                target_channel=self.target_channel,
+                page=self.page,
+                parent_view=self,
+            )
+            self.add_item(self.select_item)
+
+        has_abusers = len(self.abusers) > 0
+        self.punish_all_button.disabled = not has_abusers
+        self.punish_and_suspend_all_button.disabled = not has_abusers
+        self.prev_page_btn.disabled = (self.page <= 0)
+        self.next_page_btn.disabled = (self.page >= total_pages - 1)
+        if self.already_published:
+            self.publish_report.disabled = True
+            self.publish_report.label = "✅ Published to Channel"
+
+    async def remove_abuser(self, user_id) -> None:
+        self.abusers = [a for a in self.abusers if str(a.get("user_id")) != str(user_id)]
+        self._rebuild_select()
+        if self.message:
+            try:
+                await self.message.edit(embed=format_report_embed(self.abusers), view=self)
+            except Exception:
+                pass
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.admin.id:
+            await self.deny_interaction(interaction, "❌ Only the command admin can use these controls.")
+            return False
+        return True
 
     @discord.ui.button(
         label="⚡ Punish All Abusers (Wipe & Reset)",
@@ -357,34 +450,53 @@ class AbuseAuditView(discord.ui.View):
         await self._prompt_batch(interaction, suspend_days=14)
 
     @discord.ui.button(
+        label="◀ Prev",
+        style=discord.ButtonStyle.secondary,
+        row=2,
+    )
+    async def prev_page_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.page > 0:
+            self.page -= 1
+            self._rebuild_select()
+        await interaction.response.edit_message(view=self)
+
+    @discord.ui.button(
+        label="Next ▶",
+        style=discord.ButtonStyle.secondary,
+        row=2,
+    )
+    async def next_page_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.page < self._total_pages() - 1:
+            self.page += 1
+            self._rebuild_select()
+        await interaction.response.edit_message(view=self)
+
+    @discord.ui.button(
         label="📢 Publish Report to Channel",
         style=discord.ButtonStyle.primary,
         emoji="📢",
         row=2,
     )
     async def publish_report(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != self.admin.id:
-            return await interaction.response.send_message("Only the command admin can publish.", ephemeral=True)
-
+        await interaction.response.defer(ephemeral=True)
         embed = format_report_embed(self.abusers, title_prefix="[PUBLISHED AUDIT] ")
         try:
             target = self.target_channel or interaction.channel
             await target.send(embed=embed)
+            self.already_published = True
             button.disabled = True
-            await interaction.response.edit_message(view=self)
+            button.label = "✅ Published to Channel"
+            await interaction.edit_original_response(view=self)
             await interaction.followup.send(f"✅ Audit report published to {target.mention}!", ephemeral=True)
         except Exception as e:
-            await interaction.response.send_message(f"Failed to post to channel: {e}", ephemeral=True)
+            await interaction.followup.send(f"❌ Failed to post to channel: `{e}`", ephemeral=True)
 
     async def _prompt_batch(self, interaction: discord.Interaction, suspend_days: int = 0):
-        if interaction.user.id != self.admin.id:
-            return await interaction.response.send_message("Only the command admin can take batch action.", ephemeral=True)
-
         total_users = len(self.abusers)
         total_servers = sum(a.get("active_servers_count", 0) for a in self.abusers)
-        total_excess = sum(a.get("excess_balance", 0) for a in self.abusers)
+        total_excess = sum(safe_float(a.get("excess_balance", 0)) for a in self.abusers)
 
-        susp_note = "**YES (14 days lock)**" if suspend_days > 0 else "No"
+        susp_note = f"**YES ({suspend_days} days lock)**" if suspend_days > 0 else "No"
 
         confirm_embed = discord.Embed(
             title="⚠️ CONFIRM: Batch Punish All Detected Abusers",
@@ -422,12 +534,15 @@ class Abuse(commands.Cog):
     @app_commands.describe(
         channel="Optional text channel to publish the audit report into",
     )
-    @app_commands.default_permissions(administrator=True)
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def listabuse(
         self,
         interaction: discord.Interaction,
         channel: Optional[discord.TextChannel] = None,
     ) -> None:
+        if not is_admin(interaction):
+            return await interaction.response.send_message("❌ Admin privileges required.", ephemeral=True)
         await self._handle_listabuse(interaction, channel)
 
     @app_commands.command(
@@ -437,12 +552,15 @@ class Abuse(commands.Cog):
     @app_commands.describe(
         channel="Optional text channel to publish the audit report into",
     )
-    @app_commands.default_permissions(administrator=True)
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def listabusers(
         self,
         interaction: discord.Interaction,
         channel: Optional[discord.TextChannel] = None,
     ) -> None:
+        if not is_admin(interaction):
+            return await interaction.response.send_message("❌ Admin privileges required.", ephemeral=True)
         await self._handle_listabuse(interaction, channel)
 
     @app_commands.command(
@@ -453,13 +571,16 @@ class Abuse(commands.Cog):
         suspend="Also suspend all abusive accounts for 14 days (default: False)",
         channel="Optional text channel to publish enforcement audit into",
     )
-    @app_commands.default_permissions(administrator=True)
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def punish_all_abusers(
         self,
         interaction: discord.Interaction,
         suspend: bool = False,
         channel: Optional[discord.TextChannel] = None,
     ) -> None:
+        if not is_admin(interaction):
+            return await interaction.response.send_message("❌ Admin privileges required.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
 
         res = await panel_api.get_abuse_list()
@@ -537,21 +658,29 @@ class Abuse(commands.Cog):
 
         # If a channel was designated as argument, publish immediately
         published_msg = ""
+        auto_published = False
         if channel:
             try:
                 pub_embed = format_report_embed(abusers, title_prefix="[STAFF AUDIT] ")
                 await channel.send(embed=pub_embed)
                 published_msg = f"\n\n📢 *Audit report automatically published to {channel.mention}.*"
+                auto_published = True
             except Exception as e:
                 published_msg = f"\n\n⚠️ *Could not post to {channel.mention}: {e}*"
 
-        view = AbuseAuditView(abusers=abusers, admin=interaction.user, target_channel=channel)
-        await interaction.followup.send(
+        view = AbuseAuditView(
+            abusers=abusers,
+            admin=interaction.user,
+            target_channel=channel,
+            already_published=auto_published,
+        )
+        msg = await interaction.followup.send(
             content=f"Found **{len(abusers)}** user(s) with policy violations.{published_msg}",
             embed=report_embed,
             view=view,
             ephemeral=True,
         )
+        view.message = msg
 
     @app_commands.command(
         name="suspend",
@@ -559,17 +688,20 @@ class Abuse(commands.Cog):
     )
     @app_commands.describe(
         user="Discord user to suspend",
-        days="Duration of suspension in days (default: 14)",
+        days="Duration of suspension in days (1-365, default: 14)",
         reason="Reason for suspension",
     )
-    @app_commands.default_permissions(administrator=True)
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def suspend_cmd(
         self,
         interaction: discord.Interaction,
         user: discord.User,
-        days: int = 14,
+        days: app_commands.Range[int, 1, 365] = 14,
         reason: str = "Reward abuse and policy violation",
     ) -> None:
+        if not is_admin(interaction):
+            return await interaction.response.send_message("❌ Admin privileges required.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
 
         res = await panel_api.suspend_user(
@@ -596,6 +728,22 @@ class Abuse(commands.Cog):
             ),
         )
         await interaction.followup.send(embed=embed, ephemeral=True)
+        await log_to_channel(self.bot, embed)
+
+        try:
+            dm_embed = discord.Embed(
+                title="🔒 Account Suspended — Vertex Nodes",
+                color=DANGER,
+                description=(
+                    f"Your Vertex Nodes panel account has been suspended for **{days} day(s)**.\n\n"
+                    f"**Suspended Until:** `{until}`\n"
+                    f"**Reason:** {reason}\n"
+                    f"You are blocked from claiming BOLTs and deploying new VPS instances during this period."
+                ),
+            )
+            await user.send(embed=dm_embed)
+        except Exception:
+            pass
 
     @app_commands.command(
         name="unsuspend",
@@ -604,12 +752,15 @@ class Abuse(commands.Cog):
     @app_commands.describe(
         user="Discord user to unsuspend",
     )
-    @app_commands.default_permissions(administrator=True)
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def unsuspend_cmd(
         self,
         interaction: discord.Interaction,
         user: discord.User,
     ) -> None:
+        if not is_admin(interaction):
+            return await interaction.response.send_message("❌ Admin privileges required.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
 
         res = await panel_api.unsuspend_user(
@@ -631,6 +782,17 @@ class Abuse(commands.Cog):
             ),
         )
         await interaction.followup.send(embed=embed, ephemeral=True)
+        await log_to_channel(self.bot, embed)
+
+        try:
+            dm_embed = discord.Embed(
+                title="🔓 Account Unsuspended — Vertex Nodes",
+                color=SUCCESS,
+                description="Your Vertex Nodes panel suspension has been lifted. You can now claim eligible rewards and deploy servers.",
+            )
+            await user.send(embed=dm_embed)
+        except Exception:
+            pass
 
     @app_commands.command(
         name="abusers",
@@ -639,12 +801,15 @@ class Abuse(commands.Cog):
     @app_commands.describe(
         user="Optional user to filter",
     )
-    @app_commands.default_permissions(administrator=True)
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def abusers_cmd(
         self,
         interaction: discord.Interaction,
         user: Optional[discord.User] = None,
     ) -> None:
+        if not is_admin(interaction):
+            return await interaction.response.send_message("❌ Admin privileges required.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
 
         discord_id = str(user.id) if user else None
@@ -661,19 +826,22 @@ class Abuse(commands.Cog):
         embed = discord.Embed(
             title="📋 Abuser Records & History",
             color=WARNING,
-            description=f"Showing **{len(abusers)}** abuser record(s):",
+            description=f"Showing **{min(len(abusers), 15)}** of **{len(abusers)}** abuser record(s):",
         )
 
-        for a in abusers[:10]:
+        for a in abusers[:15]:
             susp = f"🔒 Suspended until `{a.get('suspended_until')}`" if a.get("is_suspended") else "🟢 Active"
-            reasons = ", ".join(a.get("reasons", []))[:100]
+            reasons = truncate_text(", ".join(a.get("reasons", [])) or "N/A", 200)
+            old_b = safe_float(a.get("old_balance"))
+            new_b = safe_float(a.get("new_balance"))
             embed.add_field(
-                name=f"{a.get('username')} (<@{a.get('discord_id')}>)",
-                value=(
+                name=truncate_text(f"{a.get('username', 'User')} (<@{a.get('discord_id')}>)", 256),
+                value=truncate_text(
                     f"**Status:** `{a.get('status')}` | {susp}\n"
-                    f"**Balance:** `{a.get('old_balance'):,.0f}` ➔ `{a.get('new_balance'):,.0f}` BOLTs\n"
-                    f"**Servers Wiped:** `{a.get('servers_wiped')}`\n"
-                    f"**Reasons:** *{reasons}*"
+                    f"**Balance:** `{old_b:,.0f}` ➔ `{new_b:,.0f}` BOLTs\n"
+                    f"**Servers Wiped:** `{a.get('servers_wiped', 0)}`\n"
+                    f"**Reasons:** *{reasons}*",
+                    1024,
                 ),
                 inline=False,
             )

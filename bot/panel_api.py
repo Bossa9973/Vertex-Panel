@@ -9,32 +9,44 @@ The bot sends:  Authorization: Bot <BOT_API_SECRET>
 
 from __future__ import annotations
 
-import os
 import asyncio
+from typing import Any, Optional
 import httpx
-from dotenv import load_dotenv
 
-load_dotenv()
+import config
 
-PANEL_URL     = os.getenv("PANEL_URL", "http://localhost:8000").rstrip("/")
-BOT_SECRET    = os.getenv("BOT_API_SECRET", "")
-BASE_URL      = f"{PANEL_URL}/api/bot"
+PANEL_URL  = config.PANEL_URL
+BOT_SECRET = config.BOT_API_SECRET
+BASE_URL   = f"{PANEL_URL}/api/bot"
 
 def _headers() -> dict:
     return {
-        "Authorization": f"Bot {BOT_SECRET}",
+        "Authorization": f"Bot {config.BOT_API_SECRET}",
         "Accept":        "application/json",
         "Content-Type":  "application/json",
     }
 
-_client: httpx.AsyncClient | None = None
+_client: Optional[httpx.AsyncClient] = None
 
 def _get_client() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
         limits = httpx.Limits(max_keepalive_connections=50, max_connections=200, keepalive_expiry=30.0)
-        _client = httpx.AsyncClient(timeout=10.0, limits=limits, verify=False, follow_redirects=True)
+        _client = httpx.AsyncClient(
+            timeout=10.0,
+            limits=limits,
+            verify=config.PANEL_SSL_VERIFY,
+            follow_redirects=True,
+        )
     return _client
+
+
+async def close_client() -> None:
+    """Close the shared httpx.AsyncClient cleanly on bot shutdown."""
+    global _client
+    if _client is not None and not _client.is_closed:
+        await _client.aclose()
+        _client = None
 
 async def _post(path: str, payload: dict, timeout: float = 15.0) -> dict:
     """POST to the panel bot API. Returns the JSON response or raises on error."""
@@ -58,11 +70,11 @@ async def _post(path: str, payload: dict, timeout: float = 15.0) -> dict:
         raise Exception(err_msg)
     return r.json()
 
-async def _get(path: str, timeout: float = 15.0) -> dict:
+async def _get(path: str, timeout: float = 15.0, params: Optional[dict[str, Any]] = None) -> dict:
     """GET from the panel bot API. Returns the JSON response or raises on error."""
     client = _get_client()
     try:
-        r = await client.get(f"{BASE_URL}{path}", headers=_headers(), timeout=timeout)
+        r = await client.get(f"{BASE_URL}{path}", headers=_headers(), params=params, timeout=timeout)
     except httpx.TimeoutException:
         raise Exception(f"Connection to {BASE_URL}{path} timed out after {timeout}s (check PANEL_URL in bot/.env)")
     except httpx.ConnectError as ce:
@@ -82,12 +94,14 @@ async def _get(path: str, timeout: float = 15.0) -> dict:
 
 # ─── Stats tracking ───────────────────────────────────────────────────────────
 
-async def add_message(discord_id: str, amount: int = 1) -> None:
-    """Increment the message counter for a Discord user."""
+async def add_message(discord_id: str, amount: int = 1) -> bool:
+    """Increment the message counter for a Discord user. Returns True on success."""
     try:
-        await _post("/stats/message", {"discord_id": discord_id, "amount": amount}, timeout=15.0)
+        res = await _post("/stats/message", {"discord_id": discord_id, "amount": amount}, timeout=15.0)
+        return bool(res.get("ok", True))
     except Exception as e:
         print(f"[panel_api] add_message failed for {discord_id}: {e}")
+        return False
 
 async def add_boost(discord_id: str, guild_boost_count: int | None = None) -> dict:
     """Increment the boost counter for a Discord user and process 2X bonuses."""
@@ -103,10 +117,13 @@ async def add_boost(discord_id: str, guild_boost_count: int | None = None) -> di
 async def get_stats(discord_id: str) -> dict:
     """Fetch aggregated stats for a Discord user."""
     try:
-        return await _get(f"/stats/{discord_id}")
+        res = await _get(f"/stats/{discord_id}")
+        if "ok" not in res:
+            res["ok"] = True
+        return res
     except Exception as e:
         print(f"[panel_api] get_stats failed for {discord_id}: {e}")
-        return {"messages": 0, "boosts": 0, "joined": 0, "left": 0, "fake": 0, "valid": 0}
+        return {"ok": False, "error": str(e), "messages": 0, "boosts": 0, "joined": 0, "left": 0, "fake": 0, "valid": 0}
 
 # ─── 2X Multiplier Event System ───────────────────────────────────────────────
 
@@ -176,12 +193,14 @@ async def add_invited_user(discord_id: str, inviter_id: str, is_fake: bool, guil
         print(f"[panel_api] add_invited_user failed: {e}")
         return {"ok": False}
 
-async def update_invited_user_status(discord_id: str, status: str) -> None:
+async def update_invited_user_status(discord_id: str, status: str) -> bool:
     """Mark a user as having left (status='left')."""
     try:
-        await _post("/invite/leave", {"discord_id": discord_id})
+        res = await _post("/invite/leave", {"discord_id": discord_id, "status": status})
+        return bool(res.get("ok", True))
     except Exception as e:
         print(f"[panel_api] update_invited_user_status failed: {e}")
+        return False
 
 # ─── Admin operations ─────────────────────────────────────────────────────────
 
@@ -387,17 +406,22 @@ async def poll_pterodactyl_dm_queue() -> list:
     """
     try:
         result = await _get("/ptero-dm-queue")
+        if result.get("ok") is False:
+            print(f"[panel_api] poll_pterodactyl_dm_queue returned error: {result.get('error')}")
+            return []
         return result.get("pending", [])
     except Exception as e:
         print(f"[panel_api] poll_pterodactyl_dm_queue failed: {e}")
         return []
 
-async def mark_pterodactyl_dm_sent(queue_id: int) -> None:
+async def mark_pterodactyl_dm_sent(queue_id: int) -> bool:
     """Mark a queued Pterodactyl DM as sent so it isn't re-delivered."""
     try:
-        await _post("/ptero-dm-queue/mark-sent", {"id": queue_id})
+        res = await _post("/ptero-dm-queue/mark-sent", {"id": queue_id})
+        return bool(res.get("ok", True))
     except Exception as e:
         print(f"[panel_api] mark_pterodactyl_dm_sent failed for id {queue_id}: {e}")
+        return False
 
 # ─── Server Actions & Controls ────────────────────────────────────────────────
 
@@ -467,6 +491,29 @@ async def get_nodes() -> list:
         print(f"[panel_api] get_nodes fallback /relocation-nodes failed: {ex2}")
 
     return []
+
+
+async def get_nodes_detailed() -> dict:
+    """Fetch Proxmox nodes with explicit ok/error status so callers can surface API outages."""
+    errors = []
+    try:
+        data = await _get("/nodes")
+        nodes = data.get("data", [])
+        if nodes or data.get("ok") is True:
+            return {"ok": True, "nodes": nodes}
+    except Exception as e:
+        errors.append(str(e))
+
+    try:
+        res = await _get("/relocation-nodes?include_all=1")
+        if res.get("ok"):
+            nodes = res.get("nodes", [])
+            return {"ok": True, "nodes": [{"id": n["id"], "name": n.get("name", f"Node #{n['id']}")} for n in nodes]}
+        errors.append(res.get("error", "Unknown error"))
+    except Exception as ex2:
+        errors.append(str(ex2))
+
+    return {"ok": False, "nodes": [], "error": "; ".join(errors) or "Unable to fetch nodes from panel."}
 
 async def trigger_backups(
     *,
@@ -568,15 +615,24 @@ async def remediate_all_abusers(
             "wipe_servers": wipe_servers,
             "suspend_days": suspend_days,
         }
-        res = await _post("/admin/abuse-remediate-all", payload, timeout=120.0)
+        res = await _post("/admin/abuse-remediate-all", payload, timeout=180.0)
         if res.get("ok"):
             return res
-        print(f"[panel_api] remediate_all_abusers endpoint returned error: {res.get('error')}, falling back to per-user loop")
+        # Do not silently re-run batch on non-404/non-missing-endpoint errors
+        return res
     except Exception as e:
+        err_str = str(e)
+        if "timed out" in err_str.lower():
+            return {
+                "ok": False,
+                "error": f"Batch remediation timed out while panel was processing ({err_str}). Re-check /listabuse before retrying to avoid duplicates.",
+            }
         print(f"[panel_api] remediate_all_abusers failed ({e}), falling back to per-user loop")
 
-    # Fallback to fetching abuse list and calling remediate_abuse per user
+    # Fallback only if endpoint connection failed / unavailable
     abuse_data = await get_abuse_list()
+    if not abuse_data.get("ok", True) and not abuse_data.get("abusers"):
+        return {"ok": False, "error": abuse_data.get("error", "Failed to load abuse list")}
     abusers = abuse_data.get("abusers", [])
     if not abusers:
         return {
@@ -586,6 +642,7 @@ async def remediate_all_abusers(
             "total_excess_revoked": 0.0,
             "accounts_suspended": 0,
             "remediated_users": [],
+            "failed_users": [],
             "message": "No abusive accounts found.",
         }
 
@@ -593,6 +650,7 @@ async def remediate_all_abusers(
     total_revoked = 0.0
     total_suspended = 0
     results = []
+    failed_users = []
 
     for a in abusers:
         r = await remediate_abuse(
@@ -613,29 +671,35 @@ async def remediate_all_abusers(
             if suspend_days > 0:
                 total_suspended += 1
             results.append(r)
+        else:
+            failed_users.append({"user_id": a.get("user_id"), "discord_id": a.get("discord_id"), "error": r.get("error", "Unknown error")})
         await asyncio.sleep(0.1)
 
     return {
-        "ok": True,
+        "ok": len(results) > 0 or len(failed_users) == 0,
         "total_abusers": len(results),
         "servers_wiped": total_servers,
         "total_excess_revoked": round(total_revoked, 2),
         "accounts_suspended": total_suspended,
         "remediated_users": results,
-        "message": f"Remediated {len(results)} accounts, wiped {total_servers} VPS instances, and revoked {total_revoked:,.2f} BOLTs.",
+        "failed_users": failed_users,
+        "message": (
+            f"Remediated {len(results)}/{len(abusers)} accounts, wiped {total_servers} VPS instances, "
+            f"and revoked {total_revoked:,.2f} BOLTs."
+            + (f" ({len(failed_users)} failed)" if failed_users else "")
+        ),
     }
 
 
 async def get_abusers(discord_id: str | None = None, user_id: int | None = None) -> dict:
     """Fetch saved abusers list and history (for AI support bot and dashboard)."""
     try:
-        params = []
+        params: dict[str, Any] = {}
         if discord_id:
-            params.append(f"discord_id={discord_id}")
-        if user_id:
-            params.append(f"user_id={user_id}")
-        query = f"?{'&'.join(params)}" if params else ""
-        return await _get(f"/admin/abusers{query}", timeout=20.0)
+            params["discord_id"] = str(discord_id).strip()
+        if user_id is not None:
+            params["user_id"] = int(user_id)
+        return await _get("/admin/abusers", timeout=20.0, params=params or None)
     except Exception as e:
         print(f"[panel_api] get_abusers failed: {e}")
         return {"ok": False, "error": str(e), "abusers": []}
@@ -823,7 +887,11 @@ async def regive_deploy_vm(
 async def adopt_search_archives(query: str, admin_discord_id: str) -> dict:
     """Search deletion archives for adoptable VMs by name, slug, or user."""
     try:
-        return await _get(f"/admin/adopt-search?query={query}&admin_discord_id={admin_discord_id}", timeout=15.0)
+        return await _get(
+            "/admin/adopt-search",
+            timeout=15.0,
+            params={"query": query, "admin_discord_id": admin_discord_id},
+        )
     except Exception as e:
         print(f"[panel_api] adopt_search_archives failed: {e}")
         return {"ok": False, "error": str(e)}
@@ -834,7 +902,8 @@ async def adopt_inspect_vm(
     node_id: int,
     vmid: int,
     target_user_id: Optional[int] = None,
-    target_discord_id: Optional[str] = None
+    target_discord_id: Optional[str] = None,
+    target_email: Optional[str] = None,
 ) -> dict:
     """Inspect a Proxmox VM live on the hypervisor and check user quotas."""
     try:
@@ -847,6 +916,8 @@ async def adopt_inspect_vm(
             payload["target_user_id"] = int(target_user_id)
         if target_discord_id:
             payload["target_discord_id"] = str(target_discord_id).strip()
+        if target_email:
+            payload["target_email"] = str(target_email).strip()
 
         return await _post("/admin/adopt-inspect", payload, timeout=20.0)
     except Exception as e:
@@ -860,6 +931,7 @@ async def adopt_execute_vm(
     vmid: int,
     target_user_id: Optional[int] = None,
     target_discord_id: Optional[str] = None,
+    target_email: Optional[str] = None,
     name: Optional[str] = None,
     custom_expiry_days: Optional[int] = None,
     override_quota: bool = False,
@@ -877,6 +949,8 @@ async def adopt_execute_vm(
             payload["target_user_id"] = int(target_user_id)
         if target_discord_id:
             payload["target_discord_id"] = str(target_discord_id).strip()
+        if target_email:
+            payload["target_email"] = str(target_email).strip()
         if name:
             payload["name"] = str(name).strip()
         if custom_expiry_days is not None:
@@ -1066,7 +1140,7 @@ async def sweep_staff_suspensions() -> dict:
         return await _post("/admin/staff-unsuspend-sweep", {})
     except Exception as e:
         print(f"[panel_api] sweep_staff_suspensions failed: {e}")
-        return {"ok": False, "error": str(e), "vms_unsuspended": 0}
+        return {"ok": False, "error": str(e), "punishments_cleared": 0, "vms_unsuspended": 0}
 
 
 async def poll_owner_security_alerts() -> list[dict]:

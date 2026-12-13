@@ -16,13 +16,16 @@ from __future__ import annotations
 
 import re
 import asyncio
-from typing import Optional, Union, Sequence
+from typing import Optional
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 import panel_api
-from security_alerts import is_admin_or_staff, is_ceo_or_server_owner
+from security_alerts import is_admin_or_staff
+from utils.formatting import truncate_text
+from utils.permissions import log_to_channel
+from utils.views import BaseSafeView
 
 ACCENT  = 0x5865F2
 PRIMARY = ACCENT
@@ -42,20 +45,23 @@ TRIVIAL_WORDS = {
 
 
 def clean_text_words(text: str) -> list[str]:
-    """Extract clean words from message, ignoring code markers and punctuation."""
-    cleaned = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
-    cleaned = re.sub(r"`.*?`", "", cleaned)
+    """Extract clean words from message, keeping meaningful words inside code blocks."""
+    # Strip markdown code-fence language tags and backticks, keeping actual code/log text
+    cleaned = re.sub(r"```[a-zA-Z0-9_\-]*\n?", " ", text)
+    cleaned = cleaned.replace("`", " ")
     words = re.findall(r"\b[a-zA-Z0-9_\-]{2,}\b", cleaned.lower())
     return [w for w in words if w not in TRIVIAL_WORDS]
 
 
-def is_trivial_message(content: str) -> bool:
+def is_trivial_message(content: str, has_attachments: bool = False) -> bool:
     """Detect if a message is trivial filler (greeting, acknowledgement, or bot command)."""
+    if has_attachments:
+        return False
     text = content.strip().lower()
     if not text:
         return True
-    # Bot command invocations
-    if text.startswith(("!", "/", ".", "-", "?", "$")):
+    # Short single-line bot command invocations (do not filter multi-line pasted CLI output)
+    if text.startswith(("!", "/", "?", "$")) and "\n" not in text and len(text) < 80:
         return True
     if text in TRIVIAL_WORDS:
         return True
@@ -63,7 +69,7 @@ def is_trivial_message(content: str) -> bool:
     stripped = re.sub(r"[\s\.,!?:;\-_+]+", " ", text).strip()
     if stripped in TRIVIAL_WORDS:
         return True
-    # If fewer than 2 meaningful words and length < 10 chars
+    # If zero meaningful words and very short text
     words = clean_text_words(text)
     if len(words) == 0 and len(text) < 12:
         return True
@@ -71,18 +77,8 @@ def is_trivial_message(content: str) -> bool:
 
 
 async def send_audit_log(bot: commands.Bot, embed: discord.Embed):
-    """Sends audit embed to DISCORD_LOG_CHANNEL_ID if configured."""
-    log_ch_id = __import__("os").getenv("DISCORD_LOG_CHANNEL_ID", "0").strip()
-    if not log_ch_id or not log_ch_id.isdigit() or int(log_ch_id) == 0:
-        return
-    try:
-        ch = bot.get_channel(int(log_ch_id))
-        if not ch:
-            ch = await bot.fetch_channel(int(log_ch_id))
-        if ch and hasattr(ch, "send"):
-            await ch.send(embed=embed)
-    except Exception as e:
-        print(f"[tickets] send_audit_log failed: {e}")
+    """Sends audit embed to the configured log channel."""
+    await log_to_channel(bot, embed)
 
 
 class TicketAuditResult:
@@ -94,6 +90,7 @@ class TicketAuditResult:
         claimed_by: Optional[discord.Member | discord.User],
         staff_contributions: dict[int, dict],
         total_staff_messages: int,
+        history_error: Optional[str] = None,
     ):
         self.channel = channel
         self.client = client
@@ -101,6 +98,7 @@ class TicketAuditResult:
         self.claimed_by = claimed_by
         self.staff_contributions = staff_contributions
         self.total_staff_messages = total_staff_messages
+        self.history_error = history_error
 
         # Identify primary helper
         self.primary_helper_id: Optional[int] = None
@@ -114,6 +112,11 @@ class TicketAuditResult:
         self._evaluate()
 
     def _evaluate(self):
+        if self.history_error:
+            self.eligible_for_reward = False
+            self.rejection_reason = f"Failed to read ticket message history: {self.history_error}"
+            return
+
         if not self.staff_contributions:
             self.eligible_for_reward = False
             self.rejection_reason = "No staff members participated or sent messages in this ticket."
@@ -154,17 +157,55 @@ class TicketAuditResult:
         self.eligible_for_reward = True
 
 
+async def _resolve_user_ref(
+    bot: commands.Bot,
+    guild: Optional[discord.Guild],
+    user_id: int,
+) -> Optional[discord.Member | discord.User]:
+    """Resolve a user from guild cache, bot cache, or Discord REST API."""
+    if guild:
+        member = guild.get_member(user_id)
+        if member:
+            return member
+    cached = bot.get_user(user_id)
+    if cached:
+        return cached
+    try:
+        return await bot.fetch_user(user_id)
+    except Exception:
+        return None
+
+
 async def audit_ticket_channel(channel: discord.TextChannel, bot: commands.Bot) -> TicketAuditResult:
     """
     Audits the channel history of a ticket to detect the client, the claimer,
     and accurately score every participating staff member's real support contribution.
     """
     messages: list[discord.Message] = []
+    history_error: Optional[str] = None
     try:
-        async for msg in channel.history(limit=300, oldest_first=True):
+        async for msg in channel.history(limit=1000, oldest_first=True):
             messages.append(msg)
+    except discord.Forbidden:
+        history_error = "Bot lacks Read Message History permission in this channel."
+        print(f"[tickets] Forbidden reading history for #{channel.name}")
+    except discord.HTTPException as e:
+        history_error = f"Discord API error ({e.status}) reading ticket history."
+        print(f"[tickets] HTTPException reading history for #{channel.name}: {e}")
     except Exception as e:
+        history_error = str(e)
         print(f"[tickets] Could not fetch history for #{channel.name}: {e}")
+
+    if history_error and not messages:
+        return TicketAuditResult(
+            channel=channel,
+            client=None,
+            client_id=None,
+            claimed_by=None,
+            staff_contributions={},
+            total_staff_messages=0,
+            history_error=history_error,
+        )
 
     # 1. Detect Client (Ticket Creator)
     client_id: Optional[str] = None
@@ -217,13 +258,8 @@ async def audit_ticket_channel(channel: discord.TextChannel, bot: commands.Bot) 
                 client_member = msg.author
                 break
 
-    if client_id and not client_member and channel.guild:
-        client_member = channel.guild.get_member(int(client_id))
-        if not client_member:
-            try:
-                client_member = await bot.fetch_user(int(client_id))
-            except Exception:
-                pass
+    if client_id and not client_member:
+        client_member = await _resolve_user_ref(bot, channel.guild, int(client_id))
 
     # 2. Detect Ticket Claimer
     claimed_by: Optional[discord.Member | discord.User] = None
@@ -234,14 +270,7 @@ async def audit_ticket_channel(channel: discord.TextChannel, bot: commands.Bot) 
                 claim_text = (emb.description or "") + " " + " ".join(f.value for f in emb.fields)
                 m_claim = re.search(r"(?:claimed by|handled by)[\s:]*<@!?(\d{17,20})>", claim_text, re.IGNORECASE)
                 if m_claim:
-                    c_id = int(m_claim.group(1))
-                    if channel.guild:
-                        claimed_by = channel.guild.get_member(c_id)
-                    if not claimed_by:
-                        try:
-                            claimed_by = await bot.fetch_user(c_id)
-                        except Exception:
-                            pass
+                    claimed_by = await _resolve_user_ref(bot, channel.guild, int(m_claim.group(1)))
                     break
         # Check staff explicit "!claim" or "/claim"
         if not claimed_by and is_admin_or_staff(msg.author, channel.guild, bot):
@@ -287,7 +316,9 @@ async def audit_ticket_channel(channel: discord.TextChannel, bot: commands.Bot) 
             total_staff_messages += 1
 
             content = msg.content or ""
-            trivial = is_trivial_message(content)
+            attachment_count = len(getattr(msg, "attachments", []) or [])
+            has_attachments = attachment_count > 0
+            trivial = is_trivial_message(content, has_attachments=has_attachments)
 
             if trivial:
                 s["trivial_messages"] += 1
@@ -301,7 +332,8 @@ async def audit_ticket_channel(channel: discord.TextChannel, bot: commands.Bot) 
 
                 # Core substantive reply weight: 25 pts per real answer
                 # Word weight: 0.4 pts per word (capped to prevent raw wall-of-text spam)
-                s["score"] += 25.0 + min(word_count * 0.4, 40.0)
+                attachment_bonus = min(attachment_count * 5.0, 15.0)
+                s["score"] += 25.0 + min(word_count * 0.4, 40.0) + attachment_bonus
 
                 # Dialogue Turn: Staff answered after the client spoke
                 if last_speaker_was_client:
@@ -324,26 +356,48 @@ async def audit_ticket_channel(channel: discord.TextChannel, bot: commands.Bot) 
         claimed_by=claimed_by,
         staff_contributions=staff_stats,
         total_staff_messages=total_staff_messages,
+        history_error=history_error,
     )
 
 
-class CloseTicketConfirmView(discord.ui.View):
-    def __init__(self, channel: discord.TextChannel, admin: discord.Member | discord.User):
+class CloseTicketConfirmView(BaseSafeView):
+    def __init__(
+        self,
+        channel: discord.TextChannel,
+        admin: discord.Member | discord.User,
+        bot: Optional[commands.Bot] = None,
+    ):
         super().__init__(timeout=120)
         self.channel = channel
         self.admin = admin
+        self.bot = bot
 
     @discord.ui.button(label="🔒 Close & Delete Channel Now", style=discord.ButtonStyle.danger, emoji="🗑️")
     async def btn_delete(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not is_admin_or_staff(interaction.user, interaction.guild):
+        if not is_admin_or_staff(interaction.user, interaction.guild, self.bot):
             return await interaction.response.send_message("❌ Only staff members can close this ticket.", ephemeral=True)
 
-        await interaction.response.send_message("🔒 Closing and deleting ticket channel in 5 seconds...")
+        guild = self.channel.guild
+        bot_member = guild.me if guild else None
+        if bot_member and not self.channel.permissions_for(bot_member).manage_channels:
+            return await interaction.response.send_message(
+                "❌ Bot lacks **Manage Channels** permission to delete this ticket channel.",
+                ephemeral=True,
+            )
+
+        self.disable_all()
+        self.stop()
+        await interaction.response.edit_message(view=self)
+        await interaction.followup.send("🔒 Closing and deleting ticket channel in 5 seconds...")
         await asyncio.sleep(5)
         try:
-            await self.channel.delete(reason=f"Ticket resolved by {self.admin.name} ({self.admin.id})")
+            await self.channel.delete(reason=f"Ticket resolved by {interaction.user.name} ({interaction.user.id})")
         except Exception as e:
             print(f"[tickets] Could not delete channel #{self.channel.name}: {e}")
+            try:
+                await interaction.followup.send(f"❌ Failed to delete channel: `{e}`", ephemeral=True)
+            except Exception:
+                pass
 
 
 class TicketsCog(commands.Cog):
@@ -375,6 +429,8 @@ class TicketsCog(commands.Cog):
         name="resolve-ticket",
         description="Staff: Resolve ticket, verify which staff actually helped, and award 25 BOLTs",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def resolve_ticket_slash(self, interaction: discord.Interaction):
         """Slash command alias for !resolve-ticket."""
         if not isinstance(interaction.channel, discord.TextChannel):
@@ -389,6 +445,17 @@ class TicketsCog(commands.Cog):
     async def _process_resolution(self, channel: discord.TextChannel, executor: discord.Member | discord.User, send_fn):
         """Core logic to audit the ticket channel and dispatch the reward."""
         audit = await audit_ticket_channel(channel, self.bot)
+
+        if audit.history_error:
+            err_embed = discord.Embed(
+                title="❌ Cannot Read Ticket History",
+                description=(
+                    f"Could not audit **#{channel.name}** because ticket history could not be loaded:\n"
+                    f"`{audit.history_error}`"
+                ),
+                color=DANGER,
+            )
+            return await send_fn(embed=err_embed)
 
         if not audit.client_id:
             err_embed = discord.Embed(
@@ -427,7 +494,7 @@ class TicketsCog(commands.Cog):
                 f"• {m_obj.mention}: **{pct:g}%** of support effort "
                 f"({data['substantive_replies']} substantive replies, {data['meaningful_words']} words, {data['dialogue_turns']} dialogue turns)"
             )
-        audit_breakdown_str = "\n".join(summary_lines)
+        audit_breakdown_str = truncate_text("\n".join(summary_lines), 1800)
 
         audit_summary = f"Helper: {primary_staff.name if primary_staff else primary_id_str} ({audit.primary_percentage:g}%)"
         claimed_id_str = str(audit.claimed_by.id) if audit.claimed_by else None
@@ -486,7 +553,7 @@ class TicketsCog(commands.Cog):
 
         embed.set_footer(text=f"Resolved by {executor.name} • Vertex Quality Support System")
 
-        view = CloseTicketConfirmView(channel=channel, admin=executor)
+        view = CloseTicketConfirmView(channel=channel, admin=executor, bot=self.bot)
         await send_fn(embed=embed, view=view)
 
         # Send public audit log
@@ -531,20 +598,33 @@ class TicketsCog(commands.Cog):
         name="ticket-audit",
         description="Staff: View real-time contribution & helper ranking for the current ticket",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def ticket_audit_slash(self, interaction: discord.Interaction):
-        """Slash command alias for !ticket-audit."""
+        """Slash command alias for !ticket-audit (ephemeral to protect internal scores)."""
         if not isinstance(interaction.channel, discord.TextChannel):
             return await interaction.response.send_message("❌ This command must be run in a text channel.", ephemeral=True)
 
         if not is_admin_or_staff(interaction.user, interaction.guild, self.bot):
             return await interaction.response.send_message("❌ Access Denied. Restricted to staff.", ephemeral=True)
 
-        await interaction.response.defer()
-        await self._display_audit(interaction.channel, interaction.followup.send)
+        await interaction.response.defer(ephemeral=True)
+        await self._display_audit(
+            interaction.channel,
+            lambda **kw: interaction.followup.send(**kw, ephemeral=True),
+        )
 
     async def _display_audit(self, channel: discord.TextChannel, send_fn):
         """Build and display live audit analytics."""
         audit = await audit_ticket_channel(channel, self.bot)
+
+        if audit.history_error:
+            err_embed = discord.Embed(
+                title="❌ Cannot Read Ticket History",
+                description=f"Failed to read **#{channel.name}** history: `{audit.history_error}`",
+                color=DANGER,
+            )
+            return await send_fn(embed=err_embed)
 
         client_str = f"<@{audit.client_id}> (`{audit.client_id}`)" if audit.client_id else "Not Detected"
         claimer_str = f"{audit.claimed_by.mention} (`{audit.claimed_by.id}`)" if audit.claimed_by else "Unclaimed"
@@ -563,8 +643,9 @@ class TicketsCog(commands.Cog):
         if not audit.staff_contributions:
             embed.add_field(name="Staff Contributions", value="*No staff messages found in this channel.*", inline=False)
         else:
+            sorted_staff = sorted(audit.staff_contributions.items(), key=lambda x: x[1]["score"], reverse=True)
             total_score = sum(d["score"] for d in audit.staff_contributions.values())
-            for idx, (uid, data) in enumerate(sorted(audit.staff_contributions.items(), key=lambda x: x[1]["score"], reverse=True), start=1):
+            for idx, (uid, data) in enumerate(sorted_staff[:23], start=1):
                 m_obj = data["member"]
                 pct = round((data["score"] / total_score * 100), 1) if total_score > 0 else 0.0
                 is_top = (uid == audit.primary_helper_id)
@@ -577,7 +658,9 @@ class TicketsCog(commands.Cog):
                     f"• **Direct Dialogue Turns with Client:** `{data['dialogue_turns']}`\n"
                     f"• **Provided Troubleshooting Solution:** {'✅ Yes' if data['has_solution_step'] else 'No'}"
                 )
-                embed.add_field(name=f"{badge} — {m_obj.name}", value=val, inline=False)
+                embed.add_field(name=truncate_text(f"{badge} — {m_obj.name}", 256), value=truncate_text(val, 1024), inline=False)
+            if len(sorted_staff) > 23:
+                embed.add_field(name="Notice", value=f"*Showing top 23 of {len(sorted_staff)} staff participants.*", inline=False)
 
         if audit.rejection_reason:
             embed.add_field(name="⚠️ Status Warning", value=audit.rejection_reason, inline=False)
@@ -601,14 +684,19 @@ class TicketsCog(commands.Cog):
         name="ticket-stats",
         description="Staff: View your ticket resolution reward statistics and daily caps",
     )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_messages=True)
     async def ticket_stats_slash(self, interaction: discord.Interaction, staff_member: Optional[discord.Member] = None):
-        """Slash command alias for !ticket-stats."""
+        """Slash command alias for !ticket-stats (ephemeral so internal payouts stay private)."""
         member = staff_member or interaction.user
         if not is_admin_or_staff(interaction.user, interaction.guild, self.bot):
             return await interaction.response.send_message("❌ Access Denied. Restricted to staff.", ephemeral=True)
 
-        await interaction.response.defer()
-        await self._display_stats(member, interaction.followup.send)
+        await interaction.response.defer(ephemeral=True)
+        await self._display_stats(
+            member,
+            lambda *a, **kw: interaction.followup.send(*a, **kw, ephemeral=True),
+        )
 
     async def _display_stats(self, member: discord.Member | discord.User, send_fn):
         res = await panel_api.get_staff_ticket_stats(str(member.id))
