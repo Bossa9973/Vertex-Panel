@@ -310,6 +310,58 @@ class TestBoosterAndVmAndPurgeFixes(unittest.IsolatedAsyncioTestCase):
         modal = vm_delete.VmDeleteWrittenModal("123456789012345678901234567890", AsyncMock())
         self.assertLessEqual(len(modal.title), 45)
 
+    async def test_vm_delete_dispatch_and_modal_defer_before_rest(self):
+        call_order: list[str] = []
+        admin = SimpleNamespace(id=1, mention="<@1>", display_name="Admin")
+        target = SimpleNamespace(id=2, mention="<@2>", display_name="Target")
+        channel = MagicMock()
+        channel.mention = "#general"
+        channel.send = AsyncMock(side_effect=lambda **kw: call_order.append("channel.send") or SimpleNamespace(id=99))
+
+        admin_select_view = SimpleNamespace(
+            admin=admin,
+            target_user=target,
+            channel=channel,
+            user_history={"user": {"email": "u@example.com"}},
+            selected_server={"id": 10, "vmid": 100, "name": "VM1", "node_name": "DE-1"},
+        )
+        dispatch_view = vm_delete.AdminConfirmSendView(admin_select_view)
+        interaction = MagicMock()
+        interaction.response = MagicMock()
+        interaction.response.defer = AsyncMock(side_effect=lambda **kw: call_order.append("defer"))
+        interaction.edit_original_response = AsyncMock(side_effect=lambda **kw: call_order.append("edit_original"))
+        interaction.followup = MagicMock()
+        interaction.followup.send = AsyncMock()
+
+        await dispatch_view.btn_dispatch.callback(interaction)
+        self.assertEqual(call_order[:2], ["defer", "channel.send"])
+
+        modal_order: list[str] = []
+        double_view = vm_delete.DoubleConfirmView(
+            admin=admin,
+            target_user=target,
+            server={"id": 10, "vmid": 100, "name": "VM1", "node_name": "DE-1"},
+            user_history={"user": {"email": "u@example.com"}},
+            channel=channel,
+            step1_time="2026-01-01 00:00:00 UTC",
+            prompt_message=MagicMock(edit=AsyncMock(side_effect=lambda **kw: modal_order.append("message.edit"))),
+        )
+        btn_interaction = MagicMock()
+        btn_interaction.guild = SimpleNamespace(name="TestGuild")
+        btn_interaction.channel = SimpleNamespace(name="vm-delete")
+        btn_interaction.response = MagicMock()
+        captured_modal = {}
+        btn_interaction.response.send_modal = AsyncMock(side_effect=lambda m: captured_modal.setdefault("modal", m))
+        await double_view.btn_proceed.callback(btn_interaction)
+
+        modal_interaction = MagicMock()
+        modal_interaction.response = MagicMock()
+        modal_interaction.response.defer = AsyncMock(side_effect=lambda **kw: modal_order.append("modal.defer"))
+        modal_interaction.edit_original_response = AsyncMock()
+        with patch.object(vm_delete.panel_api, "delete_vm", new=AsyncMock(return_value={"ok": False, "error": "test"})):
+            await captured_modal["modal"].on_success_callback(modal_interaction, "I agree to vm 100 deletion")
+        self.assertEqual(modal_order[:2], ["modal.defer", "message.edit"])
+
     async def test_relocate_strict_allow_relocation_filter(self):
         # String "0" or False must NOT pass strict allow_relocation == True check
         admin = SimpleNamespace(id=1, mention="<@1>")

@@ -96,6 +96,9 @@ class DoubleConfirmView(BaseSafeView):
                 return
             self._processing = True
 
+            # Defer immediately before REST calls so Discord's 3s interaction window never expires
+            await modal_interaction.response.defer()
+
             # Disable the channel prompt buttons immediately so the user cannot re-click
             self.disable_all()
             if self.message is not None:
@@ -105,7 +108,6 @@ class DoubleConfirmView(BaseSafeView):
                     pass
 
             step3_time = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-            await modal_interaction.response.defer()
 
             srv_id = str(self.server.get("id") or self.server.get("vmid"))
             res = await panel_api.delete_vm(
@@ -396,6 +398,7 @@ class AdminConfirmSendView(BaseSafeView):
             channel=self.admin_view.channel,
         )
 
+        await interaction.response.defer()
         try:
             sent_msg = await self.admin_view.channel.send(
                 content=f"{self.admin_view.target_user.mention}",
@@ -404,13 +407,13 @@ class AdminConfirmSendView(BaseSafeView):
             )
             user_confirm_view.message = sent_msg
         except Exception as e:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 f"❌ Failed to post deletion prompt to {self.admin_view.channel.mention}: `{e}`",
                 ephemeral=True,
             )
             return
 
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             embed=discord.Embed(
                 title="✅ Deletion Request Dispatched",
                 description=f"Official deletion confirmation request has been posted to {self.admin_view.channel.mention} for {self.admin_view.target_user.mention}.",
