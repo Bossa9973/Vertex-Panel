@@ -3262,13 +3262,14 @@ class BotApiController extends Controller
             return response()->json(['ok' => false, 'error' => 'Server not found or not owned by this user.'], 404);
         }
 
-        // Attempt to get live power state from Proxmox via the node
+        // Attempt to get live power state from Proxmox via ProxmoxServerRepository
         $powerState = 'unknown';
         try {
-            $nodeService = app(\Convoy\Services\Nodes\NodeService::class ?? null);
-            if ($nodeService && method_exists($nodeService, 'getServerStatus')) {
-                $status = $nodeService->getServerStatus($server);
-                $powerState = $status['status'] ?? 'unknown';
+            if ($server->node && $server->vmid) {
+                $stateData = app(\Convoy\Repositories\Proxmox\Server\ProxmoxServerRepository::class)
+                    ->setServer($server)
+                    ->getState();
+                $powerState = $stateData->state ?? 'unknown';
             }
         } catch (\Throwable $e) {
             // Proxmox unreachable — return unknown gracefully
@@ -3287,16 +3288,16 @@ class BotApiController extends Controller
     }
 
     /**
-     * Perform a safe power action (start / shutdown / reboot) on a user's server.
+     * Perform a safe power action (start / shutdown / reboot / restart) on a user's server.
      * POST /api/bot/server-action   { discord_id, server_id, action }
-     * action ∈ ['start', 'shutdown', 'reboot']
+     * action ∈ ['start', 'shutdown', 'reboot', 'restart']
      */
     public function performServerAction(Request $request): JsonResponse
     {
         $request->validate([
             'discord_id' => 'required|string|max:32',
             'server_id'  => 'required|integer',
-            'action'     => 'required|string|in:start,shutdown,reboot',
+            'action'     => 'required|string|in:start,shutdown,reboot,restart',
         ]);
 
         $discordId = (string) $request->input('discord_id');
@@ -3310,36 +3311,28 @@ class BotApiController extends Controller
 
         $server = \Convoy\Models\Server::where('id', $serverId)
             ->where('user_id', $user->id)
+            ->with('node')
             ->first();
 
         if (!$server) {
             return response()->json(['ok' => false, 'error' => 'Server not found or not owned by this user.'], 404);
         }
 
-        // Map action strings to Proxmox state values
-        $stateMap = [
-            'start'    => 'start',
-            'shutdown' => 'shutdown',
-            'reboot'   => 'reboot',
+        $powerActionMap = [
+            'start'    => PowerAction::START,
+            'shutdown' => PowerAction::SHUTDOWN,
+            'reboot'   => PowerAction::RESTART,
+            'restart'  => PowerAction::RESTART,
         ];
 
         try {
-            // Dispatch via the existing server state update mechanism
-            $serverStateService = app(\Convoy\Services\Servers\ServerStateService::class ?? \Convoy\Services\Servers\ServerService::class ?? null);
-
-            if ($serverStateService && method_exists($serverStateService, 'updatePowerState')) {
-                $serverStateService->updatePowerState($server, $stateMap[$action]);
-            } elseif ($serverStateService && method_exists($serverStateService, 'power')) {
-                $serverStateService->power($server, $action);
-            } else {
-                // Fallback: directly update via Proxmox API if available
-                $node = $server->node;
-                if (!$node) {
-                    return response()->json(['ok' => false, 'error' => 'Server node not found.'], 503);
-                }
-                // Try to call Proxmox directly through the node's service
-                throw new \RuntimeException('No server power service available — check app bindings.');
+            if (!$server->node || !$server->vmid) {
+                return response()->json(['ok' => false, 'error' => 'Server node or VMID is not configured.'], 503);
             }
+
+            app(ProxmoxPowerRepository::class)
+                ->setServer($server)
+                ->send($powerActionMap[$action]);
 
             // Log the action
             try {
@@ -4169,6 +4162,30 @@ class BotApiController extends Controller
     }
 
     /**
+     * Resolve a user safely for moderation endpoints without ever matching an unrelated row.
+     */
+    protected function resolveUserForModeration(mixed $userId, ?string $discordId): ?User
+    {
+        $hasUserId = $userId !== null && trim((string) $userId) !== '';
+        $cleanDiscordId = $discordId !== null ? trim($discordId) : '';
+        $hasDiscordId = $cleanDiscordId !== '';
+
+        if (!$hasUserId && !$hasDiscordId) {
+            return null;
+        }
+
+        $query = User::query();
+        if ($hasUserId) {
+            $query->where('id', (int) $userId);
+        }
+        if ($hasDiscordId) {
+            $query->where('discord_id', $cleanDiscordId);
+        }
+
+        return $query->first();
+    }
+
+    /**
      * Suspend a user account from earning rewards and deploying VPS servers.
      * POST /api/bot/admin/user-suspend
      */
@@ -4186,14 +4203,15 @@ class BotApiController extends Controller
 
         $userId = $validated['user_id'] ?? null;
         $discordId = $validated['discord_id'] ?? null;
+        if (($userId === null || trim((string) $userId) === '') && trim((string) $discordId) === '') {
+            return response()->json(['ok' => false, 'error' => 'Either user_id or discord_id is required.'], 422);
+        }
+
         $days = (int) ($validated['days'] ?? 14);
         $reason = $validated['reason'] ?? "Suspended for {$days} days for policy violations";
 
         /** @var User|null $user */
-        $user = User::query()
-            ->when($userId, fn($q) => $q->where('id', $userId))
-            ->when($discordId, fn($q) => $q->orWhere('discord_id', $discordId))
-            ->first();
+        $user = $this->resolveUserForModeration($userId, $discordId);
 
         if (!$user) {
             return response()->json(['ok' => false, 'error' => 'User not found.'], 404);
@@ -4204,23 +4222,28 @@ class BotApiController extends Controller
         $user->suspension_reason = $reason;
         $user->save();
 
-        DB::table('abuser_records')->updateOrInsert(
-            ['user_id' => $user->id],
-            [
-                'discord_id'        => $user->discord_id,
-                'username'          => $user->name,
-                'email'             => $user->email,
-                'reasons'           => json_encode([$reason]),
-                'status'            => 'suspended',
-                'is_suspended'      => true,
-                'suspended_until'   => $suspendedUntil,
-                'suspension_reason' => $reason,
-                'action_by_admin'   => $validated['admin_discord_id'],
-                'notes'             => "Suspended for {$days} days by <@{$validated['admin_discord_id']}>",
-                'updated_at'        => now(),
-                'created_at'        => now(),
-            ]
-        );
+        $abuserPayload = [
+            'discord_id'        => $user->discord_id,
+            'username'          => $user->name,
+            'email'             => $user->email,
+            'reasons'           => json_encode([$reason]),
+            'status'            => 'suspended',
+            'is_suspended'      => true,
+            'suspended_until'   => $suspendedUntil,
+            'suspension_reason' => $reason,
+            'action_by_admin'   => $validated['admin_discord_id'],
+            'notes'             => "Suspended for {$days} days by <@{$validated['admin_discord_id']}>",
+            'updated_at'        => now(),
+        ];
+
+        $existingAbuser = DB::table('abuser_records')->where('user_id', $user->id)->first();
+        if ($existingAbuser) {
+            DB::table('abuser_records')->where('user_id', $user->id)->update($abuserPayload);
+        } else {
+            $abuserPayload['user_id'] = $user->id;
+            $abuserPayload['created_at'] = now();
+            DB::table('abuser_records')->insert($abuserPayload);
+        }
 
         return response()->json([
             'ok'              => true,
@@ -4248,12 +4271,12 @@ class BotApiController extends Controller
 
         $userId = $validated['user_id'] ?? null;
         $discordId = $validated['discord_id'] ?? null;
+        if (($userId === null || trim((string) $userId) === '') && trim((string) $discordId) === '') {
+            return response()->json(['ok' => false, 'error' => 'Either user_id or discord_id is required.'], 422);
+        }
 
         /** @var User|null $user */
-        $user = User::query()
-            ->when($userId, fn($q) => $q->where('id', $userId))
-            ->when($discordId, fn($q) => $q->orWhere('discord_id', $discordId))
-            ->first();
+        $user = $this->resolveUserForModeration($userId, $discordId);
 
         if (!$user) {
             return response()->json(['ok' => false, 'error' => 'User not found.'], 404);
@@ -7329,17 +7352,22 @@ class BotApiController extends Controller
         $messageCount = (int) $request->input('message_count', 0);
         $fileSize = strlen((string) $htmlContent);
 
-        DB::table('support_ticket_transcripts')->updateOrInsert(
-            ['ticket_channel_id' => $channelId],
-            [
-                'html_content'    => $htmlContent,
-                'plain_text'      => $plainText,
-                'message_count'   => $messageCount,
-                'file_size_bytes' => $fileSize,
-                'updated_at'      => now(),
-                'created_at'      => now(),
-            ]
-        );
+        $transcriptPayload = [
+            'html_content'    => $htmlContent,
+            'plain_text'      => $plainText,
+            'message_count'   => $messageCount,
+            'file_size_bytes' => $fileSize,
+            'updated_at'      => now(),
+        ];
+
+        $existingTranscript = DB::table('support_ticket_transcripts')->where('ticket_channel_id', $channelId)->first();
+        if ($existingTranscript) {
+            DB::table('support_ticket_transcripts')->where('ticket_channel_id', $channelId)->update($transcriptPayload);
+        } else {
+            $transcriptPayload['ticket_channel_id'] = $channelId;
+            $transcriptPayload['created_at'] = now();
+            DB::table('support_ticket_transcripts')->insert($transcriptPayload);
+        }
 
         return response()->json(['ok' => true, 'ticket_channel_id' => $channelId]);
     }
