@@ -264,7 +264,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                     <div className='mt-6 w-full flex flex-col sm:flex-row gap-2.5'>
                         <button
                             onClick={onClose}
-                            className='flex-1 py-3 px-4 rounded-xl text-sm font-extrabold text-[#080c16] transition active:scale-95 cursor-pointer shadow-lg'
+                            className='flex-1 py-3 px-4 rounded-xl text-sm font-extrabold text-slate-950 transition active:scale-95 cursor-pointer shadow-lg'
                             style={{
                                 background: isMythic
                                     ? 'linear-gradient(135deg, #FDE047, #F59E0B, #F43F5E)'
