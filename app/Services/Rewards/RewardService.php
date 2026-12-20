@@ -31,26 +31,41 @@ class RewardService
         $syncedAt = null;
 
         if ($discordId) {
-            if (Schema::hasTable('discord_stats') && Schema::hasColumn('discord_stats', 'active_boosts')) {
-                $row = DB::table('discord_stats')
-                    ->where('discord_id', $discordId)
-                    ->first(['active_boosts', 'active_boosts_synced_at']);
-                if ($row) {
-                    $activeBoosts = max(0, (int) ($row->active_boosts ?? 0));
-                    $syncedAt = $row->active_boosts_synced_at;
+            try {
+                if (Schema::hasTable('discord_stats') && Schema::hasColumn('discord_stats', 'active_boosts')) {
+                    $row = DB::table('discord_stats')
+                        ->where('discord_id', $discordId)
+                        ->first(['active_boosts', 'active_boosts_synced_at']);
+                    if ($row) {
+                        $activeBoosts = max(0, (int) ($row->active_boosts ?? 0));
+                        $syncedAt = $row->active_boosts_synced_at;
+                    }
                 }
+            } catch (\Throwable $e) {
+                Log::warning('[rewards] discord_stats lookup failed: ' . $e->getMessage());
             }
 
-            if (Schema::hasTable('booster_abuse_trackers')) {
-                $isBlacklisted = (bool) DB::table('booster_abuse_trackers')
-                    ->where('discord_id', $discordId)
-                    ->where('is_booster_blacklisted', true)
-                    ->exists();
+            try {
+                if (Schema::hasTable('booster_abuse_trackers')) {
+                    $isBlacklisted = (bool) DB::table('booster_abuse_trackers')
+                        ->where('discord_id', $discordId)
+                        ->where('is_booster_blacklisted', true)
+                        ->exists();
+                }
+            } catch (\Throwable $e) {
+                Log::warning('[rewards] booster_abuse_trackers lookup failed: ' . $e->getMessage());
             }
         }
 
         $effectiveBoosts = $isBlacklisted ? 0 : min(2, $activeBoosts);
         $tiers = config('rewards.booster_tiers');
+        if (!is_array($tiers) || empty($tiers)) {
+            $tiers = [
+                0 => ['key' => 'standard', 'label' => 'STANDARD TIER', 'cooldown_hours' => 24, 'advent_multiplier' => 1.0],
+                1 => ['key' => 'overdrive', 'label' => 'OVERDRIVE ENABLED', 'cooldown_hours' => 20, 'advent_multiplier' => 1.25],
+                2 => ['key' => 'hypercharge', 'label' => 'HYPERCHARGE ENABLED', 'cooldown_hours' => 12, 'advent_multiplier' => 1.5],
+            ];
+        }
         $tier = $tiers[$effectiveBoosts] ?? $tiers[0];
 
         return [
@@ -133,19 +148,37 @@ class RewardService
     public function getWheelCooldownState(User $user, array $boosterCtx): array
     {
         $now = Carbon::now('UTC');
-        $cooldownHours = (int) $boosterCtx['cooldown_hours'];
+        $cooldownHours = max(1, (int) ($boosterCtx['cooldown_hours'] ?? 24));
 
-        $lastSpin = WheelSpin::query()
-            ->where(function ($q) use ($user) {
-                $q->where('user_id', $user->id);
-                if (!empty($user->discord_id)) {
-                    $q->orWhere('discord_id', $user->discord_id);
-                }
-            })
-            ->orderByDesc('spun_at')
-            ->first();
+        $lastSpin = null;
+        try {
+            if (Schema::hasTable('wheel_spins')) {
+                $lastSpin = WheelSpin::query()
+                    ->where(function ($q) use ($user) {
+                        $q->where('user_id', $user->id);
+                        if (!empty($user->discord_id)) {
+                            $q->orWhere('discord_id', $user->discord_id);
+                        }
+                    })
+                    ->orderByDesc('spun_at')
+                    ->first();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] wheel_spins cooldown lookup failed: ' . $e->getMessage());
+        }
 
-        if (!$lastSpin) {
+        $spunAt = null;
+        if ($lastSpin && $lastSpin->spun_at) {
+            try {
+                $spunAt = $lastSpin->spun_at instanceof \DateTimeInterface
+                    ? Carbon::instance($lastSpin->spun_at)->utc()
+                    : Carbon::parse((string) $lastSpin->spun_at)->utc();
+            } catch (\Throwable $e) {
+                $spunAt = null;
+            }
+        }
+
+        if (!$lastSpin || !$spunAt) {
             return [
                 'can_spin' => !empty($user->discord_id),
                 'last_spin_at' => null,
@@ -156,32 +189,74 @@ class RewardService
         }
 
         // If user redeemed a wheel_recharge AFTER their latest spin, cooldown is immediately cleared.
-        $rechargedAfterSpin = UserRewardInventory::query()
-            ->where('user_id', $user->id)
-            ->where('item_type', 'wheel_recharge')
-            ->where('status', 'redeemed')
-            ->where('redeemed_at', '>', $lastSpin->spun_at)
-            ->exists();
+        $rechargedAfterSpin = false;
+        try {
+            if (Schema::hasTable('user_reward_inventory')) {
+                $rechargedAfterSpin = UserRewardInventory::query()
+                    ->where('user_id', $user->id)
+                    ->where('item_type', 'wheel_recharge')
+                    ->where('status', 'redeemed')
+                    ->where('redeemed_at', '>', $spunAt)
+                    ->exists();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] wheel_recharge check failed: ' . $e->getMessage());
+        }
 
         if ($rechargedAfterSpin) {
             return [
                 'can_spin' => !empty($user->discord_id),
-                'last_spin_at' => $lastSpin->spun_at->toIso8601String(),
+                'last_spin_at' => $spunAt->toIso8601String(),
                 'next_spin_at' => $now->toIso8601String(),
                 'seconds_remaining' => 0,
                 'recharged' => true,
             ];
         }
 
-        $nextSpinAt = $lastSpin->spun_at->copy()->addHours($cooldownHours);
+        $nextSpinAt = $spunAt->copy()->addHours($cooldownHours);
         $secondsRemaining = max(0, $now->diffInSeconds($nextSpinAt, false));
 
         return [
             'can_spin' => !empty($user->discord_id) && $secondsRemaining === 0,
-            'last_spin_at' => $lastSpin->spun_at->toIso8601String(),
+            'last_spin_at' => $spunAt->toIso8601String(),
             'next_spin_at' => $secondsRemaining > 0 ? $nextSpinAt->toIso8601String() : $now->toIso8601String(),
             'seconds_remaining' => $secondsRemaining,
             'recharged' => false,
+        ];
+    }
+
+    /**
+     * Load rewards wheel config resiliently even if config:cache is stale.
+     */
+    protected function resolveWheelConfig(): array
+    {
+        $wheel = config('rewards.wheel');
+        if (is_array($wheel) && !empty($wheel['slices']) && is_array($wheel['slices'])) {
+            return $wheel;
+        }
+
+        try {
+            $cfgFile = config_path('rewards.php');
+            if (is_file($cfgFile)) {
+                $loaded = require $cfgFile;
+                if (is_array($loaded) && isset($loaded['wheel']) && is_array($loaded['wheel'])) {
+                    return $loaded['wheel'];
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] fallback config/rewards.php load failed: ' . $e->getMessage());
+        }
+
+        return [
+            'tier_weights_bps' => [
+                'common' => 6500,
+                'uncommon' => 2150,
+                'rare' => 920,
+                'epic' => 325,
+                'legendary' => 100,
+                'mythic' => 5,
+            ],
+            'slices' => [],
         ];
     }
 
@@ -192,45 +267,74 @@ class RewardService
     {
         $booster = $this->getBoosterContext($user);
         $cooldown = $this->getWheelCooldownState($user, $booster);
-        $slices = array_map(function ($s) {
-            return [
-                'index' => $s['index'],
-                'key' => $s['key'],
-                'label' => $s['label'],
-                'short_label' => $s['short_label'],
-                'type' => $s['type'],
-                'rarity' => $s['rarity'],
-            ];
-        }, config('rewards.wheel.slices'));
+        $wheelCfg = $this->resolveWheelConfig();
+        $rawSlices = is_array($wheelCfg['slices'] ?? null) ? $wheelCfg['slices'] : [];
 
-        $recentWins = WheelSpin::query()
-            ->with('user:id,name')
-            ->orderByDesc('spun_at')
-            ->limit(12)
-            ->get()
-            ->map(function (WheelSpin $spin) {
-                $name = $spin->user?->name ?? 'Vertex User';
-                return [
-                    'id' => $spin->id,
-                    'username' => $this->maskName($name),
-                    'prize_label' => $spin->prize_label,
-                    'rarity' => $spin->rarity,
-                    'final_bolts' => (float) $spin->final_bolts,
-                    'doubled' => (bool) $spin->doubled_token_used,
-                    'spun_at' => $spin->spun_at?->toIso8601String(),
-                ];
-            })
-            ->values();
+        $slices = array_values(array_map(function ($s, $idx) {
+            return [
+                'index' => isset($s['index']) ? (int) $s['index'] : (int) $idx,
+                'key' => (string) ($s['key'] ?? 'slice_' . $idx),
+                'label' => (string) ($s['label'] ?? 'Prize'),
+                'short_label' => (string) ($s['short_label'] ?? $s['label'] ?? '?'),
+                'type' => (string) ($s['type'] ?? 'bolts'),
+                'rarity' => (string) ($s['rarity'] ?? 'common'),
+            ];
+        }, $rawSlices, array_keys($rawSlices)));
+
+        $recentWins = collect();
+        try {
+            if (Schema::hasTable('wheel_spins')) {
+                $recentWins = WheelSpin::query()
+                    ->with('user:id,name')
+                    ->orderByDesc('spun_at')
+                    ->limit(12)
+                    ->get()
+                    ->map(function (WheelSpin $spin) {
+                        $name = $spin->user?->name ?? 'Vertex User';
+                        $spunAtIso = null;
+                        if ($spin->spun_at) {
+                            try {
+                                $spunAtIso = $spin->spun_at instanceof \DateTimeInterface
+                                    ? Carbon::instance($spin->spun_at)->utc()->toIso8601String()
+                                    : Carbon::parse((string) $spin->spun_at)->utc()->toIso8601String();
+                            } catch (\Throwable $e) {
+                                $spunAtIso = null;
+                            }
+                        }
+
+                        return [
+                            'id' => $spin->id,
+                            'username' => $this->maskName($name),
+                            'prize_label' => (string) ($spin->prize_label ?? 'Reward'),
+                            'rarity' => (string) ($spin->rarity ?? 'common'),
+                            'final_bolts' => (float) ($spin->final_bolts ?? 0),
+                            'doubled' => (bool) ($spin->doubled_token_used ?? false),
+                            'spun_at' => $spunAtIso,
+                        ];
+                    })
+                    ->values();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] recent_wins query failed: ' . $e->getMessage());
+            $recentWins = collect();
+        }
+
+        $twoXTokens = 0;
+        try {
+            $twoXTokens = $this->getAvailableTwoXTokenCount($user->id);
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] two_x_tokens lookup failed: ' . $e->getMessage());
+        }
 
         return [
             'booster' => $booster,
             'cooldown' => $cooldown,
-            'two_x_tokens' => $this->getAvailableTwoXTokenCount($user->id),
-            'credits' => (float) $user->credits,
+            'two_x_tokens' => $twoXTokens,
+            'credits' => (float) ($user->credits ?? 0),
             'slices' => $slices,
-            'odds_bps' => config('rewards.wheel.tier_weights_bps'),
-            'max_doublable_bolts' => (int) config('rewards.max_doublable_bolts'),
-            'mythic_bolts_cap' => (int) config('rewards.mythic_bolts_cap'),
+            'odds_bps' => $wheelCfg['tier_weights_bps'] ?? [],
+            'max_doublable_bolts' => (int) (config('rewards.max_doublable_bolts') ?: 1000),
+            'mythic_bolts_cap' => (int) (config('rewards.mythic_bolts_cap') ?: 8000),
             'recent_wins' => $recentWins,
             'is_admin' => (bool) ($user->root_admin ?? false),
         ];
@@ -241,7 +345,7 @@ class RewardService
      */
     public function rollWheelPrize(?string $forcedRarity = null): array
     {
-        $wheelCfg = config('rewards.wheel');
+        $wheelCfg = $this->resolveWheelConfig();
         $rarity = $forcedRarity && isset($wheelCfg['tier_weights_bps'][$forcedRarity])
             ? $forcedRarity
             : $this->pickWeightedKey($wheelCfg['tier_weights_bps']);
@@ -982,9 +1086,11 @@ class RewardService
                 $mockBolts = $mockRarity === 'mythic' ? 8000.0 : ($mockRarity === 'legendary' ? 1000.0 : 250.0);
                 $mockLabel = number_format($mockBolts) . ' BOLTs';
                 $mockDelivery = ['kind' => 'bolts', 'amount' => $mockBolts];
-                $mockSlice = $mockRarity === 'mythic' ? 9 : 4;
+                $mockSlice = $mockRarity === 'mythic' ? 0 : ($mockRarity === 'legendary' ? 7 : 10);
             } elseif ($prizeType === 'vps_voucher') {
-                $pct = $mockRarity === 'legendary' || $mockRarity === 'mythic' ? 25 : ($mockRarity === 'epic' ? 20 : 15);
+                $pct = $mode === 'wheel'
+                    ? 15
+                    : ($mockRarity === 'legendary' || $mockRarity === 'mythic' ? 25 : ($mockRarity === 'epic' ? 20 : 15));
                 $mockLabel = "-{$pct}% VPS Discount Voucher";
                 $mockDelivery = [
                     'kind' => 'inventory',
@@ -993,23 +1099,23 @@ class RewardService
                     'discount_percent' => $pct,
                     'expires_days' => $pct >= 25 ? 21 : 14,
                 ];
-                $mockSlice = 6;
+                $mockSlice = 5;
             } elseif ($prizeType === 'wheel_recharge') {
                 $mockRarity = $forcedRarity ?: 'rare';
                 $mockLabel = 'Wheel Recharge Token';
                 $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'expires_days' => 14];
-                $mockSlice = 5;
+                $mockSlice = 9;
             } elseif ($prizeType === 'vps_nano_pass') {
                 $mockRarity = $forcedRarity ?: 'legendary';
                 $mockLabel = 'Free VPS Nano Pass (1 Month)';
                 $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'bolt_value' => 1000, 'expires_days' => 30];
-                $mockSlice = 8;
+                $mockSlice = 7;
             } elseif ($prizeType === 'vps_days') {
-                $days = ($mockRarity === 'legendary' || $mockRarity === 'mythic') ? 7 : 3;
                 $mockRarity = $forcedRarity ?: 'epic';
+                $days = in_array($mockRarity, ['epic', 'legendary', 'mythic'], true) ? 7 : 3;
                 $mockLabel = "+{$days} Free VPS Days";
                 $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'days' => $days, 'expires_days' => 30];
-                $mockSlice = 7;
+                $mockSlice = 11;
             }
 
             if ($mode === 'advent') {
@@ -1171,9 +1277,12 @@ class RewardService
         }
     }
 
-    protected function maskName(string $name): string
+    protected function maskName(?string $name): string
     {
-        $clean = trim($name);
+        $clean = trim((string) ($name ?? ''));
+        if ($clean === '') {
+            return 'Ver***';
+        }
         if (strlen($clean) <= 3) {
             return $clean . '***';
         }

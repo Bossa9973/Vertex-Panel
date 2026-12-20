@@ -14,6 +14,7 @@ import {
     RotateCcw,
     Terminal,
     AlertCircle,
+    Snowflake,
 } from 'lucide-react'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
@@ -39,6 +40,17 @@ const LOOT_RARITIES: RewardRarity[] = ['common', 'rare', 'epic', 'legendary', 'm
 
 const FOCUS_RING =
     'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-accent-100'
+
+const SantaHatIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+    <svg viewBox='0 0 24 24' fill='none' aria-hidden='true' className={className}>
+        <path
+            d='M4 15.5C4.5 9.5 9 5.5 14.5 6.5C17.5 7 19.5 9.2 20 12.2L17 15.5H4Z'
+            fill='#DC2626'
+        />
+        <rect x='3' y='15' width='15' height='3.5' rx='1.75' fill='#F8FAFC' />
+        <circle cx='20' cy='12.5' r='2.2' fill='#F8FAFC' />
+    </svg>
+)
 
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
@@ -276,11 +288,13 @@ export const Advent2027Container: React.FC = () => {
                 {/* Page Header & Stats */}
                 <header className='space-y-4'>
                     <div className='space-y-2'>
-                        <p className='text-xs font-normal leading-4 text-accent-600'>
-                            Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026
+                        <p className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-blue-400'>
+                            <Snowflake className='w-3.5 h-3.5' aria-hidden='true' />
+                            <span>Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026</span>
                         </p>
-                        <h1 className='text-2xl font-normal leading-8 tracking-tight text-foreground'>
-                            11 Days to 2027
+                        <h1 className='text-2xl font-normal leading-8 tracking-tight text-foreground inline-flex items-center gap-2'>
+                            <span>11 Days to 2027</span>
+                            <SantaHatIcon className='w-6 h-6 -mt-1' />
                         </h1>
                         <p className='text-sm font-normal leading-5 text-accent-600 max-w-2xl'>
                             Every day unlocks a vault with pure luck-based drops &mdash; up to 8,000 BOLTs Mythic, VPS Nano
@@ -288,27 +302,28 @@ export const Advent2027Container: React.FC = () => {
                         </p>
                     </div>
 
-                    {/* Unified Stats Row */}
-                    <dl className='grid grid-cols-2 lg:grid-cols-4 gap-4 rounded-2xl border border-white/10 bg-neutral-900/70 p-4'>
-                        <div className='space-y-1'>
+                    {/* Unified Stats Row (Dashboard card style) */}
+                    <dl className='relative overflow-hidden grid grid-cols-2 lg:grid-cols-4 gap-4 rounded-2xl border border-white/[0.06] border-t border-t-blue-500/30 bg-neutral-900/60 backdrop-blur-sm p-4'>
+                        <div className='pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.03] to-transparent' />
+                        <div className='relative space-y-1'>
                             <dt className='text-xs font-normal leading-4 text-accent-600'>Next vault in</dt>
                             <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
                                 {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Available now'}
                             </dd>
                         </div>
-                        <div className='space-y-1'>
+                        <div className='relative space-y-1'>
                             <dt className='text-xs font-normal leading-4 text-accent-600'>Days to 2027</dt>
                             <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
                                 {formatCountdown(countdownTo2027)}
                             </dd>
                         </div>
-                        <div className='space-y-1'>
+                        <div className='relative space-y-1'>
                             <dt className='text-xs font-normal leading-4 text-accent-600'>Vaults opened</dt>
                             <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
                                 {status?.opened_count ?? 0} / {status?.total_days ?? 11}
                             </dd>
                         </div>
-                        <div className='space-y-1'>
+                        <div className='relative space-y-1'>
                             <dt className='text-xs font-normal leading-4 text-accent-600'>BOLTs won</dt>
                             <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
                                 <NumberFlow value={Math.round(status?.total_bolts_won ?? 0)} />
@@ -365,9 +380,9 @@ export const Advent2027Container: React.FC = () => {
                                 const claimMeta = day.claim ? RARITY_META[day.claim.rarity] : null
 
                                 const surfaceClass = isOpened
-                                    ? 'bg-neutral-900/70'
+                                    ? 'bg-neutral-900/60 backdrop-blur-sm'
                                     : isOpenable
-                                        ? 'bg-neutral-900/70'
+                                        ? 'bg-neutral-900/70 backdrop-blur-sm'
                                         : 'bg-neutral-950/60'
 
                                 const borderClass = isAvailable || isPeak
@@ -376,15 +391,16 @@ export const Advent2027Container: React.FC = () => {
                                         ? 'border-blue-500/70'
                                         : isOpened
                                             ? 'border-white/10 hover:border-white/20'
-                                            : 'border-white/[0.06]'
+                                            : 'border-white/[0.06] hover:border-white/15'
 
                                 return (
                                     <div
                                         key={day.day}
-                                        className={`rounded-xl border p-4 flex flex-col justify-between gap-4 min-h-[144px] transition-colors motion-reduce:transition-none ${surfaceClass} ${borderClass} ${
+                                        className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-4 min-h-[144px] transition-colors motion-reduce:transition-none ${surfaceClass} ${borderClass} ${
                                             isPeak ? 'sm:col-span-2 lg:col-span-2' : ''
                                         }`}
                                     >
+                                        <div className='pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.025] to-transparent' />
                                         {/* Top Metadata Row */}
                                         <div className='flex items-center justify-between gap-2'>
                                             <span className='text-xs font-normal leading-4 text-accent-600 tabular-nums'>
@@ -469,9 +485,10 @@ export const Advent2027Container: React.FC = () => {
                                                     type='button'
                                                     onClick={() => handleVaultClick(day)}
                                                     disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 border border-blue-500 text-white text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                                    className={`w-full py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 border border-blue-500 text-white text-xs font-medium leading-4 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
                                                 >
-                                                    {openingDay === day.day ? 'Opening...' : 'Open vault'}
+                                                    <SantaHatIcon className='w-4 h-4 shrink-0' />
+                                                    <span>{openingDay === day.day ? 'Opening...' : 'Open vault'}</span>
                                                 </button>
                                             ) : isRecoverable ? (
                                                 <button

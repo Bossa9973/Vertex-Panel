@@ -6,6 +6,7 @@ use Convoy\Http\Controllers\ApiController;
 use Convoy\Services\Rewards\RewardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class RewardsController extends ApiController
 {
@@ -15,10 +16,22 @@ class RewardsController extends ApiController
 
     public function wheelStatus(Request $request): JsonResponse
     {
-        return response()->json([
-            'success' => true,
-            'data' => $this->rewards->getWheelStatus($request->user()),
-        ]);
+        try {
+            return response()->json([
+                'success' => true,
+                'data' => $this->rewards->getWheelStatus($request->user()),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('[rewards] wheelStatus failed: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Daily Wheel status is temporarily unavailable. Please retry in a moment.',
+            ], 500);
+        }
     }
 
     public function spinWheel(Request $request): JsonResponse

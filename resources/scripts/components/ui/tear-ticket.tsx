@@ -129,6 +129,9 @@ export interface TearTicketProps {
     torn?: boolean;
     defaultTorn?: boolean;
     onTear?: () => void;
+    onBridgeSnap?: (snappedCount: number, total: number) => void;
+    onDetach?: () => void;
+    keepBodyVivid?: boolean;
     width?: number;
     height?: number;
     stubSize?: number;
@@ -190,6 +193,7 @@ interface TearSim {
     snapped: boolean[];
     snapAt: number[];
     span: number[];
+    detachedFired: boolean;
 }
 
 export function TearTicket({
@@ -203,6 +207,9 @@ export function TearTicket({
     torn,
     defaultTorn = false,
     onTear,
+    onBridgeSnap,
+    onDetach,
+    keepBodyVivid = false,
     width = 460,
     height = 250,
     stubSize = 150,
@@ -262,9 +269,11 @@ export function TearTicket({
         notch,
         reduce,
         onTear,
+        onBridgeSnap,
+        onDetach,
         controlled,
     });
-    cfg.current = { geo, tearAngle, stretch, resistance, height, notch, reduce, onTear, controlled };
+    cfg.current = { geo, tearAngle, stretch, resistance, height, notch, reduce, onTear, onBridgeSnap, onDetach, controlled };
 
     const sim = useRef<TearSim>({
         raf: 0,
@@ -295,6 +304,7 @@ export function TearTicket({
         snapped: [],
         snapAt: [],
         span: [],
+        detachedFired: false,
     });
 
     const tiltX = useSpring(0, TILT_SPRING);
@@ -358,8 +368,8 @@ export function TearTicket({
                     return;
                 }
                 const k = clamp(gap / c.stretch, 0, 1);
-                const sag = gap * 0.18;
-                const w = (1.7 - 1.15 * k).toFixed(2);
+                const sag = gap * 0.16;
+                const w = (1.85 - 1.2 * k).toFixed(2);
                 const sx = (up ? sag : 0) + gx / 2;
                 const sy = (up ? 0 : sag) + gy / 2;
                 near.setAttribute(
@@ -431,18 +441,32 @@ export function TearTicket({
             s.sy += (py - s.sy) * (1 - Math.exp(-dt / 0.05));
             const slack = Math.hypot(s.sx, s.sy);
             let left = 0;
+            let snappedThisFrame = 0;
+            let snappedTotal = 0;
             c.geo.bridges.forEach((b, i) => {
-                if (s.snapped[i]) return;
+                if (s.snapped[i]) {
+                    snappedTotal += 1;
+                    return;
+                }
                 const d = Math.abs(b.mid - s.hingeV);
                 if (2 * d * Math.sin(s.theta / 2) + slack > c.stretch || s.theta >= limit) {
                     s.snapped[i] = true;
                     s.snapAt[i] = now;
                     s.bv -= 560 / c.geo.bridges.length;
+                    snappedThisFrame += 1;
+                    snappedTotal += 1;
                 } else left += 1;
             });
+            if (snappedThisFrame > 0) {
+                c.onBridgeSnap?.(snappedTotal, c.geo.bridges.length);
+            }
             if (left === 0) {
                 s.phase = 'free';
                 s.bv -= 150;
+                if (!s.detachedFired) {
+                    s.detachedFired = true;
+                    c.onDetach?.();
+                }
             }
         } else if (s.phase === 'free') {
             const cos = Math.cos(s.theta * s.sign);
@@ -521,6 +545,7 @@ export function TearTicket({
         s.snapped = [];
         s.snapAt = [];
         s.span = [];
+        s.detachedFired = false;
         if (stubRef.current) stubRef.current.style.visibility = '';
         paint(performance.now());
     };
@@ -558,6 +583,10 @@ export function TearTicket({
         cancelAnimationFrame(s.raf);
         s.raf = 0;
         s.phase = 'idle';
+        if (!s.detachedFired) {
+            s.detachedFired = true;
+            cfg.current.onDetach?.();
+        }
         setInstant(true);
         finish();
     };
@@ -726,6 +755,7 @@ export function TearTicket({
             data-instant={instant ? '' : undefined}
             data-grabbing={grabbing ? '' : undefined}
             data-disabled={disabled ? '' : undefined}
+            data-vivid={keepBodyVivid ? '' : undefined}
             style={cssVars}
         >
             <div ref={stageRef} className='tear-ticket__stage'>

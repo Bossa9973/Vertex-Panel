@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Modal } from '@mantine/core'
 import { Copy, Check, Award, Package, Sparkles, Flame, Ticket, Eye } from 'lucide-react'
 import http from '@/api/http'
@@ -32,6 +32,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     onSwitchToWheel,
 }) => {
     const notify = useNotify()
+    const reduced = Boolean(useReducedMotion())
     const [copiedCode, setCopiedCode] = useState<string | null>(null)
     const [activeItem, setActiveItem] = useState<InventoryItem | null>(null)
 
@@ -79,7 +80,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
         <div className='space-y-8'>
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
-                <div className='rounded-2xl bg-gradient-to-r from-cyan-950/70 via-[#0d1424] to-violet-950/70 border border-cyan-400/35 p-4 flex items-center justify-between gap-4'>
+                <div className='rounded-2xl bg-gradient-to-r from-[#082f49]/75 via-[#0d1424] to-[#1e1038]/75 border border-cyan-400/35 p-4 flex items-center justify-between gap-4 shadow-[0_12px_34px_-16px_rgba(34,211,238,0.35)]'>
                     <div className='flex items-center gap-3'>
                         <div className='w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center text-cyan-300'>
                             <Sparkles className='w-5 h-5' />
@@ -145,23 +146,37 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                     </div>
                 ) : (
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>
-                        {items.map(item => {
+                        {items.map((item, idx) => {
                             const meta = RARITY_META[item.rarity] || RARITY_META.rare
                             const isAvailable = item.status === 'available'
                             const code = item.value?.code as string | undefined
                             return (
                                 <motion.div
                                     key={item.id}
-                                    initial={{ opacity: 0, y: 12 }}
+                                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className={`rounded-2xl border p-4 bg-[#0c101b] flex flex-col justify-between gap-4 ${
-                                        isAvailable ? '' : 'opacity-55'
+                                    transition={{
+                                        duration: reduced ? 0.14 : 0.28,
+                                        delay: reduced ? 0 : Math.min(idx, 6) * 0.04,
+                                        ease: [0.23, 1, 0.32, 1],
+                                    }}
+                                    className={`relative overflow-hidden rounded-2xl border p-4 bg-[#0c101b] flex flex-col justify-between gap-4 transition-colors duration-150 ${
+                                        isAvailable ? 'hover:bg-[#101625]' : 'opacity-55'
                                     }`}
                                     style={{
                                         borderColor: isAvailable ? meta.border : 'rgba(255,255,255,0.08)',
-                                        boxShadow: isAvailable ? `0 0 28px -14px ${meta.glow}` : 'none',
+                                        boxShadow: isAvailable ? `0 12px 32px -18px ${meta.glow}` : 'none',
                                     }}
                                 >
+                                    {isAvailable && (
+                                        <span
+                                            aria-hidden='true'
+                                            className='pointer-events-none absolute top-0 inset-x-6 h-px'
+                                            style={{
+                                                background: `linear-gradient(90deg, transparent, ${meta.color}88, transparent)`,
+                                            }}
+                                        />
+                                    )}
                                     <div className='flex items-start gap-3'>
                                         <div
                                             className='w-12 h-12 rounded-xl flex items-center justify-center border shrink-0'
@@ -201,7 +216,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                                 <>
                                                     <button
                                                         onClick={() => copyVoucher(code)}
-                                                        className='flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition'
+                                                        className='flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition-colors duration-150 active:scale-[0.98]'
                                                     >
                                                         {copiedCode === code ? <Check className='w-3.5 h-3.5 text-emerald-400' /> : <Copy className='w-3.5 h-3.5' />}
                                                         <span>{code}</span>
@@ -209,7 +224,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                                     <button
                                                         onClick={() => setActiveItem(item)}
                                                         title='Inspect Interactive Voucher Ticket'
-                                                        className='py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer transition'
+                                                        className='py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer transition-colors duration-150 active:scale-[0.98]'
                                                     >
                                                         <Eye className='w-3.5 h-3.5' />
                                                     </button>
@@ -221,7 +236,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                             ) : (
                                                 <button
                                                     onClick={() => setActiveItem(item)}
-                                                    className='flex-1 py-2 px-3 rounded-xl text-xs font-extrabold text-slate-950 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5'
+                                                    className='border-0 flex-1 py-2 px-3 rounded-xl text-xs font-extrabold text-[#080c16] transition-transform duration-150 hover:brightness-105 active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5'
                                                     style={{ background: `linear-gradient(135deg, #FFFFFF, ${meta.color})` }}
                                                 >
                                                     {item.item_type === 'wheel_recharge' ? (
@@ -259,6 +274,9 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 size={760}
                 centered
                 padding={0}
+                transition='fade'
+                transitionDuration={reduced ? 0 : 200}
+                transitionTimingFunction='cubic-bezier(0.23, 1, 0.32, 1)'
                 styles={{
                     modal: {
                         backgroundColor: 'transparent',
@@ -267,8 +285,8 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                     },
                     body: { padding: 0 },
                     overlay: {
-                        backgroundColor: 'rgba(3, 5, 11, 0.88)',
-                        backdropFilter: 'blur(16px)',
+                        backgroundColor: 'rgba(3, 5, 11, 0.90)',
+                        backdropFilter: 'blur(18px)',
                     },
                 }}
             >
