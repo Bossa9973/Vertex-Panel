@@ -38,11 +38,6 @@ import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
 import { AmbientFrostCanvas } from './AmbientFrostCanvas'
 import { VaultUnboxingModal } from './VaultUnboxingModal'
-import {
-    BoltsCardStyle,
-    getStoredBoltsCardStyle,
-    setStoredBoltsCardStyle,
-} from './RewardDropShowcase'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
@@ -70,12 +65,6 @@ export const Advent2027Container: React.FC = () => {
     // Admin Test Mode (root_admin only — unlocks all 11 vaults in read-only simulation)
     const [adminTestMode, setAdminTestMode] = useState(false)
     const [simBoosts, setSimBoosts] = useState<0 | 1 | 2 | null>(null)
-    const [boltsCardStyle, setBoltsCardStyle] = useState<BoltsCardStyle>(getStoredBoltsCardStyle)
-
-    const handleStyleSelect = (next: BoltsCardStyle) => {
-        setBoltsCardStyle(next)
-        setStoredBoltsCardStyle(next)
-    }
 
     const fetchStatus = useCallback(async () => {
         try {
@@ -689,35 +678,11 @@ export const Advent2027Container: React.FC = () => {
                         </div>
                         <div className='flex flex-wrap items-center gap-2 pt-1 border-t border-amber-500/20'>
                             <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
-                                BOLTs Card Style:
-                            </span>
-                            {(
-                                [
-                                    { id: 'classic', label: '1. Classic Framed' },
-                                    { id: 'spinpass', label: '2. Full SpinPass' },
-                                    { id: 'hybrid', label: '3. Hybrid (Frame + Pass)' },
-                                ] as const
-                            ).map(opt => (
-                                <button
-                                    key={opt.id}
-                                    onClick={() => handleStyleSelect(opt.id)}
-                                    className={`px-3 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer transition ${
-                                        boltsCardStyle === opt.id
-                                            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
-                                            : 'bg-white/5 text-slate-300 border-white/15 hover:bg-white/10'
-                                    }`}
-                                >
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-                        <div className='flex flex-wrap items-center gap-2 pt-1 border-t border-amber-500/20'>
-                            <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
                                 Test Card Components:
                             </span>
                             {(
                                 [
-                                    { type: 'bolts', label: 'BOLTs (8k Mythic)', rarity: 'mythic' },
+                                    { type: 'bolts', label: 'BOLTs (8k SpinPass)', rarity: 'mythic' },
                                     { type: 'vps_voucher', label: 'Voucher (AdmitOne)', rarity: 'epic' },
                                     { type: 'wheel_recharge', label: 'Recharge (Burn)', rarity: 'rare' },
                                     { type: 'vps_nano_pass', label: 'Free VPS (3D Tear)', rarity: 'legendary' },
@@ -742,7 +707,6 @@ export const Advent2027Container: React.FC = () => {
                 dayNumber={unboxDay}
                 result={unboxResult}
                 servers={ownedServers}
-                boltsCardStyle={boltsCardStyle}
                 onClose={(didBurnRecharge) => {
                     setUnboxOpen(false)
                     if (didBurnRecharge) navigate('/rewards')

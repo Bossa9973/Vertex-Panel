@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
 import {
     CheckCircleIcon,
+    CheckIcon,
+    ChevronUpDownIcon,
     ClipboardDocumentCheckIcon,
     ClipboardDocumentIcon,
     FireIcon,
@@ -23,7 +25,6 @@ import {
     type TicketTexture,
 } from '@/components/ui/admit-one-ticket'
 import { BurnConfirm } from '@/components/ui/burn-confirm'
-import { HolographicRewardCard } from './HolographicRewardCard'
 import { TearableShaderTicket, type TearableShaderTicketTheme } from './TearableShaderTicket'
 import { OwnedServer, PrizeDeliveryInfo, RARITY_META, RewardRarity } from './types'
 import { soundEngine } from './soundEngine'
@@ -31,26 +32,6 @@ import { soundEngine } from './soundEngine'
 export const VERTEX_LOGO_PATH =
     'm9.164 19.504 41.027-.035c5.563-.008 16.586-.36 21.66.191 2.993 4.883 8.012 16.746 10.778 22.567l25.086 53.34 8.629 18.25c1.562 3.351 4.015 9.035 5.773 12.07 8.57.164 18.934.62 27.29-.508 4.398-.598 9.769-15.317 11.566-19.258l13.425-29.246c1.942-4.184 3.895-9.008 6.036-13.023 6.039-.473 15.566-.145 21.918-.137l36.91.027c-7.653 16.188-14.82 32.664-22.446 48.785-1.152 2.778-4.566 10.387-6.207 12.653-4.093.492-11.168.261-15.445.246l-26.574-.114c-5.285-.019-14.778-1.41-17.598 3.782-2.734 5.031-5.066 10.754-7.36 16.054l-15.058 34.008c-1.765 3.95-5.816 13.711-7.887 17.035-1.425.133-2.878.18-4.308.172-9.137-.05-18.363.153-27.488-.074-3.106-5.809-5.79-12.16-8.48-18.2l-11.122-24.683-43.676-95.96c-1.547-3.368-16.988-37.067-16.968-37.65Zm0 0'
 export const VERTEX_LOGO_VIEWBOX = '0 0 245.25 214.5'
-
-export type BoltsCardStyle = 'classic' | 'spinpass' | 'hybrid'
-
-const BOLTS_STYLE_STORAGE_KEY = 'vertex_admin_bolts_card_style'
-
-export function getStoredBoltsCardStyle(): BoltsCardStyle {
-    if (typeof window === 'undefined') return 'classic'
-    const raw = window.localStorage.getItem(BOLTS_STYLE_STORAGE_KEY)
-    if (raw === 'spinpass' || raw === 'hybrid' || raw === 'classic') return raw
-    return 'classic'
-}
-
-export function setStoredBoltsCardStyle(style: BoltsCardStyle): void {
-    if (typeof window === 'undefined') return
-    try {
-        window.localStorage.setItem(BOLTS_STYLE_STORAGE_KEY, style)
-    } catch {
-        // ignore storage restrictions
-    }
-}
 
 export function formatRarityHeadline(rarity: RewardRarity): string {
     if (rarity === 'mythic') return 'MYTHIC JACKPOT'
@@ -72,7 +53,6 @@ export interface RewardDropShowcaseProps {
     delivery?: PrizeDeliveryInfo
     isPreview?: boolean
     servers?: OwnedServer[]
-    boltsCardStyle?: BoltsCardStyle
     fromGiftBox?: boolean
     onClose: (didBurnRecharge?: boolean) => void
     onBurnRecharge?: (inventoryId: number | null, isPreview: boolean) => Promise<void> | void
@@ -141,9 +121,6 @@ const SPIN_PASS_THEMES: Record<
     },
 }
 
-/**
- * Luminous, high-contrast AdmitOneTicket themes so dark ink is >= 7:1 contrast across the entire ticket face.
- */
 function getVoucherTicketTheme(
     rarity: RewardRarity,
     discountPercent: number
@@ -232,7 +209,6 @@ function getVoucherTicketTheme(
         }
     }
 
-    // Default -15% / Rare / Luminous Ice-Cyan
     return {
         texture: {
             ...TICKET_TEXTURE,
@@ -324,11 +300,114 @@ function parseVpsDays(prizeLabel: string, delivery?: PrizeDeliveryInfo): number 
 }
 
 function compactSerial(serial: string): string {
-    // Keep serial short (<= 6 chars) so SpinPass footer "vertexnodes.top" never truncates
     const clean = serial.replace(/[^A-Z0-9#]/gi, '').toUpperCase()
     if (clean.length <= 6) return clean
-    const tail = clean.slice(-4)
-    return `#${tail}`
+    return `#${clean.slice(-4)}`
+}
+
+/* ── Custom Obsidian Headless Server Dropdown (Zero OS-Native Blue <select>) ── */
+const ObsidianServerDropdown: React.FC<{
+    servers: OwnedServer[]
+    selectedId: number
+    onChange: (id: number) => void
+    isPreview: boolean
+}> = ({ servers, selectedId, onChange, isPreview }) => {
+    const [open, setOpen] = useState(false)
+    const containerRef = useRef<HTMLDivElement>(null)
+    const selected = servers.find((s) => s.id === selectedId) || servers[0]
+
+    useEffect(() => {
+        if (!open) return
+        const onDocDown = (e: MouseEvent) => {
+            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+                setOpen(false)
+            }
+        }
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setOpen(false)
+        }
+        document.addEventListener('mousedown', onDocDown)
+        document.addEventListener('keydown', onKey)
+        return () => {
+            document.removeEventListener('mousedown', onDocDown)
+            document.removeEventListener('keydown', onKey)
+        }
+    }, [open])
+
+    if (servers.length === 0) {
+        return (
+            <div className='inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-300'>
+                <ServerIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
+                <span>{isPreview ? 'Preview Target: vps-demo-01' : 'No active VPS — saved in Loot Bag'}</span>
+            </div>
+        )
+    }
+
+    return (
+        <div ref={containerRef} className='relative'>
+            <button
+                type='button'
+                onClick={() => setOpen((o) => !o)}
+                aria-haspopup='listbox'
+                aria-expanded={open}
+                className='inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-[#0c111e]/90 hover:bg-[#131a2d] px-4 py-2.5 text-xs font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition cursor-pointer'
+            >
+                <span className='w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]' />
+                <ServerIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
+                <span className='max-w-[180px] truncate'>{selected?.name}</span>
+                <ChevronUpDownIcon
+                    className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180 text-white' : ''}`}
+                />
+            </button>
+
+            <AnimatePresence>
+                {open && (
+                    <motion.div
+                        role='listbox'
+                        initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                        transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                        className='absolute left-0 bottom-full mb-2 z-50 min-w-[230px] max-h-[210px] overflow-y-auto rounded-2xl border border-white/15 bg-[#0b0f1b]/98 backdrop-blur-xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.9)]'
+                    >
+                        <div className='px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400'>
+                            Select Target Server
+                        </div>
+                        {servers.map((srv) => {
+                            const active = srv.id === selected?.id
+                            return (
+                                <button
+                                    key={srv.id}
+                                    type='button'
+                                    role='option'
+                                    aria-selected={active}
+                                    onClick={() => {
+                                        onChange(srv.id)
+                                        setOpen(false)
+                                    }}
+                                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold transition cursor-pointer ${
+                                        active
+                                            ? 'bg-white/12 text-white'
+                                            : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                                    }`}
+                                >
+                                    <span className='flex items-center gap-2 min-w-0'>
+                                        <span
+                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                active ? 'bg-cyan-400' : 'bg-slate-600'
+                                            }`}
+                                        />
+                                        <span className='truncate'>{srv.name}</span>
+                                    </span>
+                                    {active && <CheckIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />}
+                                </button>
+                            )
+                        })}
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    )
 }
 
 export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
@@ -336,7 +415,6 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     prizeLabel,
     prizeType,
     finalBolts,
-    baseBolts = 0,
     bonusBolts = 0,
     multiplierApplied = 1,
     sourceTag = 'VERTEX DROP',
@@ -346,7 +424,6 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     delivery,
     isPreview = false,
     servers = [],
-    boltsCardStyle = 'classic',
     fromGiftBox = false,
     onClose,
     onBurnRecharge,
@@ -366,7 +443,6 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const [selectedServerId, setSelectedServerId] = useState<number>(servers[0]?.id ?? 0)
     const stageHostRef = useRef<HTMLDivElement>(null)
     const [stageWidth, setStageWidth] = useState(680)
-    const [hybridTilt, setHybridTilt] = useState({ rx: 0, ry: 0, px: 50, py: 50 })
 
     useEffect(() => {
         if (servers.length > 0 && !selectedServerId) {
@@ -397,6 +473,8 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const voucherCode = delivery?.voucher_code || 'VTX-LOOTBAG'
     const voucherExpiresDays = delivery?.expires_days || (discountPct >= 25 ? 21 : 14)
     const shortSerial = compactSerial(serial)
+    const selectedServerName =
+        servers.find((s) => s.id === selectedServerId)?.name || (isPreview ? 'vps-demo-01' : 'your server')
 
     const voucherTheme = useMemo(() => getVoucherTicketTheme(rarity, discountPct), [rarity, discountPct])
     const nanoTearTheme = useMemo(() => getTearablePassTheme('nano', rarity), [rarity])
@@ -475,216 +553,27 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
         setDaysRedeemed(true)
     }
 
-    // Mode 1: Classic Framed HolographicRewardCard (exact old commanding Mythic look & feel)
-    if (isBoltsFamily && boltsCardStyle === 'classic') {
-        const classicSubtitle = isPreview
-            ? 'Read-only preview — no credits or cooldowns modified.'
-            : prizeType === 'site_slot'
-                ? '+1 permanent Vertex Site slot unlocked on your account.'
-                : prizeType === 'two_x_token'
-                    ? 'Saved inside your Loot Bag for your next eligible BOLT spin.'
-                    : 'Added to your Vertex wallet instantly.'
-
-        return (
-            <div className='w-full flex justify-center'>
-                <HolographicRewardCard
-                    rarity={rarity}
-                    title={finalBolts > 0 ? Math.round(finalBolts).toLocaleString() : prizeLabel}
-                    subtitle={classicSubtitle}
-                    prizeType={prizeType}
-                    baseBolts={baseBolts}
-                    finalBolts={finalBolts}
-                    multiplierApplied={multiplierApplied}
-                    bonusBolts={bonusBolts}
-                    tokenNotice={notice}
-                    badgeAwarded={
-                        badgeAwarded
-                            ? {
-                                  badge_key: badgeAwarded.badge_key || '2027_pioneer',
-                                  label: badgeAwarded.label,
-                                  rarity: badgeAwarded.rarity,
-                              }
-                            : null
-                    }
-                    isPreview={isPreview}
-                    ctaLabel={isPreview ? 'Close Preview' : 'Collect & Continue'}
-                    onClose={() => onClose(false)}
-                />
-            </div>
-        )
-    }
-
-    // Mode 3: Hybrid (Commanding Framed Obsidian Chassis + Embedded Interactive 3D SpinPass)
-    if (isBoltsFamily && boltsCardStyle === 'hybrid') {
-        const handleHybridMove = (e: React.MouseEvent<HTMLDivElement>) => {
-            const rect = e.currentTarget.getBoundingClientRect()
-            const nx = (e.clientX - rect.left) / rect.width
-            const ny = (e.clientY - rect.top) / rect.height
-            setHybridTilt({
-                rx: (0.5 - ny) * 10,
-                ry: (nx - 0.5) * 10,
-                px: nx * 100,
-                py: ny * 100,
-            })
-        }
-
-        return (
-            <div className='relative flex flex-col items-center justify-center' style={{ perspective: '1200px' }}>
-                <motion.div
-                    onMouseMove={handleHybridMove}
-                    onMouseLeave={() => setHybridTilt({ rx: 0, ry: 0, px: 50, py: 50 })}
-                    initial={
-                        reduced
-                            ? { opacity: 0 }
-                            : {
-                                  scale: fromGiftBox ? 0.72 : 0.6,
-                                  rotateY: isHigh ? -140 : -20,
-                                  y: fromGiftBox ? 68 : 34,
-                                  opacity: 0,
-                              }
-                    }
-                    animate={{
-                        scale: 1,
-                        rotateY: hybridTilt.ry,
-                        rotateX: hybridTilt.rx,
-                        y: 0,
-                        opacity: 1,
-                    }}
-                    transition={{
-                        type: 'spring',
-                        stiffness: isMythic ? 240 : 280,
-                        damping: isMythic ? 18 : 22,
-                    }}
-                    style={{
-                        transformStyle: 'preserve-3d',
-                        borderColor: meta.border,
-                        boxShadow: `0 28px 72px -14px rgba(0,0,0,0.88), 0 0 ${isMythic ? '70px' : '40px'} ${meta.glow}`,
-                    }}
-                    className='relative w-[360px] sm:w-[430px] rounded-3xl border-2 bg-[#0b0e17]/95 backdrop-blur-2xl p-6 overflow-hidden select-none'
-                >
-                    <div
-                        className='pointer-events-none absolute inset-0 transition-opacity duration-200'
-                        style={{
-                            background: `radial-gradient(circle at ${hybridTilt.px}% ${hybridTilt.py}%, rgba(255,255,255,0.22), ${meta.glow} 28%, transparent 68%)`,
-                            mixBlendMode: 'screen',
-                        }}
-                    />
-
-                    <div className='relative z-10 flex flex-col items-center text-center'>
-                        {/* Top status row */}
-                        <div className='flex items-center gap-2 mb-2'>
-                            <span
-                                className='px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.16em] border'
-                                style={{
-                                    color: meta.text,
-                                    backgroundColor: meta.bg,
-                                    borderColor: meta.border,
-                                    boxShadow: `0 4px 18px ${meta.glow}`,
-                                }}
-                            >
-                                {formatRarityHeadline(rarity)}
-                            </span>
-                            {isPreview && (
-                                <span className='px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-200 border border-amber-400/35'>
-                                    Preview
-                                </span>
-                            )}
-                        </div>
-
-                        {/* Interactive 3D SpinPass embedded in Hero Slot */}
-                        <div
-                            className='w-full h-[310px] -my-2'
-                            onMouseMove={(e) => e.stopPropagation()}
-                        >
-                            <SpinPass
-                                fields={passFields}
-                                link='https://vertexnodes.top'
-                                badge='VT'
-                                footer='vertexnodes.top'
-                                serial={shortSerial}
-                                markPath={VERTEX_LOGO_PATH}
-                                markViewBox={VERTEX_LOGO_VIEWBOX}
-                                autoSpin={true}
-                                spinSpeed={28}
-                                defaultAngle={16}
-                                background='transparent'
-                                cardColor={spinTheme.cardColor}
-                                groundColor={spinTheme.groundColor}
-                                inkColor={spinTheme.inkColor}
-                                badgeTextColor={spinTheme.badgeTextColor}
-                                lineColor={spinTheme.lineColor}
-                                colors={spinTheme.colors}
-                                style={{ width: '100%', height: '100%' }}
-                                ariaLabel={`Vertex ${prizeLabel} Pass`}
-                            />
-                        </div>
-
-                        {/* Odometer Payout Box */}
-                        {finalBolts > 0 ? (
-                            <div className='mt-1 w-full px-5 py-3 rounded-2xl bg-black/45 border border-white/10 flex flex-col items-center'>
-                                <div className='flex items-baseline gap-1.5'>
-                                    <span className='text-sm font-bold text-slate-300'>+</span>
-                                    <span
-                                        className='text-4xl font-black tracking-tight tabular-nums'
-                                        style={{ color: isMythic ? '#FEF08A' : meta.text }}
-                                    >
-                                        <NumberFlow value={displayBolts} />
-                                    </span>
-                                    <span className='text-xs font-extrabold uppercase tracking-widest text-amber-300 ml-1'>
-                                        BOLTs
-                                    </span>
-                                </div>
-                                {(multiplierApplied > 1 || bonusBolts > 0) && (
-                                    <div className='text-[11px] font-bold text-cyan-200 mt-1'>
-                                        Base {Math.round(baseBolts).toLocaleString()} +{' '}
-                                        {Math.round(bonusBolts > 0 ? bonusBolts : finalBolts - baseBolts).toLocaleString()}{' '}
-                                        ({multiplierApplied}× Boost)
-                                    </div>
-                                )}
-                            </div>
-                        ) : (
-                            <div className='mt-1 text-xl font-black text-white'>{prizeLabel}</div>
-                        )}
-
-                        {notice && (
-                            <div className='mt-3 w-full rounded-xl bg-cyan-500/12 border border-cyan-400/35 px-3.5 py-2.5 flex items-start gap-2.5 text-left'>
-                                <ShieldCheckIcon className='w-4 h-4 text-cyan-300 shrink-0 mt-0.5' />
-                                <p className='text-[11px] leading-relaxed font-medium text-cyan-100'>{notice}</p>
-                            </div>
-                        )}
-
-                        {badgeAwarded && (
-                            <div className='mt-2.5 w-full rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2 flex items-center justify-center gap-2'>
-                                <TrophyIcon className='w-4 h-4 text-amber-300 shrink-0' />
-                                <span className='text-[11px] font-extrabold text-amber-100'>
-                                    Unlocked Badge: {badgeAwarded.label}
-                                </span>
-                            </div>
-                        )}
-
-                        <button
-                            type='button'
-                            onClick={() => onClose(false)}
-                            className='mt-5 w-full py-3 px-4 rounded-xl text-sm font-extrabold text-slate-950 transition active:scale-[0.98] cursor-pointer shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:brightness-105'
-                            style={{
-                                background: isMythic
-                                    ? 'linear-gradient(135deg, #FDE047, #F59E0B, #F43F5E)'
-                                    : isHigh
-                                        ? `linear-gradient(135deg, #FFFFFF, ${meta.color})`
-                                        : 'linear-gradient(135deg, #F1F5F9, #94A3B8)',
-                            }}
-                        >
-                            {isPreview ? 'Close Preview' : 'Collect & Continue'}
-                        </button>
-                    </div>
-                </motion.div>
-            </div>
-        )
-    }
-
-    // Cinema Stage + Single Unified Dock (for Full-Scale SpinPass, AdmitOneTicket, TearableShaderTicket, and BurnConfirm)
     const ticketRenderWidth = Math.max(310, Math.min(700, stageWidth))
     const tearTicketRenderWidth = Math.max(310, Math.min(670, stageWidth))
+
+    // Quiet borderless meta strip rendered only when a notice or Day 11 badge exists
+    const quietMetaFooter =
+        notice || badgeAwarded ? (
+            <div className='mt-3.5 flex flex-col items-center gap-1.5 text-center max-w-md'>
+                {notice && (
+                    <p className='inline-flex items-center gap-1.5 text-[11px] font-medium text-cyan-200/90 leading-snug'>
+                        <ShieldCheckIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
+                        <span>{notice}</span>
+                    </p>
+                )}
+                {badgeAwarded && (
+                    <span className='inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-200/95'>
+                        <TrophyIcon className='w-3.5 h-3.5 text-amber-300 shrink-0' />
+                        <span>Commemorative Badge Unlocked · {badgeAwarded.label}</span>
+                    </span>
+                )}
+            </div>
+        ) : null
 
     return (
         <motion.div
@@ -694,14 +583,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                     ? { opacity: 0 }
                     : {
                           opacity: 0,
-                          y: fromGiftBox ? 72 : 28,
-                          scale: fromGiftBox ? 0.76 : 0.9,
-                          rotateY: isHigh && isBoltsFamily ? -90 : 0,
+                          y: fromGiftBox ? 64 : 26,
+                          scale: fromGiftBox ? 0.82 : 0.92,
+                          rotateY: isHigh && isBoltsFamily ? -72 : 0,
                       }
             }
             animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 250, damping: 22, mass: 0.88 }}
+            transition={{ type: 'spring', stiffness: 240, damping: 23, mass: 0.9 }}
             style={{ perspective: '1200px' }}
             className='relative w-full max-w-[720px] mx-auto flex flex-col items-center'
         >
@@ -714,14 +603,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 }}
             />
 
-            {/* Single Clean Status Pill (Fixes duplicate MYTHIC JACKPOT JACKPOT & removes double-stacked pills) */}
+            {/* Single Clean Status Pill */}
             <div className='relative z-10 mb-3 flex items-center justify-center'>
                 <div
                     className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.18em] border bg-[#080c16]/85 backdrop-blur-md'
                     style={{
                         color: meta.text,
                         borderColor: meta.border,
-                        boxShadow: `0 8px 24px -6px rgba(0,0,0,0.7), 0 0 20px ${meta.glow}`,
+                        boxShadow: `0 8px 24px -6px rgba(0,0,0,0.7), 0 0 18px ${meta.glow}`,
                     }}
                 >
                     <SparklesIcon className='w-3.5 h-3.5 shrink-0' />
@@ -737,9 +626,9 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 </div>
             </div>
 
-            {/* ── CENTER HERO 3D ARTIFACT ── */}
+            {/* ── CENTER HERO 3D / WEBGL ARTIFACT ── */}
             <div className='relative z-10 w-full flex flex-col items-center'>
-                {/* A. VPS DISCOUNT VOUCHER → Enlarged High-Contrast WebGL2 AdmitOneTicket (~700px) */}
+                {/* 1. VPS DISCOUNT VOUCHER → Enlarged High-Contrast WebGL2 AdmitOneTicket */}
                 {prizeType === 'vps_voucher' && (
                     <div className='w-full flex flex-col items-center'>
                         <div className='drop-shadow-[0_28px_56px_rgba(0,0,0,0.75)]'>
@@ -759,62 +648,49 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             />
                         </div>
 
-                        {/* Single Unified Dock */}
-                        <div className='mt-5 w-full max-w-[540px] rounded-2xl border border-white/12 bg-[#0a0e18]/92 backdrop-blur-xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] space-y-3'>
-                            <div className='flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5'>
-                                <button
-                                    type='button'
-                                    onClick={handleCopyVoucher}
-                                    className='flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs font-bold text-white transition cursor-pointer'
-                                >
-                                    {copiedCode ? (
-                                        <>
-                                            <ClipboardDocumentCheckIcon className='w-4 h-4 text-emerald-300 shrink-0' />
-                                            <span>Copied {voucherCode}</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <ClipboardDocumentIcon className='w-4 h-4 text-cyan-300 shrink-0' />
-                                            <span>Copy Code:</span>
-                                            <span className='font-mono text-cyan-200'>{voucherCode}</span>
-                                        </>
-                                    )}
-                                </button>
-                                <button
-                                    type='button'
-                                    onClick={() => onClose(false)}
-                                    className='rounded-xl px-6 py-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-950 transition cursor-pointer hover:brightness-105 active:scale-[0.98]'
-                                    style={{
-                                        background: `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
-                                    }}
-                                >
-                                    Save &amp; Continue
-                                </button>
-                            </div>
-
-                            {(notice || badgeAwarded) && (
-                                <div className='pt-2.5 border-t border-white/10 space-y-1.5 text-xs'>
-                                    {notice && <p className='text-cyan-100 font-medium text-center'>{notice}</p>}
-                                    {badgeAwarded && (
-                                        <div className='flex items-center justify-center gap-1.5 font-bold text-amber-200'>
-                                            <TrophyIcon className='w-4 h-4 text-amber-300 shrink-0' />
-                                            <span>Unlocked Badge: {badgeAwarded.label}</span>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
+                        <div className='mt-5 flex flex-wrap items-center justify-center gap-3'>
+                            <button
+                                type='button'
+                                onClick={handleCopyVoucher}
+                                className='inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer'
+                            >
+                                {copiedCode ? (
+                                    <>
+                                        <ClipboardDocumentCheckIcon className='w-4 h-4 text-emerald-300 shrink-0' />
+                                        <span>Copied {voucherCode}</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <ClipboardDocumentIcon className='w-4 h-4 text-cyan-300 shrink-0' />
+                                        <span>Copy</span>
+                                        <span className='font-mono text-cyan-200'>{voucherCode}</span>
+                                    </>
+                                )}
+                            </button>
+                            <button
+                                type='button'
+                                onClick={() => onClose(false)}
+                                className='rounded-full px-7 py-2.5 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_12px_30px_rgba(0,0,0,0.55)] transition cursor-pointer hover:brightness-105 active:scale-[0.98]'
+                                style={{
+                                    background: `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
+                                }}
+                            >
+                                Save &amp; Continue
+                            </button>
                         </div>
+
+                        {quietMetaFooter}
                     </div>
                 )}
 
-                {/* B. WHEEL RECHARGE → Refined Obsidian-Framed BurnConfirm */}
+                {/* 2. WHEEL RECHARGE → Refined Obsidian BurnConfirm + Quiet Borderless Actions */}
                 {prizeType === 'wheel_recharge' && (
                     <div className='w-full max-w-[470px] flex flex-col items-center'>
                         <div
                             className='w-full rounded-3xl overflow-hidden border bg-[#0b0f1b]'
                             style={{
-                                borderColor: 'rgba(244, 63, 94, 0.38)',
-                                boxShadow: '0 26px 64px -12px rgba(0,0,0,0.85), 0 0 42px rgba(244,63,94,0.22)',
+                                borderColor: 'rgba(244, 63, 94, 0.36)',
+                                boxShadow: '0 26px 64px -12px rgba(0,0,0,0.88), 0 0 42px rgba(244,63,94,0.2)',
                             }}
                         >
                             <BurnConfirm
@@ -826,7 +702,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 glow='#f43f5e'
                                 colors={['#3b0764', '#be123c', '#f59e0b', '#fef3c7']}
                                 onConfirm={handleBurnAction}
-                                style={{ width: '100%', minHeight: 310 }}
+                                style={{ width: '100%', minHeight: 315 }}
                                 after={
                                     <div className='flex flex-col items-center justify-center text-center px-7 py-7'>
                                         <div className='w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-3'>
@@ -835,21 +711,21 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                         <div className='text-xl font-black text-white'>Cooldown Incinerated</div>
                                         <p className='text-xs text-slate-200 mt-1.5 max-w-xs leading-relaxed'>
                                             {isPreview
-                                                ? 'Preview complete — in live mode this immediately resets your Daily Wheel timer.'
+                                                ? 'Preview complete — in live mode this immediately wipes your Daily Wheel timer.'
                                                 : 'Your Daily Wheel timer has been wiped clean. Spin again right now.'}
                                         </p>
                                         <button
                                             type='button'
                                             onClick={() => onClose(true)}
-                                            className='mt-5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-7 py-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-lg hover:brightness-105 active:scale-[0.98] transition cursor-pointer'
+                                            className='mt-5 rounded-full bg-gradient-to-r from-emerald-300 to-cyan-300 px-8 py-2.5 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_12px_28px_rgba(0,0,0,0.6)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer'
                                         >
                                             Spin Again Now
                                         </button>
                                     </div>
                                 }
                             >
-                                <div className='flex flex-col items-center text-center px-4 pt-2'>
-                                    <div className='w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-400/35 flex items-center justify-center text-rose-300 mb-3'>
+                                <div className='flex flex-col items-center text-center px-5 pt-2'>
+                                    <div className='w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-400/35 flex items-center justify-center text-rose-300 mb-3'>
                                         <FireIcon className='w-6 h-6' />
                                     </div>
                                     <h3 className='text-2xl font-black text-white tracking-tight'>
@@ -862,30 +738,21 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             </BurnConfirm>
                         </div>
 
-                        {(!burnedDone || notice || badgeAwarded) && (
-                            <div className='mt-4 w-full rounded-2xl border border-white/10 bg-[#0a0e18]/90 backdrop-blur-xl px-4 py-3 shadow-[0_16px_40px_rgba(0,0,0,0.65)] space-y-2 text-center'>
-                                {!burnedDone && (
-                                    <button
-                                        type='button'
-                                        onClick={() => onClose(false)}
-                                        className='w-full py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer'
-                                    >
-                                        Save to Loot Bag for Later
-                                    </button>
-                                )}
-                                {notice && <p className='text-xs text-cyan-100 font-medium'>{notice}</p>}
-                                {badgeAwarded && (
-                                    <div className='flex items-center justify-center gap-1.5 text-xs font-bold text-amber-200 pt-0.5'>
-                                        <TrophyIcon className='w-4 h-4 text-amber-300 shrink-0' />
-                                        <span>Unlocked Badge: {badgeAwarded.label}</span>
-                                    </div>
-                                )}
-                            </div>
+                        {!burnedDone && (
+                            <button
+                                type='button'
+                                onClick={() => onClose(false)}
+                                className='mt-4 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer px-4 py-1.5 rounded-full hover:bg-white/[0.06]'
+                            >
+                                Save to Loot Bag for later
+                            </button>
                         )}
+
+                        {quietMetaFooter}
                     </div>
                 )}
 
-                {/* C. FREE VPS NANO PASS → Full-Size WebGL2 TearableShaderTicket (~670px) */}
+                {/* 3. FREE VPS NANO PASS → Full-Size WebGL2 TearableShaderTicket */}
                 {prizeType === 'vps_nano_pass' && (
                     <div className='w-full flex flex-col items-center'>
                         <TearableShaderTicket
@@ -903,130 +770,95 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             ariaLabel='Tear off the right ticket stub to launch your Free VPS Nano'
                         />
 
-                        <div className='mt-5 w-full max-w-[540px] rounded-2xl border border-white/12 bg-[#0a0e18]/92 backdrop-blur-xl px-4 py-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] space-y-2.5'>
-                            <div className='flex flex-col sm:flex-row items-center justify-between gap-3'>
-                                <p className='text-xs text-amber-100/90 font-medium text-center sm:text-left'>
-                                    Drag the perforated right stub to launch the Deploy Wizard locked to <strong className='text-white'>VPS Nano (0 BOLTs)</strong>.
-                                </p>
-                                <button
-                                    type='button'
-                                    onClick={() => onClose(false)}
-                                    className='shrink-0 rounded-xl border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-4 py-2 text-xs font-bold text-white transition cursor-pointer'
-                                >
-                                    Keep in Loot Bag
-                                </button>
-                            </div>
-                            {(notice || badgeAwarded) && (
-                                <div className='pt-2 border-t border-white/10 space-y-1 text-xs text-center'>
-                                    {notice && <p className='text-cyan-100 font-medium'>{notice}</p>}
-                                    {badgeAwarded && (
-                                        <div className='flex items-center justify-center gap-1.5 font-bold text-amber-200'>
-                                            <TrophyIcon className='w-4 h-4 text-amber-300 shrink-0' />
-                                            <span>Unlocked Badge: {badgeAwarded.label}</span>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
+                        <div className='mt-5 flex flex-wrap items-center justify-center gap-4'>
+                            <span className='text-xs font-medium text-amber-100/90'>
+                                Drag the right stub to launch <strong className='text-white'>VPS Nano (0 BOLTs)</strong>
+                            </span>
+                            <button
+                                type='button'
+                                onClick={() => onClose(false)}
+                                className='rounded-full border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2 text-xs font-bold text-white transition cursor-pointer'
+                            >
+                                Keep in Loot Bag
+                            </button>
                         </div>
+
+                        {quietMetaFooter}
                     </div>
                 )}
 
-                {/* D. +VPS FREE DAYS → Full-Size WebGL2 TearableShaderTicket + Unified Server Dock */}
+                {/* 4. +VPS FREE DAYS → Full-Size WebGL2 TearableShaderTicket (Stays Visible After Tear!) */}
                 {prizeType === 'vps_days' && (
                     <div className='w-full flex flex-col items-center'>
+                        <TearableShaderTicket
+                            presenter='VERTEX CLOUD PRESENTS'
+                            event={daysRedeemed ? 'EXTENSION VALIDATED' : 'SERVER EXPIRY EXTENSION'}
+                            title={`+${vpsDays} VPS DAYS`}
+                            footerLeft={
+                                daysRedeemed
+                                    ? `APPLIED TO ${selectedServerName.toUpperCase()}`
+                                    : 'EXTENDS EXPIRY & ACTIVITY'
+                            }
+                            footerRight={daysRedeemed ? 'REDEEMED' : shortSerial}
+                            stubLabel={!isPreview && servers.length === 0 ? 'LOOT BAG' : 'TEAR TO APPLY'}
+                            stubHint='DRAG STUB'
+                            watermark={`+${vpsDays}D`}
+                            width={tearTicketRenderWidth}
+                            theme={daysTearTheme}
+                            torn={daysRedeemed}
+                            disabled={!isPreview && servers.length === 0}
+                            onTear={handleTearVpsDays}
+                            ariaLabel={`Tear off the right ticket stub to apply +${vpsDays} free VPS days`}
+                        />
+
                         {!daysRedeemed ? (
-                            <>
-                                <TearableShaderTicket
-                                    presenter='VERTEX CLOUD PRESENTS'
-                                    event='SERVER EXPIRY EXTENSION'
-                                    title={`+${vpsDays} VPS DAYS`}
-                                    footerLeft='EXTENDS EXPIRY & ACTIVITY'
-                                    footerRight={shortSerial}
-                                    stubLabel={!isPreview && servers.length === 0 ? 'LOOT BAG' : 'TEAR TO APPLY'}
-                                    stubHint='DRAG STUB'
-                                    watermark={`+${vpsDays}D`}
-                                    width={tearTicketRenderWidth}
-                                    theme={daysTearTheme}
-                                    disabled={!isPreview && servers.length === 0}
-                                    onTear={handleTearVpsDays}
-                                    ariaLabel={`Tear off the right ticket stub to apply +${vpsDays} free VPS days`}
+                            <div className='mt-5 flex flex-wrap items-center justify-center gap-3'>
+                                <ObsidianServerDropdown
+                                    servers={servers}
+                                    selectedId={selectedServerId}
+                                    onChange={setSelectedServerId}
+                                    isPreview={isPreview}
                                 />
-
-                                <div className='mt-5 w-full max-w-[560px] rounded-2xl border border-white/12 bg-[#0a0e18]/92 backdrop-blur-xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] space-y-2.5'>
-                                    <div className='flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5'>
-                                        <div className='flex-1 flex items-center gap-2.5 rounded-xl bg-black/55 border border-white/12 px-3 py-2'>
-                                            <ServerIcon className='w-4 h-4 text-cyan-300 shrink-0' />
-                                            {servers.length > 0 ? (
-                                                <select
-                                                    value={selectedServerId}
-                                                    onChange={(e) => setSelectedServerId(Number(e.target.value))}
-                                                    aria-label='Target Server'
-                                                    className='w-full bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer'
-                                                >
-                                                    {servers.map((srv) => (
-                                                        <option key={srv.id} value={srv.id} className='bg-neutral-900 text-white'>
-                                                            {srv.name}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            ) : (
-                                                <span className='text-xs text-slate-300 truncate'>
-                                                    {isPreview
-                                                        ? 'Preview Target: vps-demo-01'
-                                                        : 'No active VPS — stored safely in Loot Bag'}
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        <button
-                                            type='button'
-                                            onClick={() => onClose(false)}
-                                            className='shrink-0 rounded-xl border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-4 py-2.5 text-xs font-bold text-white transition cursor-pointer'
-                                        >
-                                            Save to Loot Bag
-                                        </button>
-                                    </div>
-
-                                    {(notice || badgeAwarded) && (
-                                        <div className='pt-2 border-t border-white/10 space-y-1 text-xs text-center'>
-                                            {notice && <p className='text-cyan-100 font-medium'>{notice}</p>}
-                                            {badgeAwarded && (
-                                                <div className='flex items-center justify-center gap-1.5 font-bold text-amber-200'>
-                                                    <TrophyIcon className='w-4 h-4 text-amber-300 shrink-0' />
-                                                    <span>Unlocked Badge: {badgeAwarded.label}</span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            </>
-                        ) : (
-                            <div className='w-full max-w-[420px] rounded-3xl border border-emerald-400/40 bg-[#0b121e]/95 p-7 text-center shadow-[0_26px_64px_rgba(0,0,0,0.85)]'>
-                                <CheckCircleIcon className='w-12 h-12 text-emerald-300 mx-auto mb-3' />
-                                <div className='text-xl font-black text-white'>
-                                    +{vpsDays} Free VPS Days Applied
-                                </div>
-                                <p className='text-xs text-slate-200 mt-1.5 leading-relaxed'>
-                                    {isPreview
-                                        ? 'Preview complete — in live mode your selected server expiry is extended immediately.'
-                                        : 'Your server expiration & activity timers have been extended.'}
-                                </p>
                                 <button
                                     type='button'
                                     onClick={() => onClose(false)}
-                                    className='mt-5 w-full rounded-xl bg-emerald-400 hover:bg-emerald-300 py-3 text-xs font-extrabold uppercase tracking-wider text-slate-950 transition cursor-pointer'
+                                    className='rounded-full border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer'
+                                >
+                                    Save to Loot Bag
+                                </button>
+                            </div>
+                        ) : (
+                            <motion.div
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                                className='mt-5 flex flex-wrap items-center justify-center gap-3'
+                            >
+                                <span className='inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-200'>
+                                    <CheckCircleIcon className='w-4 h-4 text-emerald-300 shrink-0' />
+                                    <span>
+                                        +{vpsDays} Days Applied to <strong className='text-white'>{selectedServerName}</strong>
+                                        {isPreview ? ' (Preview)' : ''}
+                                    </span>
+                                </span>
+                                <button
+                                    type='button'
+                                    onClick={() => onClose(false)}
+                                    className='rounded-full bg-emerald-400 hover:bg-emerald-300 px-7 py-2.5 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_10px_28px_rgba(0,0,0,0.55)] transition cursor-pointer active:scale-[0.98]'
                                 >
                                     Done
                                 </button>
-                            </div>
+                            </motion.div>
                         )}
+
+                        {quietMetaFooter}
                     </div>
                 )}
 
-                {/* E. Mode 2: Full-Scale SpinPass (`boltsCardStyle === 'spinpass'`) + Single Unified Dock */}
-                {isBoltsFamily && boltsCardStyle === 'spinpass' && (
+                {/* 5. BOLTS / MYTHIC 8,000 / 2× TOKEN / SITE SLOT → Permanent Full-Scale 3D SpinPass */}
+                {isBoltsFamily && (
                     <div className='w-full flex flex-col items-center'>
-                        <div className='w-full max-w-[460px] h-[500px] -my-3'>
+                        <div className='w-full max-w-[460px] h-[495px] -my-4'>
                             <SpinPass
                                 fields={passFields}
                                 link='https://vertexnodes.top'
@@ -1050,68 +882,46 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             />
                         </div>
 
-                        {/* Single Unified Dock (No scattered floating boxes) */}
-                        <div className='w-full max-w-[480px] rounded-2xl border border-white/12 bg-[#0a0e18]/92 backdrop-blur-xl p-4 shadow-[0_22px_54px_rgba(0,0,0,0.78)] space-y-3'>
-                            <div className='flex flex-col sm:flex-row items-center justify-between gap-3'>
-                                <div className='flex items-center gap-2.5'>
-                                    {finalBolts > 0 ? (
-                                        <>
-                                            <BoltSvgIcon className='w-6 h-6 text-amber-400 shrink-0' />
-                                            <div>
-                                                <div className='flex items-baseline gap-1.5'>
-                                                    <span
-                                                        className='text-2xl sm:text-3xl font-black tabular-nums leading-none'
-                                                        style={{ color: isMythic ? '#FEF08A' : meta.text }}
-                                                    >
-                                                        +<NumberFlow value={displayBolts} />
-                                                    </span>
-                                                    <span className='text-xs font-extrabold uppercase tracking-wider text-amber-300'>
-                                                        BOLTs
-                                                    </span>
-                                                </div>
-                                                {bonusBolts > 0 && (
-                                                    <div className='text-[11px] font-semibold text-cyan-200 mt-0.5'>
-                                                        Includes +{Math.round(bonusBolts).toLocaleString()} Booster Bonus ({multiplierApplied}×)
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <div className='text-lg font-black text-white'>{prizeLabel}</div>
-                                    )}
+                        {/* Borderless Payout + High-Contrast CTA Row */}
+                        <div className='mt-2 flex flex-wrap items-center justify-center gap-4'>
+                            {finalBolts > 0 ? (
+                                <div className='inline-flex items-center gap-2'>
+                                    <BoltSvgIcon className='w-6 h-6 text-amber-400 shrink-0' />
+                                    <span
+                                        className='text-3xl font-black tabular-nums tracking-tight'
+                                        style={{ color: isMythic ? '#FEF08A' : meta.text }}
+                                    >
+                                        +<NumberFlow value={displayBolts} />
+                                    </span>
+                                    <span className='text-xs font-extrabold uppercase tracking-wider text-amber-300'>
+                                        BOLTs
+                                    </span>
                                 </div>
-
-                                <button
-                                    type='button'
-                                    onClick={() => onClose(false)}
-                                    className='w-full sm:w-auto rounded-xl px-7 py-3 text-xs font-extrabold uppercase tracking-wider text-slate-950 shadow-lg hover:brightness-105 active:scale-[0.98] transition cursor-pointer'
-                                    style={{
-                                        background: isMythic
-                                            ? 'linear-gradient(135deg, #FDE047, #F59E0B, #F43F5E)'
-                                            : `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
-                                    }}
-                                >
-                                    {isPreview ? 'Close Preview' : 'Collect & Continue'}
-                                </button>
-                            </div>
-
-                            {(notice || badgeAwarded) && (
-                                <div className='pt-2.5 border-t border-white/10 space-y-1.5 text-xs'>
-                                    {notice && (
-                                        <div className='flex items-start gap-2 text-cyan-100 font-medium'>
-                                            <ShieldCheckIcon className='w-4 h-4 text-cyan-300 shrink-0 mt-0.5' />
-                                            <span>{notice}</span>
-                                        </div>
-                                    )}
-                                    {badgeAwarded && (
-                                        <div className='flex items-center gap-2 font-bold text-amber-200'>
-                                            <TrophyIcon className='w-4 h-4 text-amber-300 shrink-0' />
-                                            <span>Unlocked Badge: {badgeAwarded.label}</span>
-                                        </div>
-                                    )}
-                                </div>
+                            ) : (
+                                <span className='text-lg font-black text-white'>{prizeLabel}</span>
                             )}
+
+                            <button
+                                type='button'
+                                onClick={() => onClose(false)}
+                                className='rounded-full px-8 py-3 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_14px_34px_rgba(0,0,0,0.65)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer'
+                                style={{
+                                    background: isMythic
+                                        ? 'linear-gradient(135deg, #FEF08A, #F59E0B, #FB7185)'
+                                        : `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
+                                }}
+                            >
+                                {isPreview ? 'Close Preview' : 'Collect & Continue'}
+                            </button>
                         </div>
+
+                        {bonusBolts > 0 && (
+                            <p className='mt-1.5 text-[11px] font-semibold text-cyan-200'>
+                                Includes +{Math.round(bonusBolts).toLocaleString()} Booster Bonus ({multiplierApplied}×)
+                            </p>
+                        )}
+
+                        {quietMetaFooter}
                     </div>
                 )}
             </div>

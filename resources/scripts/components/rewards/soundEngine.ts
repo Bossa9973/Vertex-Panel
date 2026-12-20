@@ -124,6 +124,28 @@ class RewardSoundEngine {
         osc.stop(now + 0.22)
     }
 
+    public playChargeTick(progress: number): void {
+        const ctx = this.ensureContext()
+        if (!ctx) return
+        const now = ctx.currentTime
+        const p = Math.min(1, Math.max(0, progress))
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        // Smooth rising harmonic hum (sine + gentle pitch climb) for tactile pressure buildup
+        osc.type = 'sine'
+        const freq = 220 + p * p * 540
+        osc.frequency.setValueAtTime(freq, now)
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + 0.08)
+
+        gain.gain.setValueAtTime(0.015 + p * 0.045, now)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095)
+
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(now)
+        osc.stop(now + 0.1)
+    }
+
     public playVaultRattle(progress: number): void {
         const ctx = this.ensureContext()
         if (!ctx) return

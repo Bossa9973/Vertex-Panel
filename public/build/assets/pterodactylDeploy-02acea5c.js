@@ -1,1 +1,0 @@
-import{h as a}from"./main-2f40015a.js";const c=t=>a.get("/api/client/deploy/pterodactyl/check-subdomain",{params:{slug:t}}).then(e=>e.data),r=t=>a.get(`/api/client/deploy/pterodactyl/${t}`).then(e=>e.data);export{c,r as g};

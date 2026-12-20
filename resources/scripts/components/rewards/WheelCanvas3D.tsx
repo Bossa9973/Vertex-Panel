@@ -377,7 +377,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                     >
                         <span
                             className={`text-base sm:text-lg font-black tracking-[0.18em] ${
-                                isSpinning ? 'text-slate-300' : canSpin ? 'text-slate-950' : 'text-slate-500'
+                                isSpinning ? 'text-slate-300' : canSpin ? 'text-[#080c16]' : 'text-slate-500'
                             } ${twoXActive && canSpin && !isSpinning ? '!text-white' : ''}`}
                         >
                             {isSpinning ? '...' : 'SPIN'}

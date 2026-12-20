@@ -1,22 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sparkles } from 'lucide-react'
 import { AdventOpenResult, OwnedServer, RARITY_META, RewardRarity } from './types'
 import { soundEngine } from './soundEngine'
 import { GiftReveal } from '@/components/ui/gift-reveal'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
-import {
-    BoltsCardStyle,
-    formatRarityHeadline,
-    RewardDropShowcase,
-} from './RewardDropShowcase'
+import { formatRarityHeadline, RewardDropShowcase } from './RewardDropShowcase'
 
 export interface VaultUnboxingModalProps {
     open: boolean
     dayNumber: number
     result: AdventOpenResult | null
     servers?: OwnedServer[]
-    boltsCardStyle?: BoltsCardStyle
     onClose: (didBurnRecharge?: boolean) => void
     onBurnRecharge?: (inventoryId: number | null, isPreview: boolean) => Promise<void> | void
     onActivateFreeVps?: (inventoryId: number | null, isPreview: boolean) => void
@@ -25,7 +20,7 @@ export interface VaultUnboxingModalProps {
 
 const GIFT_PALETTES: Record<
     RewardRarity,
-    { color: string; ribbonColor: string; glowColor: string; flash: string; ctaBg: string }
+    { color: string; ribbonColor: string; glowColor: string; flash: string; ctaBg: string; fillBg: string }
 > = {
     common: {
         color: '#2b3952',
@@ -33,6 +28,7 @@ const GIFT_PALETTES: Record<
         glowColor: '#93c5fd',
         flash: 'rgba(148, 163, 184, 0.35)',
         ctaBg: 'linear-gradient(135deg, #F8FAFC, #CBD5E1)',
+        fillBg: 'rgba(148, 163, 184, 0.35)',
     },
     uncommon: {
         color: '#0e4438',
@@ -40,6 +36,7 @@ const GIFT_PALETTES: Record<
         glowColor: '#34d399',
         flash: 'rgba(16, 185, 129, 0.45)',
         ctaBg: 'linear-gradient(135deg, #D1FAE5, #34D399)',
+        fillBg: 'rgba(16, 185, 129, 0.35)',
     },
     rare: {
         color: '#0e3c5c',
@@ -47,13 +44,15 @@ const GIFT_PALETTES: Record<
         glowColor: '#38bdf8',
         flash: 'rgba(56, 189, 248, 0.55)',
         ctaBg: 'linear-gradient(135deg, #E0F2FE, #38BDF8)',
+        fillBg: 'rgba(56, 189, 248, 0.35)',
     },
     epic: {
         color: '#461a7a',
         ribbonColor: '#f3e8ff',
         glowColor: '#c084fc',
         flash: 'rgba(168, 85, 247, 0.65)',
-        ctaBg: 'linear-gradient(135deg, #FAF5FF, #C084FC)',
+        ctaBg: 'linear-gradient(135deg, #F3E8FF, #C084FC)',
+        fillBg: 'rgba(168, 85, 247, 0.35)',
     },
     legendary: {
         color: '#783908',
@@ -61,6 +60,7 @@ const GIFT_PALETTES: Record<
         glowColor: '#fbbf24',
         flash: 'rgba(245, 158, 11, 0.78)',
         ctaBg: 'linear-gradient(135deg, #FEF9C3, #F59E0B)',
+        fillBg: 'rgba(245, 158, 11, 0.35)',
     },
     mythic: {
         color: '#7a0e30',
@@ -68,6 +68,7 @@ const GIFT_PALETTES: Record<
         glowColor: '#fb7185',
         flash: 'rgba(244, 63, 94, 0.85)',
         ctaBg: 'linear-gradient(135deg, #FEF08A, #F59E0B, #FB7185)',
+        fillBg: 'rgba(244, 63, 94, 0.35)',
     },
 }
 
@@ -84,28 +85,160 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     dayNumber,
     result,
     servers = [],
-    boltsCardStyle = 'classic',
     onClose,
     onBurnRecharge,
     onActivateFreeVps,
     onRedeemVpsDays,
 }) => {
     const [phase, setPhase] = useState<UnboxPhase>('tension')
+    const [charge, setCharge] = useState(0)
     const [boxOpen, setBoxOpen] = useState(false)
     const [cardMounted, setCardMounted] = useState(false)
     const [flashVisible, setFlashVisible] = useState(false)
     const [shakeScreen, setShakeScreen] = useState(false)
     const [burstActive, setBurstActive] = useState(false)
     const [burstKey, setBurstKey] = useState(0)
-    const unwrapTimersRef = useRef<number[]>([])
 
-    const clearUnwrapTimers = () => {
+    const unwrapTimersRef = useRef<number[]>([])
+    const chargeRafRef = useRef<number>(0)
+    const chargeValueRef = useRef(0)
+    const holdingRef = useRef(false)
+    const autoChargingRef = useRef(false)
+    const pressDownAtRef = useRef(0)
+    const lastSoundTickRef = useRef(0)
+    const phaseRef = useRef<UnboxPhase>('tension')
+    phaseRef.current = phase
+
+    const clearAllAsync = useCallback(() => {
         unwrapTimersRef.current.forEach((id) => window.clearTimeout(id))
         unwrapTimersRef.current = []
-    }
+        if (chargeRafRef.current) {
+            cancelAnimationFrame(chargeRafRef.current)
+            chargeRafRef.current = 0
+        }
+        holdingRef.current = false
+        autoChargingRef.current = false
+    }, [])
+
+    const popGiftOpen = useCallback(() => {
+        if (!result || phaseRef.current !== 'ready') return
+        holdingRef.current = false
+        autoChargingRef.current = false
+        if (chargeRafRef.current) {
+            cancelAnimationFrame(chargeRafRef.current)
+            chargeRafRef.current = 0
+        }
+
+        // Peak pressure micro-beat (85ms) before elastic release
+        setPhase('unwrapping')
+        unwrapTimersRef.current.push(
+            window.setTimeout(() => {
+                chargeValueRef.current = 0
+                setCharge(0)
+                setBoxOpen(true)
+                setBurstKey((k) => k + 1)
+                setBurstActive(true)
+                soundEngine.playVaultBurst(result.rarity)
+                soundEngine.playWinFanfare(result.rarity)
+
+                if (result.rarity === 'legendary' || result.rarity === 'mythic') {
+                    setShakeScreen(true)
+                    unwrapTimersRef.current.push(window.setTimeout(() => setShakeScreen(false), 460))
+                }
+
+                // Full ~980ms to savor bow untying, lid swinging open, and volumetric light column swelling
+                unwrapTimersRef.current.push(
+                    window.setTimeout(() => {
+                        setCardMounted(true)
+                    }, 980)
+                )
+
+                // Cleanly unmount sunken box once the hero artifact has landed
+                unwrapTimersRef.current.push(
+                    window.setTimeout(() => {
+                        setPhase('revealed')
+                    }, 1520)
+                )
+            }, 85)
+        )
+    }, [result])
+
+    const startChargeLoop = useCallback(() => {
+        if (chargeRafRef.current) return
+        let last = performance.now()
+        const tick = (now: number) => {
+            const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
+            last = now
+
+            if (phaseRef.current !== 'ready') {
+                chargeRafRef.current = 0
+                return
+            }
+
+            if (holdingRef.current || autoChargingRef.current) {
+                const rate = autoChargingRef.current ? 1 / 0.48 : 1 / 0.62
+                chargeValueRef.current = Math.min(1, chargeValueRef.current + dt * rate)
+                setCharge(chargeValueRef.current)
+
+                if (now - lastSoundTickRef.current > 85) {
+                    lastSoundTickRef.current = now
+                    soundEngine.playChargeTick(chargeValueRef.current)
+                    soundEngine.vibrate(8 + Math.round(chargeValueRef.current * 14))
+                }
+
+                if (chargeValueRef.current >= 1) {
+                    chargeRafRef.current = 0
+                    popGiftOpen()
+                    return
+                }
+                chargeRafRef.current = requestAnimationFrame(tick)
+            } else {
+                // Elastic pressure release if released early
+                chargeValueRef.current = Math.max(0, chargeValueRef.current - dt * 2.8)
+                setCharge(chargeValueRef.current)
+                if (chargeValueRef.current > 0.001) {
+                    chargeRafRef.current = requestAnimationFrame(tick)
+                } else {
+                    chargeValueRef.current = 0
+                    setCharge(0)
+                    chargeRafRef.current = 0
+                }
+            }
+        }
+        chargeRafRef.current = requestAnimationFrame(tick)
+    }, [popGiftOpen])
+
+    const handlePressStart = useCallback(
+        (e: React.PointerEvent) => {
+            if (e.button !== 0 || phaseRef.current !== 'ready' || autoChargingRef.current) return
+            pressDownAtRef.current = performance.now()
+            holdingRef.current = true
+            startChargeLoop()
+        },
+        [startChargeLoop]
+    )
+
+    const handlePressEnd = useCallback(() => {
+        if (phaseRef.current !== 'ready' || !holdingRef.current) return
+        const heldMs = performance.now() - pressDownAtRef.current
+        holdingRef.current = false
+        // Quick tap (< 250ms): smoothly auto-charge to 100% so taps feel just as weighty & silky!
+        if (heldMs < 250) {
+            autoChargingRef.current = true
+            startChargeLoop()
+        }
+    }, [startChargeLoop])
+
+    const handlePressCancel = useCallback(() => {
+        if (autoChargingRef.current) return
+        holdingRef.current = false
+    }, [])
 
     useEffect(() => {
-        clearUnwrapTimers()
+        clearAllAsync()
+        chargeValueRef.current = 0
+        setCharge(0)
+
         if (!open || !result) {
             setPhase('tension')
             setBoxOpen(false)
@@ -135,64 +268,34 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         setShakeScreen(false)
         setBurstActive(false)
 
-        // Stage 1: Punchy Tension Buildup (850ms) with escalating rattle
-        const rattleTimers: number[] = []
-        for (let i = 0; i < 6; i++) {
-            rattleTimers.push(
+        // Stage 1: Smooth Tension Calibration (800ms)
+        const timers: number[] = []
+        for (let i = 0; i < 5; i++) {
+            timers.push(
                 window.setTimeout(() => {
-                    soundEngine.playVaultRattle(i / 6)
-                    soundEngine.vibrate(10 + i * 2)
-                }, i * 135)
+                    soundEngine.playChargeTick(i / 8)
+                }, i * 145)
             )
         }
 
-        // Stage 2: Impact Flash + Rarity Slam + Rarity-Themed 3D Box
+        // Stage 2: Impact Flash + Rarity Slam + Rarity-Tinted 3D Box
         const slamTimer = window.setTimeout(() => {
             soundEngine.playVaultBurst(result.rarity)
             setFlashVisible(true)
             setPhase('ready')
             if (result.rarity === 'epic' || result.rarity === 'legendary' || result.rarity === 'mythic') {
                 setShakeScreen(true)
-                rattleTimers.push(window.setTimeout(() => setShakeScreen(false), 380))
+                timers.push(window.setTimeout(() => setShakeScreen(false), 360))
             }
-            rattleTimers.push(window.setTimeout(() => setFlashVisible(false), 450))
-        }, 850)
+            timers.push(window.setTimeout(() => setFlashVisible(false), 420))
+        }, 800)
 
         return () => {
-            rattleTimers.forEach((t) => window.clearTimeout(t))
+            timers.forEach((t) => window.clearTimeout(t))
             window.clearTimeout(slamTimer)
-            clearUnwrapTimers()
+            clearAllAsync()
         }
-    }, [open, result])
-
-    const handleGiftOpen = () => {
-        if (!result || phase !== 'ready') return
-        setBoxOpen(true)
-        setPhase('unwrapping')
-        setBurstKey((k) => k + 1)
-        setBurstActive(true)
-        soundEngine.playVaultBurst(result.rarity)
-        soundEngine.playWinFanfare(result.rarity)
-
-        if (result.rarity === 'legendary' || result.rarity === 'mythic') {
-            setShakeScreen(true)
-            unwrapTimersRef.current.push(window.setTimeout(() => setShakeScreen(false), 460))
-        }
-
-        // Continuous Spatial Handoff: mount & launch the real reward card upward right as the lid swings open & beam peaks!
-        unwrapTimersRef.current.push(
-            window.setTimeout(() => {
-                setCardMounted(true)
-            }, 340)
-        )
-
-        // Unmount the sunken box cleanly once the hero card has settled in place
-        unwrapTimersRef.current.push(
-            window.setTimeout(() => {
-                setPhase('revealed')
-            }, 820)
-        )
-    }
+    }, [open, result, clearAllAsync])
 
     if (!open || !result) return null
     const meta = RARITY_META[result.rarity]
@@ -219,9 +322,9 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                 phase === 'tension'
                                     ? 'radial-gradient(circle at center, rgba(56,189,248,0.16) 0%, rgba(3,5,10,0.86) 54%, rgba(2,4,8,0.98) 100%)'
                                     : `radial-gradient(circle at center, ${meta.glow} 0%, rgba(3,5,10,0.78) 48%, rgba(2,4,8,0.97) 100%)`,
-                            opacity: phase === 'tension' ? 0.92 : 0.62,
+                            opacity: phase === 'tension' ? 0.92 : 0.58 + charge * 0.28,
                         }}
-                        transition={{ duration: 0.4 }}
+                        transition={{ duration: 0.35 }}
                     />
 
                     {/* Stage 2 Impact Flash */}
@@ -248,27 +351,27 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                 : { x: 0, y: 0 }
                         }
                         transition={{ duration: 0.38 }}
-                        className='relative z-10 w-full max-w-3xl flex flex-col items-center justify-center my-auto min-h-[480px]'
+                        className='relative z-10 w-full max-w-3xl flex flex-col items-center justify-center my-auto min-h-[500px]'
                         onClick={(e: React.MouseEvent) => e.stopPropagation()}
                     >
-                        {/* LAYER 1: 3D GiftReveal Box (Sinks downward smoothly while card launches upward — ZERO blank fog gap) */}
+                        {/* LAYER 1: Optically Centered 3D GiftReveal Box with Pressure Squash & Smooth Full-Length Unwrap */}
                         {phase !== 'revealed' && (
                             <motion.div
-                                initial={{ opacity: 0, scale: 0.9 }}
+                                initial={{ opacity: 0, scale: 0.92 }}
                                 animate={
                                     cardMounted
-                                        ? { opacity: 0, y: 110, scale: 0.84 }
+                                        ? { opacity: 0, y: 108, scale: 0.85 }
                                         : { opacity: 1, y: 0, scale: 1 }
                                 }
                                 transition={{
-                                    duration: cardMounted ? 0.42 : 0.28,
+                                    duration: cardMounted ? 0.48 : 0.3,
                                     ease: [0.23, 1, 0.32, 1],
                                 }}
                                 style={{ pointerEvents: cardMounted ? 'none' : 'auto' }}
                                 className='absolute inset-x-0 flex flex-col items-center text-center'
                             >
                                 {/* Stage Header / Rarity Slam */}
-                                <div className='min-h-[72px] flex flex-col items-center justify-center mb-1'>
+                                <div className='min-h-[76px] flex flex-col items-center justify-center'>
                                     {phase === 'tension' ? (
                                         <div className='flex flex-col items-center'>
                                             <h2 className='text-lg sm:text-xl font-black tracking-tight text-white flex items-center gap-2'>
@@ -276,79 +379,107 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                                 Day {dayNumber} Vault
                                             </h2>
                                             <p className='text-xs text-sky-200/75 mt-1'>
-                                                Locking rarity signature...
+                                                Calibrating rarity signature...
                                             </p>
                                         </div>
                                     ) : (
                                         <motion.div
                                             key='rarity-slam'
-                                            initial={{ opacity: 0, scale: 1.75, y: -10 }}
+                                            initial={{ opacity: 0, scale: 1.65, y: -10 }}
                                             animate={{ opacity: 1, scale: 1, y: 0 }}
                                             transition={{
                                                 type: 'spring',
-                                                stiffness: 380,
+                                                stiffness: 360,
                                                 damping: 22,
                                                 mass: 0.75,
                                             }}
                                             className='flex flex-col items-center'
                                         >
                                             <span
-                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.22em] border bg-[#080c16]/85'
+                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em] border bg-[#080c16]/88'
                                                 style={{
                                                     color: meta.text,
                                                     borderColor: meta.border,
-                                                    boxShadow: `0 8px 28px ${meta.glow}`,
+                                                    boxShadow: `0 10px 28px -4px rgba(0,0,0,0.7), 0 0 22px ${meta.glow}`,
                                                 }}
                                             >
                                                 {formatRarityHeadline(result.rarity)} UNLOCKED
                                             </span>
-                                            <p className='text-xs sm:text-sm font-semibold text-slate-100 mt-2'>
+                                            <p className='text-xs sm:text-sm font-medium text-slate-200 mt-2'>
                                                 {phase === 'ready'
-                                                    ? 'Tap the 3D gift box to untie the ribbon and reveal your drop'
-                                                    : 'Unwrapping your reward...'}
+                                                    ? charge > 0.05
+                                                        ? 'Building pressure...'
+                                                        : 'Press & hold (or tap) the gift box to unwrap'
+                                                    : 'Untying ribbon & opening vault...'}
                                             </p>
                                         </motion.div>
                                     )}
                                 </div>
 
-                                {/* 3D CSS GiftReveal Box */}
-                                <div className='relative flex items-center justify-center'>
+                                {/* Optically Centered 3D CSS GiftReveal Box */}
+                                <div className='relative flex items-center justify-center -my-3'>
                                     <GiftReveal
                                         open={boxOpen}
-                                        trigger={phase === 'ready' ? 'click' : 'manual'}
+                                        trigger='manual'
                                         once={true}
                                         shaking={phase === 'tension'}
+                                        charge={charge}
                                         color={boxPalette.color}
                                         ribbonColor={boxPalette.ribbonColor}
                                         glowColor={boxPalette.glowColor}
-                                        size={176}
-                                        speed={1.15}
-                                        label={`Open Day ${dayNumber} ${meta.label} Gift`}
-                                        onOpen={handleGiftOpen}
+                                        size={172}
+                                        speed={0.92}
+                                        label={`Hold or tap to open Day ${dayNumber} ${meta.label} Gift`}
+                                        onPointerDown={phase === 'ready' ? handlePressStart : undefined}
+                                        onPointerUp={phase === 'ready' ? handlePressEnd : undefined}
+                                        onPointerLeave={phase === 'ready' ? handlePressCancel : undefined}
+                                        onPointerCancel={phase === 'ready' ? handlePressCancel : undefined}
                                     />
                                 </div>
 
-                                {/* High-Contrast Stage 2 Unwrap Button */}
-                                {phase === 'ready' && (
-                                    <motion.button
-                                        type='button'
-                                        initial={{ opacity: 0, y: 10 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-                                        onClick={handleGiftOpen}
-                                        className='mt-1 inline-flex items-center gap-2 rounded-full px-7 py-3 text-xs font-black uppercase tracking-[0.16em] text-slate-950 shadow-[0_14px_34px_rgba(0,0,0,0.65)] hover:brightness-105 active:scale-[0.97] transition cursor-pointer'
-                                        style={{
-                                            background: rarityPalette.ctaBg,
-                                        }}
-                                    >
-                                        <Sparkles className='w-4 h-4' />
-                                        Unwrap {result.rarity === 'mythic' ? 'Mythic' : meta.label} Gift
-                                    </motion.button>
-                                )}
+                                {/* High-Contrast Hold-to-Charge Button (explicit dark ink #080c16) */}
+                                <div className='min-h-[52px] flex items-center justify-center mt-2'>
+                                    {phase === 'ready' && (
+                                        <motion.button
+                                            type='button'
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                                            onPointerDown={handlePressStart}
+                                            onPointerUp={handlePressEnd}
+                                            onPointerLeave={handlePressCancel}
+                                            onPointerCancel={handlePressCancel}
+                                            onKeyDown={(e: React.KeyboardEvent<HTMLButtonElement>) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault()
+                                                    autoChargingRef.current = true
+                                                    startChargeLoop()
+                                                }
+                                            }}
+                                            className='relative overflow-hidden inline-flex items-center gap-2 rounded-full px-8 py-3.5 text-xs font-black uppercase tracking-[0.16em] text-[#080c16] shadow-[0_14px_36px_rgba(0,0,0,0.7)] hover:brightness-105 active:scale-[0.97] transition-transform cursor-pointer select-none touch-none'
+                                            style={{
+                                                background: rarityPalette.ctaBg,
+                                            }}
+                                        >
+                                            {/* Live tactile pressure fill overlay */}
+                                            <span
+                                                aria-hidden='true'
+                                                className='pointer-events-none absolute inset-y-0 left-0 bg-white/45 transition-none'
+                                                style={{ width: `${Math.round(charge * 100)}%` }}
+                                            />
+                                            <Sparkles className='relative z-10 w-4 h-4 text-[#080c16]' />
+                                            <span className='relative z-10'>
+                                                {charge > 0.05
+                                                    ? `Charging ${Math.round(charge * 100)}%`
+                                                    : `Hold to Unwrap ${result.rarity === 'mythic' ? 'Mythic' : meta.label}`}
+                                            </span>
+                                        </motion.button>
+                                    )}
+                                </div>
                             </motion.div>
                         )}
 
-                        {/* LAYER 2: Real Hero Reward Card Launching Directly Out of the Open Box */}
+                        {/* LAYER 2: Real Hero 3D Artifact Rising Out of the Glowing Beam */}
                         {cardMounted && (
                             <div className='relative z-20 w-full flex flex-col items-center'>
                                 <RewardDropShowcase
@@ -370,7 +501,6 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                     delivery={result.delivery}
                                     isPreview={Boolean(result.preview)}
                                     servers={servers}
-                                    boltsCardStyle={boltsCardStyle}
                                     fromGiftBox={true}
                                     onClose={onClose}
                                     onBurnRecharge={onBurnRecharge}

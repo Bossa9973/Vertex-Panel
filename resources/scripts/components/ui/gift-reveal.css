@@ -1,19 +1,20 @@
-/* Pure CSS 3D GiftReveal — wrapped 3D gift box that unties, lifts its lid, and releases warm light */
+/* Pure CSS 3D GiftReveal — optically centered, watertight 3D gift box with tactile pressure squash, glowing lid seam, untying bow, and volumetric light column */
 
 .gr-root {
-  --gr-size: 160px;
+  --gr-size: 168px;
   --gr-color: #26324d;
   --gr-ribbon: #e9d6ad;
   --gr-glow: #ffd28a;
   --gr-speed: 1;
-  --gr-w: calc(var(--gr-size) * 1.8);
-  --gr-h: calc(var(--gr-size) * 2.1);
+  --gr-charge: 0;
+  --gr-w: calc(var(--gr-size) * 2);
+  --gr-h: calc(var(--gr-size) * 2.05);
   --gr-box-h: calc(var(--gr-size) * 0.72);
-  --gr-lid-h: calc(var(--gr-size) * 0.22);
+  --gr-lid-h: calc(var(--gr-size) * 0.21);
   --gr-half: calc(var(--gr-size) * 0.5);
   --gr-lid-w: calc(var(--gr-size) * 1.07);
   --gr-lid-half: calc(var(--gr-lid-w) * 0.5);
-  --gr-rib-w: calc(var(--gr-size) * 0.16);
+  --gr-rib-w: calc(var(--gr-size) * 0.155);
 
   position: relative;
   display: inline-flex;
@@ -21,7 +22,7 @@
   justify-content: center;
   width: var(--gr-w);
   height: var(--gr-h);
-  perspective: calc(var(--gr-size) * 6);
+  perspective: calc(var(--gr-size) * 7.5);
   user-select: none;
   -webkit-user-select: none;
   isolation: isolate;
@@ -41,6 +42,7 @@
   justify-content: center;
   outline: none;
   cursor: pointer;
+  touch-action: none;
 }
 
 .gr-root[data-manual='true'] .gr-trigger,
@@ -48,114 +50,135 @@
   cursor: default;
 }
 
-.gr-trigger:focus-visible .gr-stage {
+.gr-trigger:focus-visible .gr-stage-wrap {
   filter: drop-shadow(0 0 18px color-mix(in srgb, var(--gr-glow) 60%, transparent));
 }
 
-/* Ground shadow */
+/* Ground shadow — expands slightly under pressure compression */
 .gr-shadow {
   position: absolute;
-  bottom: calc(var(--gr-size) * 0.12);
-  width: calc(var(--gr-size) * 1.15);
-  height: calc(var(--gr-size) * 0.34);
+  bottom: calc(var(--gr-size) * 0.1);
+  left: 50%;
+  width: calc(var(--gr-size) * 1.32);
+  height: calc(var(--gr-size) * 0.36);
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
-    rgba(0, 0, 0, 0.62) 0%,
-    rgba(0, 0, 0, 0.25) 48%,
-    transparent 74%
+    rgba(0, 0, 0, 0.7) 0%,
+    rgba(0, 0, 0, 0.28) 50%,
+    transparent 76%
   );
-  filter: blur(8px);
-  transform: scale(1);
+  filter: blur(10px);
+  transform: translateX(-50%) scale(calc(1 + var(--gr-charge) * 0.14));
   transition:
-    transform calc(0.65s / var(--gr-speed)) cubic-bezier(0.22, 1, 0.36, 1),
-    opacity calc(0.65s / var(--gr-speed)) ease;
+    transform calc(0.6s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1),
+    opacity calc(0.6s / var(--gr-speed)) ease;
   pointer-events: none;
 }
 
 .gr-root[data-open='true'] .gr-shadow {
-  transform: scale(1.18);
+  transform: translateX(-50%) scale(1.22);
   opacity: 0.72;
 }
 
-/* Ambient halo behind box */
+/* Ambient radial aura behind box */
 .gr-aura {
   position: absolute;
-  bottom: calc(var(--gr-size) * 0.3);
-  width: calc(var(--gr-size) * 1.65);
-  height: calc(var(--gr-size) * 1.65);
+  bottom: calc(var(--gr-size) * 0.26);
+  left: 50%;
+  width: calc(var(--gr-size) * 1.8);
+  height: calc(var(--gr-size) * 1.8);
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--gr-glow) 46%, transparent) 0%,
-    color-mix(in srgb, var(--gr-glow) 16%, transparent) 44%,
-    transparent 72%
+    color-mix(in srgb, var(--gr-glow) 56%, transparent) 0%,
+    color-mix(in srgb, var(--gr-glow) 18%, transparent) 46%,
+    transparent 74%
   );
-  filter: blur(22px);
-  opacity: 0.28;
-  transform: scale(0.75);
+  filter: blur(26px);
+  opacity: calc(0.28 + var(--gr-charge) * 0.62);
+  transform: translateX(-50%) scale(calc(0.82 + var(--gr-charge) * 0.34));
   transition:
-    opacity calc(0.75s / var(--gr-speed)) ease calc(0.18s / var(--gr-speed)),
-    transform calc(0.85s / var(--gr-speed)) cubic-bezier(0.22, 1, 0.36, 1) calc(0.16s / var(--gr-speed));
+    opacity calc(0.65s / var(--gr-speed)) ease,
+    transform calc(0.75s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1);
   pointer-events: none;
 }
 
 .gr-root[data-open='true'] .gr-aura {
-  opacity: 0.95;
-  transform: scale(1.22);
+  opacity: 1;
+  transform: translateX(-50%) scale(1.3);
 }
 
-/* 3D stage holding the box */
+/* Outer squash-and-stretch wrapper anchored at the box base */
+.gr-stage-wrap {
+  position: relative;
+  width: var(--gr-size);
+  height: var(--gr-box-h);
+  margin-bottom: calc(var(--gr-size) * 0.24);
+  transform-style: preserve-3d;
+  transform-origin: center bottom;
+  transform:
+    scaleX(calc(1 + var(--gr-charge) * 0.085))
+    scaleY(calc(1 - var(--gr-charge) * 0.125))
+    translateY(calc(var(--gr-charge) * 4px));
+  transition: transform calc(0.42s / var(--gr-speed)) cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gr-root[data-charging='true'] .gr-stage-wrap {
+  transition: transform 60ms linear;
+}
+
+.gr-root[data-open='true'] .gr-stage-wrap {
+  transform: scaleX(1) scaleY(1) translateY(calc(var(--gr-size) * 0.08));
+}
+
+/* Balanced isometric 3D stage — symmetric 3/4 view so left & right faces balance optically */
 .gr-stage {
   position: relative;
   width: var(--gr-size);
   height: var(--gr-box-h);
-  margin-bottom: calc(var(--gr-size) * 0.22);
   transform-style: preserve-3d;
-  transform: rotateX(-15deg) rotateY(-24deg) translateY(0);
+  transform: rotateX(-17deg) rotateY(-38deg);
   transition:
-    transform calc(0.72s / var(--gr-speed)) cubic-bezier(0.22, 1, 0.36, 1),
+    transform calc(0.68s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1),
     filter 0.35s ease;
 }
 
-.gr-root:not([data-open='true']):not([data-manual='true']):hover .gr-stage {
-  transform: rotateX(-13deg) rotateY(-18deg) translateY(-6px) scale(1.035);
+@media (hover: hover) and (pointer: fine) {
+  .gr-root:not([data-open='true']):not([data-manual='true']):not([data-charging='true']):hover .gr-stage {
+    transform: rotateX(-14deg) rotateY(-33deg) translateY(-6px) scale(1.03);
+  }
 }
 
 .gr-root[data-open='true'] .gr-stage {
-  transform: rotateX(-18deg) rotateY(-20deg) translateY(calc(var(--gr-size) * 0.12));
+  transform: rotateX(-20deg) rotateY(-36deg);
 }
 
-/* Tension shake mode (Stage 1 buildup) */
+/* Gentle organic breathing tremor during calibration / peak pressure */
 @keyframes gr-tremble {
   0%, 100% {
-    transform: rotateX(-15deg) rotateY(-24deg) translate3d(0, 0, 0) rotateZ(0deg);
+    transform: rotateX(-17deg) rotateY(-38deg) translate3d(0, 0, 0) rotateZ(0deg);
   }
-  15% {
-    transform: rotateX(-16deg) rotateY(-26deg) translate3d(-4px, -2px, 0) rotateZ(-2.5deg);
+  20% {
+    transform: rotateX(-18deg) rotateY(-40deg) translate3d(-2.5px, -1px, 0) rotateZ(-1.6deg);
   }
-  30% {
-    transform: rotateX(-14deg) rotateY(-22deg) translate3d(5px, -3px, 0) rotateZ(2.8deg);
-  }
-  45% {
-    transform: rotateX(-16deg) rotateY(-25deg) translate3d(-5px, -1px, 0) rotateZ(-3.2deg);
+  40% {
+    transform: rotateX(-16deg) rotateY(-36deg) translate3d(3px, -2px, 0) rotateZ(1.8deg);
   }
   60% {
-    transform: rotateX(-14deg) rotateY(-21deg) translate3d(6px, -4px, 0) rotateZ(3.2deg);
+    transform: rotateX(-18deg) rotateY(-39deg) translate3d(-3px, -1px, 0) rotateZ(-1.8deg);
   }
-  75% {
-    transform: rotateX(-15deg) rotateY(-26deg) translate3d(-4px, -2px, 0) rotateZ(-2.4deg);
-  }
-  90% {
-    transform: rotateX(-15deg) rotateY(-23deg) translate3d(3px, -1px, 0) rotateZ(1.6deg);
+  80% {
+    transform: rotateX(-16deg) rotateY(-37deg) translate3d(2.5px, -2px, 0) rotateZ(1.4deg);
   }
 }
 
-.gr-root[data-shaking='true']:not([data-open='true']) .gr-stage {
-  animation: gr-tremble 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+.gr-root[data-shaking='true']:not([data-open='true']) .gr-stage,
+.gr-root[data-charging='true']:not([data-open='true']) .gr-stage {
+  animation: gr-tremble 0.28s ease-in-out infinite;
 }
 
-/* Box base cube */
+/* Watertight 3D Box Base */
 .gr-body {
   position: absolute;
   inset: 0;
@@ -164,39 +187,41 @@
 
 .gr-face {
   position: absolute;
+  top: 0;
+  left: 0;
   width: var(--gr-size);
   height: var(--gr-box-h);
-  border-radius: 5px;
+  border-radius: 2px;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   overflow: hidden;
-  transition: background-color 0.45s ease, box-shadow 0.45s ease;
+  transition: background-color 0.45s ease;
 }
 
 .gr-face--front {
   background: linear-gradient(
     145deg,
-    color-mix(in srgb, var(--gr-color) 92%, white 8%) 0%,
-    var(--gr-color) 55%,
-    color-mix(in srgb, var(--gr-color) 82%, black 18%) 100%
+    color-mix(in srgb, var(--gr-color) 90%, white 10%) 0%,
+    var(--gr-color) 52%,
+    color-mix(in srgb, var(--gr-color) 80%, black 20%) 100%
   );
   transform: translateZ(var(--gr-half));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -10px 24px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -14px 26px rgba(0, 0, 0, 0.28);
 }
 
 .gr-face--back {
-  background: color-mix(in srgb, var(--gr-color) 62%, black 38%);
+  background: color-mix(in srgb, var(--gr-color) 58%, black 42%);
   transform: rotateY(180deg) translateZ(var(--gr-half));
 }
 
 .gr-face--right {
   background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--gr-color) 82%, black 18%) 0%,
-    color-mix(in srgb, var(--gr-color) 64%, black 36%) 100%
+    155deg,
+    color-mix(in srgb, var(--gr-color) 84%, black 16%) 0%,
+    color-mix(in srgb, var(--gr-color) 66%, black 34%) 100%
   );
   transform: rotateY(90deg) translateZ(var(--gr-half));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -10px 24px rgba(0, 0, 0, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -14px 26px rgba(0, 0, 0, 0.32);
 }
 
 .gr-face--left {
@@ -205,35 +230,57 @@
 }
 
 .gr-face--bottom {
-  height: var(--gr-size);
-  background: color-mix(in srgb, var(--gr-color) 42%, black 58%);
-  transform: rotateX(-90deg) translateZ(calc(var(--gr-box-h) - var(--gr-half)));
-}
-
-/* Interior glowing cavity visible once lid lifts */
-.gr-interior {
-  position: absolute;
-  top: 0;
-  left: 0;
+  top: 50%;
+  left: 50%;
   width: var(--gr-size);
   height: var(--gr-size);
-  transform-origin: center center;
-  transform: rotateX(90deg) translateZ(var(--gr-half));
+  margin-left: calc(var(--gr-size) * -0.5);
+  margin-top: calc(var(--gr-size) * -0.5);
+  background: color-mix(in srgb, var(--gr-color) 42%, black 58%);
+  transform: rotateX(-90deg) translateZ(calc(var(--gr-box-h) * 0.5));
+}
+
+/* Mathematically centered glowing interior cavity at exact top plane of box body */
+.gr-interior {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--gr-size);
+  height: var(--gr-size);
+  margin-left: calc(var(--gr-size) * -0.5);
+  margin-top: calc(var(--gr-size) * -0.5);
+  transform: rotateX(90deg) translateZ(calc(var(--gr-box-h) * 0.5));
   background: radial-gradient(
     circle,
     #ffffff 0%,
-    var(--gr-glow) 38%,
-    color-mix(in srgb, var(--gr-color) 55%, black 45%) 100%
+    var(--gr-glow) 42%,
+    color-mix(in srgb, var(--gr-color) 52%, black 48%) 100%
   );
-  opacity: 0.2;
-  transition: opacity calc(0.5s / var(--gr-speed)) ease calc(0.24s / var(--gr-speed));
+  opacity: calc(0.18 + var(--gr-charge) * 0.82);
+  box-shadow: 0 0 calc(16px + var(--gr-charge) * 28px) var(--gr-glow);
+  transition: opacity calc(0.45s / var(--gr-speed)) ease calc(0.18s / var(--gr-speed));
 }
 
 .gr-root[data-open='true'] .gr-interior {
   opacity: 1;
 }
 
-/* Vertical ribbon strips on box faces */
+/* Glowing pressure crack leaking under the lid seam as charge increases */
+.gr-seam-glow {
+  position: absolute;
+  top: -2px;
+  left: -3px;
+  right: -3px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, #ffffff 30%, var(--gr-glow) 50%, #ffffff 70%, transparent 100%);
+  filter: blur(3px);
+  opacity: calc(var(--gr-charge) * 0.95);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Satin Vertical Ribbon Strips */
 .gr-ribbon-v {
   position: absolute;
   top: 0;
@@ -244,64 +291,45 @@
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--gr-ribbon) 78%, black 22%) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 94%, white 18%) 38%,
+    color-mix(in srgb, var(--gr-ribbon) 94%, white 20%) 36%,
     var(--gr-ribbon) 62%,
     color-mix(in srgb, var(--gr-ribbon) 72%, black 28%) 100%
   );
-  box-shadow: 0 0 12px rgba(0, 0, 0, 0.24);
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.24);
   transition: background 0.45s ease;
 }
 
-/* Horizontal band */
-.gr-ribbon-h {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: calc(var(--gr-rib-w) * 0.72);
-  transform: translateY(-50%);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gr-ribbon) 92%, white 14%) 0%,
-    var(--gr-ribbon) 52%,
-    color-mix(in srgb, var(--gr-ribbon) 74%, black 26%) 100%
-  );
-  opacity: 0.92;
-  transition:
-    opacity calc(0.32s / var(--gr-speed)) ease,
-    transform calc(0.36s / var(--gr-speed)) ease;
-}
-
-.gr-root[data-open='true'] .gr-ribbon-h {
-  opacity: 0;
-  transform: translateY(-50%) scaleY(0.4);
-}
-
-/* 3D Lid assembly */
+/* 3D Hinged Lid Assembly — watertight centered top face */
 .gr-lid-pivot {
   position: absolute;
-  top: calc(var(--gr-lid-h) * -0.45);
+  top: calc(var(--gr-lid-h) * -0.35);
   left: calc((var(--gr-size) - var(--gr-lid-w)) * 0.5);
   width: var(--gr-lid-w);
   height: var(--gr-lid-h);
   transform-style: preserve-3d;
   transform-origin: center top calc(var(--gr-lid-half) * -1);
-  transform: translate3d(0, 0, 0) rotateX(0deg);
+  transform: translate3d(0, calc(var(--gr-charge) * -8px), 0) rotateX(calc(var(--gr-charge) * 7deg));
   transition:
-    transform calc(0.72s / var(--gr-speed)) cubic-bezier(0.22, 1, 0.36, 1) calc(0.18s / var(--gr-speed)),
-    opacity calc(0.45s / var(--gr-speed)) ease calc(0.42s / var(--gr-speed));
+    transform calc(0.84s / var(--gr-speed)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.2s / var(--gr-speed)),
+    opacity calc(0.5s / var(--gr-speed)) ease calc(0.45s / var(--gr-speed));
+}
+
+.gr-root[data-charging='true'] .gr-lid-pivot {
+  transition: transform 60ms linear;
 }
 
 .gr-root[data-open='true'] .gr-lid-pivot {
-  transform: translate3d(0, calc(var(--gr-size) * -0.48), calc(var(--gr-size) * -0.24)) rotateX(108deg);
-  opacity: 0.92;
+  transform: translate3d(0, calc(var(--gr-size) * -0.58), calc(var(--gr-size) * -0.26)) rotateX(114deg);
+  opacity: 0.9;
 }
 
 .gr-lid-face {
   position: absolute;
+  top: 0;
+  left: 0;
   width: var(--gr-lid-w);
   height: var(--gr-lid-h);
-  border-radius: 4px;
+  border-radius: 2px;
   overflow: hidden;
   transition: background-color 0.45s ease;
 }
@@ -322,25 +350,31 @@
 }
 
 .gr-lid-face--right {
-  background: color-mix(in srgb, var(--gr-color) 74%, black 26%);
+  background: color-mix(in srgb, var(--gr-color) 76%, black 24%);
   transform: rotateY(90deg) translateZ(var(--gr-lid-half));
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.28);
 }
 
 .gr-lid-face--left {
-  background: color-mix(in srgb, var(--gr-color) 78%, black 22%);
+  background: color-mix(in srgb, var(--gr-color) 80%, black 20%);
   transform: rotateY(-90deg) translateZ(var(--gr-lid-half));
 }
 
+/* Mathematically exact centered lid top plane (zero offset drift!) */
 .gr-lid-face--top {
+  top: 50%;
+  left: 50%;
+  width: var(--gr-lid-w);
   height: var(--gr-lid-w);
+  margin-left: calc(var(--gr-lid-w) * -0.5);
+  margin-top: calc(var(--gr-lid-w) * -0.5);
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--gr-color) 82%, white 18%) 0%,
-    color-mix(in srgb, var(--gr-color) 94%, white 6%) 50%,
-    color-mix(in srgb, var(--gr-color) 86%, black 14%) 100%
+    color-mix(in srgb, var(--gr-color) 80%, white 20%) 0%,
+    color-mix(in srgb, var(--gr-color) 92%, white 8%) 52%,
+    color-mix(in srgb, var(--gr-color) 84%, black 16%) 100%
   );
-  transform: rotateX(90deg) translateZ(var(--gr-lid-half));
+  transform: rotateX(90deg) translateZ(calc(var(--gr-lid-h) * 0.5));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 
@@ -371,23 +405,23 @@
   transform: translateY(-50%);
 }
 
-/* 3D Ribbon Bow on top of lid (unties first) */
+/* 3D Satin Bow centered dead-on top of the lid */
 .gr-bow {
   position: absolute;
-  top: calc(var(--gr-size) * -0.17);
+  top: calc(var(--gr-size) * -0.2);
   left: 50%;
-  width: calc(var(--gr-size) * 0.56);
-  height: calc(var(--gr-size) * 0.24);
+  width: calc(var(--gr-size) * 0.58);
+  height: calc(var(--gr-size) * 0.25);
   transform-style: preserve-3d;
-  transform: translateX(-50%) translateZ(0);
+  transform: translateX(-50%) rotateY(38deg);
   transition:
-    transform calc(0.36s / var(--gr-speed)) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity calc(0.3s / var(--gr-speed)) ease;
+    transform calc(0.42s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1),
+    opacity calc(0.36s / var(--gr-speed)) ease;
   pointer-events: none;
 }
 
 .gr-root[data-open='true'] .gr-bow {
-  transform: translateX(-50%) translateY(calc(var(--gr-size) * -0.22)) scale(1.24);
+  transform: translateX(-50%) rotateY(38deg) translateY(calc(var(--gr-size) * -0.34)) scale(1.3);
   opacity: 0;
 }
 
@@ -396,17 +430,17 @@
   bottom: 0;
   width: 48%;
   height: 92%;
-  border-radius: 52% 52% 18% 52%;
-  border: calc(var(--gr-size) * 0.055) solid var(--gr-ribbon);
+  border-radius: 54% 54% 18% 54%;
+  border: calc(var(--gr-size) * 0.052) solid var(--gr-ribbon);
   background: radial-gradient(
     circle at 35% 35%,
-    color-mix(in srgb, var(--gr-ribbon) 88%, white 24%) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 78%, black 18%) 100%
+    color-mix(in srgb, var(--gr-ribbon) 86%, white 26%) 0%,
+    color-mix(in srgb, var(--gr-ribbon) 76%, black 18%) 100%
   );
   box-shadow:
-    inset 0 2px 4px rgba(255, 255, 255, 0.35),
-    0 4px 10px rgba(0, 0, 0, 0.32);
-  transition: transform calc(0.32s / var(--gr-speed)) ease;
+    inset 0 2px 4px rgba(255, 255, 255, 0.38),
+    0 4px 12px rgba(0, 0, 0, 0.34);
+  transition: transform calc(0.38s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .gr-bow-loop--left {
@@ -417,17 +451,17 @@
 
 .gr-bow-loop--right {
   right: 4%;
-  border-radius: 52% 52% 52% 18%;
+  border-radius: 54% 54% 54% 18%;
   transform-origin: left bottom;
   transform: rotate(18deg) skewX(-10deg);
 }
 
 .gr-root[data-open='true'] .gr-bow-loop--left {
-  transform: rotate(-42deg) translateX(-14px) scale(0.8);
+  transform: rotate(-52deg) translateX(-18px) scale(0.75);
 }
 
 .gr-root[data-open='true'] .gr-bow-loop--right {
-  transform: rotate(42deg) translateX(14px) scale(0.8);
+  transform: rotate(52deg) translateX(18px) scale(0.75);
 }
 
 .gr-bow-knot {
@@ -437,44 +471,44 @@
   width: calc(var(--gr-size) * 0.14);
   height: calc(var(--gr-size) * 0.14);
   transform: translateX(-50%);
-  border-radius: 40%;
+  border-radius: 42%;
   background: radial-gradient(
     circle at 35% 30%,
-    color-mix(in srgb, var(--gr-ribbon) 80%, white 28%) 0%,
+    color-mix(in srgb, var(--gr-ribbon) 78%, white 30%) 0%,
     var(--gr-ribbon) 60%,
     color-mix(in srgb, var(--gr-ribbon) 70%, black 30%) 100%
   );
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.36);
 }
 
-/* Rising Volumetric Light Beam */
+/* Rising Volumetric Light Column */
 .gr-beam {
   position: absolute;
-  bottom: calc(var(--gr-size) * 0.65);
+  bottom: calc(var(--gr-size) * 0.68);
   left: 50%;
-  width: calc(var(--gr-size) * 1.55);
-  height: calc(var(--gr-size) * 1.48);
-  transform: translateX(-50%) scaleY(0.15) scaleX(0.45);
+  width: calc(var(--gr-size) * 1.75);
+  height: calc(var(--gr-size) * 1.65);
+  transform: translateX(-50%) scaleY(0.12) scaleX(0.38);
   transform-origin: bottom center;
-  clip-path: polygon(28% 100%, 72% 100%, 100% 0%, 0% 0%);
+  clip-path: polygon(26% 100%, 74% 100%, 100% 0%, 0% 0%);
   background: linear-gradient(
     to top,
-    color-mix(in srgb, var(--gr-glow) 88%, white 18%) 0%,
-    color-mix(in srgb, var(--gr-glow) 45%, transparent) 44%,
-    color-mix(in srgb, var(--gr-glow) 12%, transparent) 78%,
+    #ffffff 0%,
+    color-mix(in srgb, var(--gr-glow) 85%, white 15%) 20%,
+    color-mix(in srgb, var(--gr-glow) 36%, transparent) 55%,
     transparent 100%
   );
-  filter: blur(10px);
+  filter: blur(12px);
   opacity: 0;
   pointer-events: none;
   z-index: 4;
   transition:
-    opacity calc(0.58s / var(--gr-speed)) ease calc(0.24s / var(--gr-speed)),
-    transform calc(0.75s / var(--gr-speed)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.22s / var(--gr-speed));
+    opacity calc(0.62s / var(--gr-speed)) ease calc(0.24s / var(--gr-speed)),
+    transform calc(0.84s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1) calc(0.22s / var(--gr-speed));
 }
 
 .gr-root[data-open='true'] .gr-beam {
-  opacity: 0.92;
+  opacity: 0.96;
   transform: translateX(-50%) scaleY(1) scaleX(1);
 }
 
@@ -483,13 +517,13 @@
   position: absolute;
   bottom: calc(var(--gr-size) * 0.72);
   left: 50%;
-  width: calc(var(--gr-size) * 1.2);
-  height: calc(var(--gr-size) * 1.25);
+  width: calc(var(--gr-size) * 1.4);
+  height: calc(var(--gr-size) * 1.35);
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 5;
   opacity: 0;
-  transition: opacity calc(0.4s / var(--gr-speed)) ease calc(0.32s / var(--gr-speed));
+  transition: opacity calc(0.45s / var(--gr-speed)) ease calc(0.28s / var(--gr-speed));
 }
 
 .gr-root[data-open='true'] .gr-sparks {
@@ -498,14 +532,14 @@
 
 @keyframes gr-spark-float {
   0% {
-    transform: translateY(16px) scale(0.4);
+    transform: translateY(18px) scale(0.35);
     opacity: 0;
   }
   25% {
     opacity: 1;
   }
   100% {
-    transform: translateY(-88px) scale(1.1);
+    transform: translateY(-108px) scale(1.15);
     opacity: 0;
   }
 }
@@ -513,39 +547,34 @@
 .gr-spark {
   position: absolute;
   bottom: 0;
-  width: 5px;
-  height: 5px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--gr-glow) 72%, white 28%);
-  box-shadow: 0 0 10px var(--gr-glow);
-  animation: gr-spark-float 1.9s ease-out infinite;
+  box-shadow: 0 0 12px var(--gr-glow);
+  animation: gr-spark-float 1.75s ease-out infinite;
 }
 
-/* Revealed content slot rising out of the box */
 .gr-content {
   position: absolute;
-  bottom: calc(var(--gr-size) * 0.76);
+  bottom: calc(var(--gr-size) * 0.78);
   left: 50%;
   z-index: 10;
-  transform: translateX(-50%) translateY(calc(var(--gr-size) * 0.32)) scale(0.48);
+  transform: translateX(-50%) translateY(calc(var(--gr-size) * 0.3)) scale(0.68);
   opacity: 0;
-  filter: blur(6px);
   pointer-events: none;
   transition:
-    transform calc(0.82s / var(--gr-speed)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.32s / var(--gr-speed)),
-    opacity calc(0.5s / var(--gr-speed)) ease calc(0.32s / var(--gr-speed)),
-    filter calc(0.62s / var(--gr-speed)) ease calc(0.34s / var(--gr-speed));
+    transform calc(0.82s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1) calc(0.34s / var(--gr-speed)),
+    opacity calc(0.5s / var(--gr-speed)) ease calc(0.34s / var(--gr-speed));
 }
 
 .gr-root[data-open='true'] .gr-content {
   transform: translateX(-50%) translateY(calc(var(--gr-size) * -0.18)) scale(1);
   opacity: 1;
-  filter: blur(0px);
   pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gr-root,
+  .gr-stage-wrap,
   .gr-stage,
   .gr-lid-pivot,
   .gr-bow,

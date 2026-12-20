@@ -221,7 +221,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                             ) : (
                                                 <button
                                                     onClick={() => setActiveItem(item)}
-                                                    className='flex-1 py-2 px-3 rounded-xl text-xs font-extrabold text-slate-950 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5'
+                                                    className='flex-1 py-2 px-3 rounded-xl text-xs font-extrabold text-[#080c16] transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5'
                                                     style={{ background: `linear-gradient(135deg, #FFFFFF, ${meta.color})` }}
                                                 >
                                                     {item.item_type === 'wheel_recharge' ? (
