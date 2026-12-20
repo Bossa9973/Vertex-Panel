@@ -1,24 +1,19 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { motion, useReducedMotion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
 import {
-    Snowflake,
     Lock,
     CheckCircle2,
-    Sparkles,
     Volume2,
     VolumeX,
-    Clock,
-    Flame,
+    Info,
     Award,
     ChevronDown,
     ChevronUp,
     ArrowLeft,
     RotateCcw,
-    Wrench,
+    Terminal,
     AlertCircle,
-    Zap,
 } from 'lucide-react'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
@@ -36,15 +31,18 @@ import {
 } from './types'
 import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
-import { AmbientFrostCanvas } from './AmbientFrostCanvas'
 import { VaultUnboxingModal } from './VaultUnboxingModal'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
+const LOOT_RARITIES: RewardRarity[] = ['common', 'rare', 'epic', 'legendary', 'mythic']
+
+const FOCUS_RING =
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-accent-100'
+
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
     const navigate = useNavigate()
-    const reduced = Boolean(useReducedMotion())
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
     const [status, setStatus] = useState<AdventStatusResponse | null>(null)
@@ -53,7 +51,8 @@ export const Advent2027Container: React.FC = () => {
     const [countdownTo2027, setCountdownTo2027] = useState(0)
     const [nextDropSec, setNextDropSec] = useState(0)
     const [muted, setMuted] = useState(soundEngine.isMuted())
-    const [oddsOpen, setOddsOpen] = useState(true)
+    const [oddsOpen, setOddsOpen] = useState(false)
+    const [adminOpen, setAdminOpen] = useState(false)
     const [connectModalOpen, setConnectModalOpen] = useState(false)
 
     // Unboxing modal state
@@ -227,348 +226,417 @@ export const Advent2027Container: React.FC = () => {
 
     const rawBooster = status?.booster
     const effectiveSim = status?.is_admin && adminTestMode && simBoosts !== null ? simBoosts : null
-    const booster = rawBooster && effectiveSim !== null
-        ? {
-              ...rawBooster,
-              active_boosts: effectiveSim,
-              effective_boosts: effectiveSim,
-              is_blacklisted: false,
-              tier_key: (effectiveSim >= 2 ? 'hypercharge' : effectiveSim === 1 ? 'overdrive' : 'standard') as 'standard' | 'overdrive' | 'hypercharge',
-              tier_label: effectiveSim >= 2 ? 'HYPERCHARGE ENABLED' : effectiveSim === 1 ? 'OVERDRIVE ENABLED' : 'STANDARD TIER',
-              cooldown_hours: effectiveSim >= 2 ? 12 : effectiveSim === 1 ? 20 : 24,
-              advent_multiplier: effectiveSim >= 2 ? 1.5 : effectiveSim === 1 ? 1.25 : 1.0,
-          }
-        : rawBooster
+    const booster =
+        rawBooster && effectiveSim !== null
+            ? {
+                  ...rawBooster,
+                  active_boosts: effectiveSim,
+                  effective_boosts: effectiveSim,
+                  is_blacklisted: false,
+                  tier_key: (effectiveSim >= 2 ? 'hypercharge' : effectiveSim === 1 ? 'overdrive' : 'standard') as
+                      | 'standard'
+                      | 'overdrive'
+                      | 'hypercharge',
+                  tier_label: effectiveSim >= 2 ? 'HYPERCHARGE ENABLED' : effectiveSim === 1 ? 'OVERDRIVE ENABLED' : 'STANDARD TIER',
+                  cooldown_hours: effectiveSim >= 2 ? 12 : effectiveSim === 1 ? 20 : 24,
+                  advent_multiplier: effectiveSim >= 2 ? 1.5 : effectiveSim === 1 ? 1.25 : 1.0,
+              }
+            : rawBooster
     const isHyper = booster?.tier_key === 'hypercharge'
     const isOver = booster?.tier_key === 'overdrive'
     const progressPct = status ? Math.round((status.opened_count / status.total_days) * 100) : 0
 
     return (
         <PageContentBlock title='11 Days to 2027'>
-            <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 font-sans'>
+            <div className='font-sans space-y-6 pb-8'>
                 {/* Top Navigation Row */}
-                <div className='flex items-center justify-between gap-3'>
+                <div className='flex items-center justify-between gap-4'>
                     <Link
                         to='/rewards'
-                        className='inline-flex items-center gap-2 text-xs font-bold text-slate-300 hover:text-white transition'
+                        className={`inline-flex items-center gap-2 text-xs font-medium leading-4 text-accent-600 hover:text-foreground transition-colors rounded ${FOCUS_RING}`}
                     >
-                        <ArrowLeft className='w-4 h-4' /> Back to Daily Wheel
+                        <ArrowLeft className='w-4 h-4' aria-hidden='true' />
+                        <span>Back to Daily Wheel</span>
                     </Link>
                     <button
+                        type='button'
                         onClick={toggleMute}
                         title={muted ? 'Unmute SFX' : 'Mute SFX'}
-                        className='p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition cursor-pointer'
+                        aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+                        className={`inline-flex items-center justify-center w-8 h-8 rounded-lg bg-neutral-900/70 border border-white/10 hover:border-white/20 text-accent-600 hover:text-foreground transition-colors cursor-pointer ${FOCUS_RING}`}
                     >
-                        {muted ? <VolumeX className='w-4 h-4' /> : <Volume2 className='w-4 h-4 text-sky-300' />}
+                        {muted ? (
+                            <VolumeX className='w-4 h-4' aria-hidden='true' />
+                        ) : (
+                            <Volume2 className='w-4 h-4' aria-hidden='true' />
+                        )}
                     </button>
                 </div>
 
-                {/* Frosted NYE Hero Vault Frame */}
-                <div className='relative rounded-3xl border border-sky-300/25 bg-gradient-to-b from-[#0d192f] via-[#091122] to-[#080c17] overflow-hidden shadow-[0_25px_70px_-20px_rgba(14,165,233,0.28)]'>
-                    <AmbientFrostCanvas />
-                    <div className='pointer-events-none absolute -top-24 left-1/4 w-96 h-60 bg-sky-400/20 blur-3xl rounded-full' />
-                    <div className='pointer-events-none absolute -top-20 right-1/4 w-80 h-56 bg-amber-300/12 blur-3xl rounded-full' />
+                {/* Page Header & Stats */}
+                <header className='space-y-4'>
+                    <div className='space-y-2'>
+                        <p className='text-xs font-normal leading-4 text-accent-600'>
+                            Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026
+                        </p>
+                        <h1 className='text-2xl font-normal leading-8 tracking-tight text-foreground'>
+                            11 Days to 2027
+                        </h1>
+                        <p className='text-sm font-normal leading-5 text-accent-600 max-w-2xl'>
+                            Every day unlocks a vault with pure luck-based drops &mdash; up to 8,000 BOLTs Mythic, VPS Nano
+                            Passes, vouchers, site slots, and boosted odds on Days 3, 6 &amp; 11.
+                        </p>
+                    </div>
 
-                    <div className='relative z-10 p-6 sm:p-8 space-y-6'>
-                        {/* Title + Countdown Row */}
-                        <div className='flex flex-col lg:flex-row lg:items-center justify-between gap-5'>
-                            <div>
-                                <div className='inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-400/15 border border-sky-300/35 text-[10px] font-black uppercase tracking-[0.22em] text-sky-200 mb-2.5'>
-                                    <Snowflake className='w-3.5 h-3.5' /> Vertex Winter Event • Dec 21 – Dec 31, 2026
-                                </div>
-                                <h1 className='text-3xl sm:text-4xl font-black tracking-tight text-white'>
-                                    11 Days to <span className='text-amber-300'>2027</span>
-                                </h1>
-                                <p className='text-xs sm:text-sm text-sky-100/75 mt-1.5 max-w-xl'>
-                                    Every day unlocks a frosted vault with pure luck-based drops — up to{' '}
-                                    <span className='font-extrabold text-amber-300'>8,000 BOLTs Mythic</span>, VPS Nano Passes,
-                                    Vouchers, Site Slots &amp; exclusive chance bumps on Days 3, 6 &amp; 11!
-                                </p>
-                            </div>
-
-                            <div className='flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0'>
-                                <div className='rounded-2xl bg-black/45 border border-sky-300/25 px-4 py-3 text-center min-w-[140px]'>
-                                    <div className='text-[10px] font-bold uppercase tracking-widest text-sky-300 flex items-center justify-center gap-1'>
-                                        <Clock className='w-3 h-3' /> 2027 In
-                                    </div>
-                                    <div className='text-lg font-black text-white tabular-nums mt-0.5'>
-                                        {formatCountdown(countdownTo2027)}
-                                    </div>
-                                </div>
-                                {nextDropSec > 0 && (
-                                    <div className='rounded-2xl bg-black/45 border border-white/15 px-4 py-3 text-center min-w-[130px]'>
-                                        <div className='text-[10px] font-bold uppercase tracking-widest text-slate-400'>
-                                            Next Vault
-                                        </div>
-                                        <div className='text-lg font-black text-amber-300 tabular-nums mt-0.5'>
-                                            {formatCountdown(nextDropSec)}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
+                    {/* Unified Stats Row */}
+                    <dl className='grid grid-cols-2 lg:grid-cols-4 gap-4 rounded-2xl border border-white/10 bg-neutral-900/70 p-4'>
+                        <div className='space-y-1'>
+                            <dt className='text-xs font-normal leading-4 text-accent-600'>Next vault in</dt>
+                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
+                                {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Available now'}
+                            </dd>
                         </div>
+                        <div className='space-y-1'>
+                            <dt className='text-xs font-normal leading-4 text-accent-600'>Days to 2027</dt>
+                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
+                                {formatCountdown(countdownTo2027)}
+                            </dd>
+                        </div>
+                        <div className='space-y-1'>
+                            <dt className='text-xs font-normal leading-4 text-accent-600'>Vaults opened</dt>
+                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
+                                {status?.opened_count ?? 0} / {status?.total_days ?? 11}
+                            </dd>
+                        </div>
+                        <div className='space-y-1'>
+                            <dt className='text-xs font-normal leading-4 text-accent-600'>BOLTs won</dt>
+                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
+                                <NumberFlow value={Math.round(status?.total_bolts_won ?? 0)} />
+                            </dd>
+                        </div>
+                    </dl>
 
-                        {/* Progress Bar + Total BOLTs Won */}
-                        <div className='space-y-2'>
-                            <div className='flex items-center justify-between text-xs font-bold'>
-                                <span className='text-sky-100'>
-                                    <span className='font-black text-white'>{status?.opened_count ?? 0}</span> /{' '}
-                                    {status?.total_days ?? 11} vaults opened
-                                </span>
-                                <span className='text-amber-300 flex items-center gap-1.5 font-black tabular-nums'>
-                                    <Zap className='w-3.5 h-3.5' />
-                                    <NumberFlow value={Math.round(status?.total_bolts_won ?? 0)} /> BOLTs won
-                                </span>
-                            </div>
-                            <div className='h-2.5 rounded-full bg-black/50 border border-white/10 overflow-hidden'>
-                                <motion.div
-                                    className='h-full rounded-full bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
-                                    initial={{ width: 0 }}
-                                    animate={{ width: `${progressPct}%` }}
-                                    transition={{ duration: 0.8, ease: 'easeOut' }}
+                    {/* Thin Progress Bar */}
+                    <div
+                        role='progressbar'
+                        aria-valuenow={status?.opened_count ?? 0}
+                        aria-valuemin={0}
+                        aria-valuemax={status?.total_days ?? 11}
+                        aria-label='Vaults opened progress'
+                        className='h-1.5 w-full rounded-full bg-neutral-800 overflow-hidden'
+                    >
+                        <div
+                            className='h-full rounded-full bg-blue-500 transition-[width] duration-300 ease-out motion-reduce:transition-none'
+                            style={{ width: `${progressPct}%` }}
+                        />
+                    </div>
+                </header>
+
+                {/* Vault Grid: 4 columns desktop, 2 tablet, 1 mobile */}
+                <section aria-label='Daily vaults' className='space-y-4'>
+                    <div className='flex items-center justify-between gap-4'>
+                        <h2 className='text-sm font-medium leading-5 text-foreground'>Daily vaults</h2>
+                        <span className='text-xs font-normal leading-4 text-accent-600'>
+                            Unlocks daily at 00:00 UTC
+                        </span>
+                    </div>
+
+                    {loading || !status ? (
+                        <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
+                            {Array.from({ length: 11 }).map((_, idx) => (
+                                <div
+                                    key={idx}
+                                    className={`min-h-[144px] rounded-xl border border-white/[0.06] bg-neutral-900/40 ${
+                                        idx === 10 ? 'sm:col-span-2 lg:col-span-2' : ''
+                                    }`}
                                 />
-                            </div>
+                            ))}
                         </div>
+                    ) : (
+                        <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
+                            {status.days.map(day => {
+                                const isOpened = day.state === 'opened'
+                                const isAvailable = day.state === 'available'
+                                const isRecoverable = day.state === 'recoverable'
+                                const needsDiscord = day.state === 'requires_discord'
+                                const isPeak = day.is_peak
+                                const isAdminPreviewable = Boolean(status.is_admin && adminTestMode)
+                                const isOpenable = isAvailable || isRecoverable || needsDiscord
+                                const claimMeta = day.claim ? RARITY_META[day.claim.rarity] : null
 
-                        {/* 11 Interactive 3D Vault Bays */}
-                        {loading || !status ? (
-                            <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5'>
-                                {Array.from({ length: 11 }).map((_, idx) => (
-                                    <div key={idx} className='h-36 rounded-2xl bg-white/5 border border-white/10 animate-pulse' />
-                                ))}
-                            </div>
-                        ) : (
-                            <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5'>
-                                {status.days.map((day, idx) => {
-                                    const isOpenable =
-                                        (status.is_admin && adminTestMode) ||
-                                        day.state === 'available' ||
-                                        day.state === 'recoverable' ||
-                                        day.state === 'requires_discord'
-                                    const isOpened = day.state === 'opened'
-                                    const isPeak = day.is_peak
-                                    const claimMeta = day.claim ? RARITY_META[day.claim.rarity] : null
+                                const surfaceClass = isOpened
+                                    ? 'bg-neutral-900/70'
+                                    : isOpenable
+                                        ? 'bg-neutral-900/70'
+                                        : 'bg-neutral-950/60'
 
-                                    return (
-                                        <motion.button
-                                            key={day.day}
-                                            onClick={() => handleVaultClick(day)}
-                                            disabled={!isOpenable || openingDay !== null}
-                                            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            whileHover={isOpenable && !reduced ? { y: -3, scale: 1.015 } : undefined}
-                                            whileTap={isOpenable && !reduced ? { scale: 0.98 } : undefined}
-                                            transition={{
-                                                duration: reduced ? 0.12 : 0.26,
-                                                delay: reduced ? 0 : Math.min(idx, 10) * 0.025,
-                                                ease: [0.23, 1, 0.32, 1],
-                                            }}
-                                            className={`relative rounded-2xl p-4 text-left border transition-colors duration-150 flex flex-col justify-between min-h-[146px] overflow-hidden ${
-                                                isPeak ? 'col-span-2 sm:col-span-2 md:col-span-2' : ''
-                                            } ${isOpenable ? 'cursor-pointer' : 'cursor-default'}`}
-                                            style={
-                                                isOpened && claimMeta
-                                                    ? {
-                                                          background: `linear-gradient(155deg, ${claimMeta.bg}, #0a0f1c)`,
-                                                          borderColor: claimMeta.border,
-                                                          boxShadow: `0 0 28px -12px ${claimMeta.glow}`,
-                                                      }
-                                                    : day.state === 'available'
-                                                        ? {
-                                                              background: isPeak
-                                                                  ? 'linear-gradient(145deg, rgba(245,158,11,0.22), rgba(14,165,233,0.18), #0b1120)'
-                                                                  : 'linear-gradient(145deg, rgba(56,189,248,0.22), rgba(139,92,246,0.12), #0b1120)',
-                                                              borderColor: isPeak ? '#FBBF24' : '#38BDF8',
-                                                              boxShadow: isPeak
-                                                                  ? '0 0 36px -8px rgba(251,191,36,0.55)'
-                                                                  : '0 0 28px -10px rgba(56,189,248,0.55)',
-                                                          }
-                                                        : day.state === 'recoverable'
-                                                            ? {
-                                                                  background: 'linear-gradient(145deg, rgba(34,211,238,0.15), #0b1120)',
-                                                                  borderColor: '#22D3EE',
-                                                              }
-                                                            : {
-                                                                  backgroundColor: 'rgba(11, 16, 30, 0.72)',
-                                                                  borderColor: isPeak ? 'rgba(251,191,36,0.35)' : 'rgba(255,255,255,0.08)',
-                                                              }
-                                            }
-                                        >
-                                            {/* Top Tag Row */}
-                                            <div className='flex items-center justify-between gap-2 w-full'>
-                                                <span className='text-[11px] font-bold text-slate-400'>
-                                                    {day.date_utc.slice(5)} UTC
-                                                </span>
-                                                <div className='flex items-center gap-1'>
-                                                    {day.is_surge && (
-                                                        <span className='px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-200 border border-cyan-400/35'>
-                                                            2× Odds
+                                const borderClass = isAvailable || isPeak
+                                    ? 'border-blue-500'
+                                    : isRecoverable || needsDiscord
+                                        ? 'border-blue-500/70'
+                                        : isOpened
+                                            ? 'border-white/10 hover:border-white/20'
+                                            : 'border-white/[0.06]'
+
+                                return (
+                                    <div
+                                        key={day.day}
+                                        className={`rounded-xl border p-4 flex flex-col justify-between gap-4 min-h-[144px] transition-colors motion-reduce:transition-none ${surfaceClass} ${borderClass} ${
+                                            isPeak ? 'sm:col-span-2 lg:col-span-2' : ''
+                                        }`}
+                                    >
+                                        {/* Top Metadata Row */}
+                                        <div className='flex items-center justify-between gap-2'>
+                                            <span className='text-xs font-normal leading-4 text-accent-600 tabular-nums'>
+                                                {day.date_utc.slice(5)} UTC
+                                            </span>
+                                            <div className='flex items-center gap-2'>
+                                                {day.is_surge && (
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
+                                                        2&times; ODDS
+                                                    </span>
+                                                )}
+                                                {isPeak && (
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
+                                                        5&times; MYTHIC ODDS
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Center Content */}
+                                        <div className='space-y-1'>
+                                            {isOpened && day.claim && claimMeta ? (
+                                                <>
+                                                    <div className='flex items-center gap-2 text-xs leading-4 text-accent-600'>
+                                                        <span
+                                                            aria-hidden='true'
+                                                            className='w-2 h-2 rounded-full shrink-0'
+                                                            style={{ backgroundColor: claimMeta.color }}
+                                                        />
+                                                        <span>
+                                                            Day {day.day} &middot; {claimMeta.label}
                                                         </span>
+                                                    </div>
+                                                    <div className='text-sm font-medium leading-5 text-foreground tabular-nums'>
+                                                        {day.claim.final_bolts > 0
+                                                            ? `+${Math.round(day.claim.final_bolts).toLocaleString()} BOLTs`
+                                                            : day.claim.prize_label}
+                                                    </div>
+                                                    {day.claim.is_recovery && (
+                                                        <div className='text-xs leading-4 text-accent-600'>Recovered</div>
                                                     )}
+                                                </>
+                                            ) : (
+                                                <div className='flex items-baseline gap-2'>
+                                                    <span
+                                                        className={`text-xl font-medium leading-7 tabular-nums ${
+                                                            isOpenable || isPeak ? 'text-foreground' : 'text-accent-600'
+                                                        }`}
+                                                    >
+                                                        Day {day.day}
+                                                    </span>
                                                     {isPeak && (
-                                                        <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-500/25 text-amber-200 border border-amber-400/50 flex items-center gap-1'>
-                                                            <Sparkles className='w-2.5 h-2.5' /> 5× Mythic Odds
+                                                        <span className='text-xs font-normal leading-4 text-accent-600'>
+                                                            NYE Finale
                                                         </span>
                                                     )}
                                                 </div>
-                                            </div>
+                                            )}
+                                        </div>
 
-                                            {/* Center Day Number / Result */}
-                                            <div className='my-2'>
-                                                {isOpened && day.claim && claimMeta ? (
-                                                    <>
-                                                        <div className='text-[10px] font-black uppercase tracking-wider' style={{ color: claimMeta.text }}>
-                                                            Day {day.day} • {claimMeta.label}
-                                                        </div>
-                                                        <div className='text-sm sm:text-base font-black text-white mt-0.5 leading-snug'>
-                                                            {day.claim.final_bolts > 0
-                                                                ? `+${Math.round(day.claim.final_bolts).toLocaleString()} BOLTs`
-                                                                : day.claim.prize_label}
-                                                        </div>
-                                                        {day.claim.is_recovery && (
-                                                            <div className='text-[10px] font-bold text-cyan-300 mt-0.5'>Recovered</div>
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    <div className='flex items-baseline gap-2'>
-                                                        <span
-                                                            className={`text-3xl font-black tracking-tight tabular-nums ${
-                                                                isPeak
-                                                                    ? 'text-amber-300'
-                                                                    : day.state === 'available'
-                                                                        ? 'text-white'
-                                                                        : 'text-slate-400'
-                                                            }`}
+                                        {/* Bottom State / Action Row */}
+                                        <div className='flex flex-wrap items-center justify-between gap-2'>
+                                            {isOpened ? (
+                                                <div className='flex items-center justify-between gap-2 w-full'>
+                                                    <span className='inline-flex items-center gap-1.5 text-xs leading-4 text-accent-700'>
+                                                        <CheckCircle2 className='w-3.5 h-3.5 text-accent-600' aria-hidden='true' />
+                                                        Opened
+                                                    </span>
+                                                    {isAdminPreviewable && (
+                                                        <button
+                                                            type='button'
+                                                            onClick={() => handleVaultClick(day)}
+                                                            disabled={openingDay !== null}
+                                                            className={`px-2 py-1 rounded border border-white/10 bg-neutral-900 hover:bg-neutral-800 text-accent-700 text-xs font-normal leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
                                                         >
-                                                            {day.day}
-                                                        </span>
-                                                        {isPeak && (
-                                                            <span className='text-xs font-extrabold text-amber-200/90'>
-                                                                NYE Finale Vault
-                                                            </span>
+                                                            Preview
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            ) : isAvailable ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => handleVaultClick(day)}
+                                                    disabled={openingDay !== null}
+                                                    className={`w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 border border-blue-500 text-white text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                                >
+                                                    {openingDay === day.day ? 'Opening...' : 'Open vault'}
+                                                </button>
+                                            ) : isRecoverable ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => handleVaultClick(day)}
+                                                    disabled={openingDay !== null}
+                                                    className={`w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 border border-blue-500 text-white text-xs font-medium leading-4 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                                >
+                                                    <RotateCcw className='w-3.5 h-3.5' aria-hidden='true' />
+                                                    <span>{openingDay === day.day ? 'Opening...' : 'Recover vault (1 left)'}</span>
+                                                </button>
+                                            ) : needsDiscord ? (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => handleVaultClick(day)}
+                                                    disabled={openingDay !== null}
+                                                    className={`w-full py-2 px-4 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/15 hover:border-white/25 text-foreground text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                                                >
+                                                    Link Discord to open
+                                                </button>
+                                            ) : (
+                                                <div className='flex items-center justify-between gap-2 w-full'>
+                                                    <span className='inline-flex items-center gap-1.5 text-xs leading-4 text-accent-600'>
+                                                        {day.state === 'missed' ? (
+                                                            <>
+                                                                <AlertCircle className='w-3.5 h-3.5' aria-hidden='true' />
+                                                                Missed
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Lock className='w-3.5 h-3.5' aria-hidden='true' />
+                                                                Locked
+                                                            </>
                                                         )}
-                                                    </div>
-                                                )}
-                                            </div>
+                                                    </span>
+                                                    {day.has_badge_bonus && !isAdminPreviewable && (
+                                                        <span className='inline-flex items-center gap-1 text-xs leading-4 text-accent-600'>
+                                                            <Award className='w-3.5 h-3.5' aria-hidden='true' />
+                                                            +2027 Badge
+                                                        </span>
+                                                    )}
+                                                    {isAdminPreviewable && (
+                                                        <button
+                                                            type='button'
+                                                            onClick={() => handleVaultClick(day)}
+                                                            disabled={openingDay !== null}
+                                                            className={`px-2 py-1 rounded border border-white/10 bg-neutral-900 hover:bg-neutral-800 text-accent-700 text-xs font-normal leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                                                        >
+                                                            Preview
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
 
-                                            {/* Bottom Status Row */}
-                                            <div className='flex items-center justify-between w-full text-[11px] font-bold'>
-                                                {isOpened ? (
-                                                    <span className='text-emerald-300 inline-flex items-center gap-1'>
-                                                        <CheckCircle2 className='w-3.5 h-3.5' /> Opened
-                                                    </span>
-                                                ) : day.state === 'available' ? (
-                                                    <span className='text-sky-200 inline-flex items-center gap-1.5'>
-                                                        <span className='w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.9)]' />
-                                                        <Sparkles className='w-3.5 h-3.5' />
-                                                        {openingDay === day.day ? 'Opening...' : 'Tap to Open Vault'}
-                                                    </span>
-                                                ) : day.state === 'requires_discord' ? (
-                                                    <span className='text-cyan-300'>Link Discord to Open</span>
-                                                ) : day.state === 'recoverable' ? (
-                                                    <span className='text-cyan-200 inline-flex items-center gap-1'>
-                                                        <RotateCcw className='w-3.5 h-3.5' /> Recover (1 left)
-                                                    </span>
-                                                ) : day.state === 'missed' ? (
-                                                    <span className='text-slate-500 inline-flex items-center gap-1'>
-                                                        <AlertCircle className='w-3.5 h-3.5' /> Missed
-                                                    </span>
-                                                ) : (
-                                                    <span className='text-slate-500 inline-flex items-center gap-1'>
-                                                        <Lock className='w-3.5 h-3.5' /> Locked
-                                                    </span>
-                                                )}
-
-                                                {day.has_badge_bonus && !isOpened && (
-                                                    <span className='inline-flex items-center gap-1 text-[10px] text-amber-300'>
-                                                        <Award className='w-3 h-3' /> +2027 Badge
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </motion.button>
-                                    )
-                                })}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* Booster Perks Callout Strip */}
-                <div
-                    className={`rounded-2xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                        isHyper
-                            ? 'bg-gradient-to-r from-[#082f49]/75 via-[#0c1628] to-[#2e1605]/45 border-cyan-400/45'
-                            : isOver
-                                ? 'bg-gradient-to-r from-[#2e1605]/55 to-[#0b1120] border-amber-400/40'
-                                : 'bg-[#0b101d] border-white/10'
-                    }`}
-                >
-                    <div className='flex items-center gap-3.5'>
-                        <div className='w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-300/35 flex items-center justify-center text-sky-200 shrink-0'>
-                            <Flame className='w-5 h-5' />
+                                            {day.has_badge_bonus && !isOpened && (isOpenable || isAdminPreviewable) && (
+                                                <span className='inline-flex items-center gap-1 text-xs leading-4 text-accent-600'>
+                                                    <Award className='w-3.5 h-3.5' aria-hidden='true' />
+                                                    Includes 2027 Badge
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                )
+                            })}
                         </div>
-                        <div>
-                            <div className='text-sm font-black text-white'>
+                    )}
+                </section>
+
+                {/* Boost Discord Info Banner */}
+                <aside
+                    role='status'
+                    className='rounded-xl border border-white/10 border-l-2 border-l-blue-500 bg-neutral-900/70 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4'
+                >
+                    <div className='flex items-start gap-3'>
+                        <Info className='w-4 h-4 text-blue-400 mt-0.5 shrink-0' aria-hidden='true' />
+                        <div className='space-y-1'>
+                            <div className='text-sm font-medium leading-5 text-foreground'>
                                 {isHyper
-                                    ? 'HYPERCHARGE ENABLED — 1.5× BOLTs + 1 Missed-Day Recovery'
+                                    ? 'HYPERCHARGE enabled — 1.5× BOLTs + 1 missed-day recovery'
                                     : isOver
-                                        ? 'OVERDRIVE ENABLED — 1.25× BOLTs on Vault Drops'
-                                        : 'Boost Our Discord for Event Multipliers'}
+                                        ? 'OVERDRIVE enabled — 1.25× BOLTs on vault drops'
+                                        : 'Boost our Discord for event multipliers'}
                             </div>
-                            <p className='text-xs text-slate-300 mt-0.5'>
-                                1 active boost gives <strong className='text-amber-300'>1.25× BOLTs</strong>. 2 active boosts give{' '}
-                                <strong className='text-cyan-300'>1.5× BOLTs</strong> and unlock{' '}
-                                <strong className='text-white'>1 missed-day recovery</strong> (until Jan 3, 2027). Item drops &amp; the 8k Mythic cap stay 1×.
+                            <p className='text-sm font-normal leading-5 text-accent-600'>
+                                1 active boost gives <span className='text-foreground font-medium'>1.25&times; BOLTs</span>. 2
+                                active boosts give <span className='text-foreground font-medium'>1.5&times; BOLTs</span> and
+                                unlock <span className='text-foreground font-medium'>1 missed-day recovery</span> (until Jan 3,
+                                2027). Item drops &amp; the 8k Mythic cap stay 1&times;.
                             </p>
                         </div>
                     </div>
                     {status && status.recoveries_used >= status.max_recoveries && isHyper && (
-                        <span className='px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[11px] font-bold text-slate-300 shrink-0'>
-                            Recovery Used ({status.recoveries_used}/{status.max_recoveries})
+                        <span className='px-2 py-1 rounded-full bg-neutral-800 border border-white/10 text-xs font-medium leading-4 text-accent-700 shrink-0 tabular-nums'>
+                            Recovery used ({status.recoveries_used}/{status.max_recoveries})
                         </span>
                     )}
-                </div>
+                </aside>
 
-                {/* Live Public Odds & Loot Table Drawer */}
+                {/* Live Public Odds & Loot Table Drawer (Collapsed by default) */}
                 {status && (
-                    <div className='rounded-2xl bg-[#0b101d] border border-white/10 overflow-hidden'>
+                    <section className='rounded-2xl border border-white/10 bg-neutral-900/70 overflow-hidden'>
                         <button
+                            type='button'
                             onClick={() => setOddsOpen(o => !o)}
-                            className='w-full px-6 py-4 flex items-center justify-between text-left cursor-pointer hover:bg-white/[0.02] transition'
+                            aria-expanded={oddsOpen}
+                            aria-controls='event-loot-table'
+                            className={`w-full px-6 py-4 bg-transparent border-0 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-white/[0.03] transition-colors ${FOCUS_RING} focus-visible:ring-inset`}
                         >
-                            <div>
-                                <h2 className='text-sm font-black text-white'>Loot Table &amp; Exact Drop Rates</h2>
-                                <p className='text-[11px] text-slate-400 mt-0.5'>
-                                    No guaranteed rarity floors — pure CSPRNG math with chance bumps on Days 3, 6 &amp; 11.
+                            <div className='space-y-1'>
+                                <h2 className='text-sm font-medium leading-5 text-foreground'>
+                                    Loot Table &amp; Exact Drop Rates
+                                </h2>
+                                <p className='text-xs font-normal leading-4 text-accent-600'>
+                                    No guaranteed rarity floors &mdash; pure CSPRNG math with chance bumps on Days 3, 6 &amp; 11.
                                 </p>
                             </div>
-                            {oddsOpen ? <ChevronUp className='w-4 h-4 text-slate-400' /> : <ChevronDown className='w-4 h-4 text-slate-400' />}
+                            {oddsOpen ? (
+                                <ChevronUp className='w-4 h-4 text-accent-600 shrink-0' aria-hidden='true' />
+                            ) : (
+                                <ChevronDown className='w-4 h-4 text-accent-600 shrink-0' aria-hidden='true' />
+                            )}
                         </button>
 
                         {oddsOpen && (
-                            <div className='px-6 pb-6 space-y-5 border-t border-white/10 pt-5'>
-                                {/* Odds Table */}
+                            <div id='event-loot-table' className='px-6 pb-6 pt-4 border-t border-white/10 space-y-6'>
+                                {/* Clean Drop Rates Table */}
                                 <div className='overflow-x-auto'>
-                                    <table className='w-full text-xs text-left'>
+                                    <table className='w-full text-sm border-collapse'>
                                         <thead>
-                                            <tr className='border-b border-white/10 text-slate-400 uppercase text-[10px] tracking-wider'>
-                                                <th className='py-2 pr-4'>Day Tier</th>
-                                                {(['common', 'rare', 'epic', 'legendary', 'mythic'] as RewardRarity[]).map(r => (
-                                                    <th key={r} className='py-2 px-3' style={{ color: RARITY_META[r].text }}>
-                                                        {RARITY_META[r].label}
+                                            <tr className='bg-neutral-950/60 border-b border-white/10 text-xs font-medium leading-4 text-accent-600'>
+                                                <th scope='col' className='py-2 px-4 text-left whitespace-nowrap'>
+                                                    Day Tier
+                                                </th>
+                                                {LOOT_RARITIES.map(r => (
+                                                    <th
+                                                        key={r}
+                                                        scope='col'
+                                                        className='py-2 px-4 text-right whitespace-nowrap'
+                                                    >
+                                                        <span className='inline-flex items-center justify-end gap-2'>
+                                                            <span
+                                                                aria-hidden='true'
+                                                                className='w-2 h-2 rounded-full shrink-0'
+                                                                style={{ backgroundColor: RARITY_META[r].color }}
+                                                            />
+                                                            <span>{RARITY_META[r].label}</span>
+                                                        </span>
                                                     </th>
                                                 ))}
                                             </tr>
                                         </thead>
-                                        <tbody className='divide-y divide-white/5 font-bold tabular-nums'>
+                                        <tbody className='divide-y divide-white/[0.06] tabular-nums'>
                                             {(['standard', 'surge', 'peak'] as const).map(pk => {
                                                 const prof = status.odds_profiles[pk]
                                                 if (!prof) return null
                                                 return (
                                                     <tr key={pk}>
-                                                        <td className='py-2.5 pr-4 text-white'>{prof.label}</td>
-                                                        {(['common', 'rare', 'epic', 'legendary', 'mythic'] as RewardRarity[]).map(r => (
-                                                            <td key={r} className='py-2.5 px-3 text-slate-200'>
+                                                        <td className='py-2 px-4 text-left text-sm font-normal text-foreground whitespace-nowrap'>
+                                                            {prof.label}
+                                                        </td>
+                                                        {LOOT_RARITIES.map(r => (
+                                                            <td
+                                                                key={r}
+                                                                className='py-2 px-4 text-right text-sm font-normal text-accent-700 whitespace-nowrap'
+                                                            >
                                                                 {((prof.weights_bps[r] ?? 0) / 100).toFixed(2)}%
                                                             </td>
                                                         ))}
@@ -579,23 +647,24 @@ export const Advent2027Container: React.FC = () => {
                                     </table>
                                 </div>
 
-                                {/* Possible Drops Grid */}
-                                <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3'>
-                                    {(['common', 'rare', 'epic', 'legendary', 'mythic'] as RewardRarity[]).map(r => {
+                                {/* Simple 5-Column Reward List (No colored boxes) */}
+                                <div className='border-t border-white/10 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4'>
+                                    {LOOT_RARITIES.map(r => {
                                         const meta = RARITY_META[r]
                                         const pool = status.loot_pool[r] || []
                                         return (
-                                            <div
-                                                key={r}
-                                                className='rounded-xl border p-3.5 bg-black/30'
-                                                style={{ borderColor: meta.border }}
-                                            >
-                                                <div className='text-[10px] font-black uppercase tracking-widest mb-2' style={{ color: meta.text }}>
-                                                    {meta.label}
+                                            <div key={r} className='space-y-2'>
+                                                <div className='flex items-center gap-2 text-xs font-medium leading-4 text-foreground'>
+                                                    <span
+                                                        aria-hidden='true'
+                                                        className='w-2 h-2 rounded-full shrink-0'
+                                                        style={{ backgroundColor: meta.color }}
+                                                    />
+                                                    <span>{meta.label}</span>
                                                 </div>
-                                                <ul className='space-y-1 text-[11px] text-slate-200 font-medium'>
+                                                <ul className='space-y-1 text-xs font-normal leading-4 text-accent-600 list-none p-0 m-0'>
                                                     {pool.map(item => (
-                                                        <li key={item.key}>• {item.label}</li>
+                                                        <li key={item.key}>{item.label}</li>
                                                     ))}
                                                 </ul>
                                             </div>
@@ -603,108 +672,139 @@ export const Advent2027Container: React.FC = () => {
                                     })}
                                 </div>
 
-                                <div className='text-[11px] text-slate-400'>
-                                    Vaults unlock daily at <strong className='text-slate-200'>00:00 UTC</strong>.
+                                <p className='text-xs font-normal leading-4 text-accent-600'>
+                                    Vaults unlock daily at <span className='text-foreground font-medium'>00:00 UTC</span>.
                                     {status.day_11_badge_guaranteed && (
-                                        <> Opening the Day 11 vault also awards the exclusive <strong className='text-amber-300'>2027 Pioneer</strong> badge alongside your pure-RNG drop.</>
+                                        <>
+                                            {' '}
+                                            Opening the Day 11 vault also awards the exclusive{' '}
+                                            <span className='text-foreground font-medium'>2027 Pioneer</span> badge alongside
+                                            your pure-RNG drop.
+                                        </>
                                     )}
+                                </p>
+                            </div>
+                        )}
+                    </section>
+                )}
+
+                {/* Collapsed Admin Dev Panel (Root admins only) */}
+                {status?.is_admin && (
+                    <section className='rounded-xl border border-white/10 bg-neutral-950/70 font-mono overflow-hidden'>
+                        <button
+                            type='button'
+                            onClick={() => setAdminOpen(o => !o)}
+                            aria-expanded={adminOpen}
+                            aria-controls='event-admin-panel'
+                            className={`w-full px-4 py-2 bg-transparent border-0 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-white/[0.03] transition-colors font-mono ${FOCUS_RING} focus-visible:ring-inset`}
+                        >
+                            <div className='flex items-center gap-2 text-xs text-accent-600'>
+                                <Terminal className='w-3.5 h-3.5' aria-hidden='true' />
+                                <span className='text-accent-700'>Admin</span>
+                                <span>(zero DB writes)</span>
+                                {adminTestMode && (
+                                    <span className='px-2 py-0.5 rounded-full bg-neutral-800 border border-blue-500/60 text-blue-400 text-[11px] leading-4'>
+                                        test_mode=on
+                                    </span>
+                                )}
+                            </div>
+                            {adminOpen ? (
+                                <ChevronUp className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                            ) : (
+                                <ChevronDown className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                            )}
+                        </button>
+
+                        {adminOpen && (
+                            <div id='event-admin-panel' className='px-4 pb-4 pt-3 border-t border-white/10 space-y-3 text-xs'>
+                                <div className='flex flex-wrap items-center gap-2'>
+                                    <button
+                                        type='button'
+                                        onClick={() => {
+                                            setAdminTestMode(on => {
+                                                const next = !on
+                                                if (!next) setSimBoosts(null)
+                                                return next
+                                            })
+                                        }}
+                                        className={`px-2 py-1 rounded text-[11px] font-mono border cursor-pointer transition-colors ${FOCUS_RING} ${
+                                            adminTestMode
+                                                ? 'bg-neutral-900 border-blue-500 text-blue-400'
+                                                : 'bg-neutral-900 border-white/10 text-accent-700 hover:border-white/25'
+                                        }`}
+                                    >
+                                        {adminTestMode ? 'Test Mode: ON (All 11 Vaults Openable)' : 'Test Mode: OFF'}
+                                    </button>
+                                    {adminTestMode && (
+                                        <div className='flex items-center gap-1'>
+                                            {([0, 1, 2] as const).map(n => (
+                                                <button
+                                                    key={n}
+                                                    type='button'
+                                                    onClick={() => setSimBoosts(n)}
+                                                    className={`px-2 py-1 rounded text-[11px] font-mono border cursor-pointer transition-colors ${FOCUS_RING} ${
+                                                        simBoosts === n
+                                                            ? 'bg-neutral-800 border-blue-500 text-blue-400'
+                                                            : 'bg-neutral-900 border-white/10 text-accent-600 hover:text-foreground hover:border-white/25'
+                                                    }`}
+                                                >
+                                                    {n === 0 ? '0B (1×)' : n === 1 ? '1B (1.25×)' : '2B (1.5×)'}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className='flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]'>
+                                    <span className='text-[11px] text-accent-600 mr-1'>day11_preview:</span>
+                                    <button
+                                        type='button'
+                                        onClick={() => handleAdminPreview('random', 11)}
+                                        className={`px-2 py-1 rounded text-[11px] font-mono border border-white/10 bg-neutral-900 hover:bg-neutral-800 hover:border-white/25 text-accent-700 cursor-pointer transition-colors ${FOCUS_RING}`}
+                                    >
+                                        random
+                                    </button>
+                                    {LOOT_RARITIES.map(r => (
+                                        <button
+                                            key={r}
+                                            type='button'
+                                            onClick={() => handleAdminPreview(r, 11)}
+                                            className={`px-2 py-1 rounded text-[11px] font-mono border border-white/10 bg-neutral-900 hover:bg-neutral-800 hover:border-white/25 text-accent-700 cursor-pointer transition-colors inline-flex items-center gap-1.5 ${FOCUS_RING}`}
+                                        >
+                                            <span
+                                                aria-hidden='true'
+                                                className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                style={{ backgroundColor: RARITY_META[r].color }}
+                                            />
+                                            <span>{r}</span>
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className='flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]'>
+                                    <span className='text-[11px] text-accent-600 mr-1'>card_preview:</span>
+                                    {(
+                                        [
+                                            { type: 'bolts', label: 'BOLTs (8k SpinPass)', rarity: 'mythic' },
+                                            { type: 'vps_voucher', label: 'Voucher (AdmitOne)', rarity: 'epic' },
+                                            { type: 'wheel_recharge', label: 'Recharge (Burn)', rarity: 'rare' },
+                                            { type: 'vps_nano_pass', label: 'Free VPS (Tear Pass)', rarity: 'legendary' },
+                                            { type: 'vps_days', label: '+7 VPS Days (Tear Pass)', rarity: 'epic' },
+                                        ] as const
+                                    ).map(btn => (
+                                        <button
+                                            key={btn.type}
+                                            type='button'
+                                            onClick={() => handleAdminPreview(btn.rarity, 11, btn.type)}
+                                            className={`px-2 py-1 rounded text-[11px] font-mono border border-white/10 bg-neutral-900 hover:bg-neutral-800 hover:border-white/25 text-accent-700 cursor-pointer transition-colors ${FOCUS_RING}`}
+                                        >
+                                            {btn.label}
+                                        </button>
+                                    ))}
                                 </div>
                             </div>
                         )}
-                    </div>
-                )}
-
-                {/* Root Admin Test Mode & Preview Unboxing Controls */}
-                {status?.is_admin && (
-                    <div className='rounded-2xl bg-[#291404]/25 border border-amber-500/35 p-4 space-y-3'>
-                        <div className='flex flex-wrap items-center justify-between gap-3'>
-                            <div className='flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-amber-300'>
-                                <Wrench className='w-3.5 h-3.5' /> Admin Test Mode (Zero DB Writes)
-                            </div>
-                            <div className='flex items-center gap-2 flex-wrap'>
-                                <button
-                                    onClick={() => {
-                                        setAdminTestMode(on => {
-                                            const next = !on
-                                            if (!next) setSimBoosts(null)
-                                            return next
-                                        })
-                                    }}
-                                    className={`px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider border cursor-pointer transition ${
-                                        adminTestMode
-                                            ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50 shadow-[0_0_16px_rgba(16,185,129,0.25)]'
-                                            : 'bg-white/5 text-slate-300 border-white/15 hover:bg-white/10'
-                                    }`}
-                                >
-                                    {adminTestMode ? 'Test Mode: ON (All 11 Vaults Openable)' : 'Test Mode: OFF'}
-                                </button>
-                                {adminTestMode && (
-                                    <div className='flex items-center gap-1'>
-                                        {([0, 1, 2] as const).map(n => (
-                                            <button
-                                                key={n}
-                                                onClick={() => setSimBoosts(n)}
-                                                className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer transition ${
-                                                    simBoosts === n
-                                                        ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100'
-                                                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                                                }`}
-                                            >
-                                                {n === 0 ? '0B (1×)' : n === 1 ? '1B (1.25×)' : '2B (1.5×)'}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                        <div className='flex flex-wrap items-center gap-2'>
-                            <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
-                                Test Day 11 Unboxing:
-                            </span>
-                            <button
-                                onClick={() => handleAdminPreview('random', 11)}
-                                className='px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider border border-white/25 bg-white/10 text-white cursor-pointer transition hover:scale-105 active:scale-95'
-                            >
-                                Random RNG
-                            </button>
-                            {(['common', 'rare', 'epic', 'legendary', 'mythic'] as RewardRarity[]).map(r => (
-                                <button
-                                    key={r}
-                                    onClick={() => handleAdminPreview(r, 11)}
-                                    className='px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider border cursor-pointer transition hover:scale-105 active:scale-95'
-                                    style={{
-                                        color: RARITY_META[r].text,
-                                        backgroundColor: RARITY_META[r].bg,
-                                        borderColor: RARITY_META[r].border,
-                                    }}
-                                >
-                                    {r}
-                                </button>
-                            ))}
-                        </div>
-                        <div className='flex flex-wrap items-center gap-2 pt-1 border-t border-amber-500/20'>
-                            <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
-                                Test Card Components:
-                            </span>
-                            {(
-                                [
-                                    { type: 'bolts', label: 'BOLTs (8k SpinPass)', rarity: 'mythic' },
-                                    { type: 'vps_voucher', label: 'Voucher (AdmitOne)', rarity: 'epic' },
-                                    { type: 'wheel_recharge', label: 'Recharge (Burn)', rarity: 'rare' },
-                                    { type: 'vps_nano_pass', label: 'Free VPS (Tear Pass)', rarity: 'legendary' },
-                                    { type: 'vps_days', label: '+7 VPS Days (Tear Pass)', rarity: 'epic' },
-                                ] as const
-                            ).map(btn => (
-                                <button
-                                    key={btn.type}
-                                    onClick={() => handleAdminPreview(btn.rarity, 11, btn.type)}
-                                    className='px-2.5 py-1 rounded-lg text-[11px] font-bold border border-sky-400/35 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 cursor-pointer transition'
-                                >
-                                    {btn.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    </section>
                 )}
             </div>
 
