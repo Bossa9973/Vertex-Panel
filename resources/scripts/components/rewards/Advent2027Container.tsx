@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
 import {
     Snowflake,
@@ -44,6 +44,7 @@ const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
     const navigate = useNavigate()
+    const reduced = Boolean(useReducedMotion())
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
     const [status, setStatus] = useState<AdventStatusResponse | null>(null)
@@ -276,10 +277,7 @@ export const Advent2027Container: React.FC = () => {
                                     <Snowflake className='w-3.5 h-3.5' /> Vertex Winter Event • Dec 21 – Dec 31, 2026
                                 </div>
                                 <h1 className='text-3xl sm:text-4xl font-black tracking-tight text-white'>
-                                    11 Days to{' '}
-                                    <span className='bg-gradient-to-r from-sky-200 via-white to-amber-300 bg-clip-text text-transparent'>
-                                        2027
-                                    </span>
+                                    11 Days to <span className='text-amber-300'>2027</span>
                                 </h1>
                                 <p className='text-xs sm:text-sm text-sky-100/75 mt-1.5 max-w-xl'>
                                     Every day unlocks a frosted vault with pure luck-based drops — up to{' '}
@@ -341,7 +339,7 @@ export const Advent2027Container: React.FC = () => {
                             </div>
                         ) : (
                             <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5'>
-                                {status.days.map(day => {
+                                {status.days.map((day, idx) => {
                                     const isOpenable =
                                         (status.is_admin && adminTestMode) ||
                                         day.state === 'available' ||
@@ -356,9 +354,16 @@ export const Advent2027Container: React.FC = () => {
                                             key={day.day}
                                             onClick={() => handleVaultClick(day)}
                                             disabled={!isOpenable || openingDay !== null}
-                                            whileHover={isOpenable ? { y: -4, scale: 1.02 } : {}}
-                                            whileTap={isOpenable ? { scale: 0.97 } : {}}
-                                            className={`relative rounded-2xl p-4 text-left border transition flex flex-col justify-between min-h-[146px] overflow-hidden ${
+                                            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            whileHover={isOpenable && !reduced ? { y: -3, scale: 1.015 } : undefined}
+                                            whileTap={isOpenable && !reduced ? { scale: 0.98 } : undefined}
+                                            transition={{
+                                                duration: reduced ? 0.12 : 0.26,
+                                                delay: reduced ? 0 : Math.min(idx, 10) * 0.025,
+                                                ease: [0.23, 1, 0.32, 1],
+                                            }}
+                                            className={`relative rounded-2xl p-4 text-left border transition-colors duration-150 flex flex-col justify-between min-h-[146px] overflow-hidden ${
                                                 isPeak ? 'col-span-2 sm:col-span-2 md:col-span-2' : ''
                                             } ${isOpenable ? 'cursor-pointer' : 'cursor-default'}`}
                                             style={
@@ -427,9 +432,9 @@ export const Advent2027Container: React.FC = () => {
                                                 ) : (
                                                     <div className='flex items-baseline gap-2'>
                                                         <span
-                                                            className={`text-3xl font-black tracking-tight ${
+                                                            className={`text-3xl font-black tracking-tight tabular-nums ${
                                                                 isPeak
-                                                                    ? 'bg-gradient-to-r from-amber-200 to-yellow-400 bg-clip-text text-transparent'
+                                                                    ? 'text-amber-300'
                                                                     : day.state === 'available'
                                                                         ? 'text-white'
                                                                         : 'text-slate-400'
@@ -453,7 +458,8 @@ export const Advent2027Container: React.FC = () => {
                                                         <CheckCircle2 className='w-3.5 h-3.5' /> Opened
                                                     </span>
                                                 ) : day.state === 'available' ? (
-                                                    <span className='text-sky-200 inline-flex items-center gap-1 animate-pulse'>
+                                                    <span className='text-sky-200 inline-flex items-center gap-1.5'>
+                                                        <span className='w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.9)]' />
                                                         <Sparkles className='w-3.5 h-3.5' />
                                                         {openingDay === day.day ? 'Opening...' : 'Tap to Open Vault'}
                                                     </span>
@@ -491,9 +497,9 @@ export const Advent2027Container: React.FC = () => {
                 <div
                     className={`rounded-2xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                         isHyper
-                            ? 'bg-gradient-to-r from-cyan-950/70 via-[#0c1628] to-amber-950/40 border-cyan-400/45'
+                            ? 'bg-gradient-to-r from-[#082f49]/75 via-[#0c1628] to-[#2e1605]/45 border-cyan-400/45'
                             : isOver
-                                ? 'bg-gradient-to-r from-amber-950/50 to-[#0b1120] border-amber-400/40'
+                                ? 'bg-gradient-to-r from-[#2e1605]/55 to-[#0b1120] border-amber-400/40'
                                 : 'bg-[#0b101d] border-white/10'
                     }`}
                 >
@@ -610,7 +616,7 @@ export const Advent2027Container: React.FC = () => {
 
                 {/* Root Admin Test Mode & Preview Unboxing Controls */}
                 {status?.is_admin && (
-                    <div className='rounded-2xl bg-amber-950/20 border border-amber-500/35 p-4 space-y-3'>
+                    <div className='rounded-2xl bg-[#291404]/25 border border-amber-500/35 p-4 space-y-3'>
                         <div className='flex flex-wrap items-center justify-between gap-3'>
                             <div className='flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-amber-300'>
                                 <Wrench className='w-3.5 h-3.5' /> Admin Test Mode (Zero DB Writes)
@@ -685,8 +691,8 @@ export const Advent2027Container: React.FC = () => {
                                     { type: 'bolts', label: 'BOLTs (8k SpinPass)', rarity: 'mythic' },
                                     { type: 'vps_voucher', label: 'Voucher (AdmitOne)', rarity: 'epic' },
                                     { type: 'wheel_recharge', label: 'Recharge (Burn)', rarity: 'rare' },
-                                    { type: 'vps_nano_pass', label: 'Free VPS (3D Tear)', rarity: 'legendary' },
-                                    { type: 'vps_days', label: '+VPS Days (3D Tear)', rarity: 'epic' },
+                                    { type: 'vps_nano_pass', label: 'Free VPS (Tear Pass)', rarity: 'legendary' },
+                                    { type: 'vps_days', label: '+7 VPS Days (Tear Pass)', rarity: 'epic' },
                                 ] as const
                             ).map(btn => (
                                 <button

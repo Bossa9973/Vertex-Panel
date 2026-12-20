@@ -1,1 +1,0 @@
-import{r as e,D as r,dF as o}from"./vendor-react-6a8523ee.js";const c=e.forwardRef(({className:t,...s},a)=>r("button",{ref:a,className:`px-2 bg-transparent ${t}`,...s,children:r(o,{className:"w-5 h-5 min-w-[1rem] text-foreground"})}));export{c as D};
