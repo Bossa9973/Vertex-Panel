@@ -25,6 +25,24 @@ Route::prefix('/earn')->group(function () {
 
 /*
 |--------------------------------------------------------------------------
+| Daily Wheel, Reward Inventory (Loot Bag) & 11 Days to 2027 Event
+|--------------------------------------------------------------------------
+*/
+Route::prefix('/rewards')->group(function () {
+    Route::get('/wheel/status', [Client\RewardsController::class, 'wheelStatus']);
+    Route::post('/wheel/spin', [Client\RewardsController::class, 'spinWheel'])->middleware('throttle:12,1');
+    Route::get('/inventory', [Client\RewardsController::class, 'inventory']);
+    Route::post('/inventory/{id}/redeem', [Client\RewardsController::class, 'redeemItem'])->middleware('throttle:20,1');
+    Route::post('/admin/preview', [Client\RewardsController::class, 'adminPreview']);
+});
+
+Route::prefix('/events/2027')->group(function () {
+    Route::get('/status', [Client\RewardsController::class, 'adventStatus']);
+    Route::post('/open/{day}', [Client\RewardsController::class, 'openAdventDay'])->middleware('throttle:15,1');
+});
+
+/*
+|--------------------------------------------------------------------------
 | Vertex Sites Addon (JSON-Editable Websites Hosted on Cloudflare)
 |--------------------------------------------------------------------------
 */

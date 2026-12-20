@@ -1291,6 +1291,17 @@ async def check_activity_grace_status(server_ids: list[int], grace_deadline_ts: 
         return {"ok": False, "error": str(e)}
 
 
+async def sync_active_boosts(boosters: dict[str, int]) -> dict:
+    """
+    Sync live active Discord Nitro boosters for Daily Wheel & 11 Days to 2027 Event.
+    """
+    try:
+        return await _post("/sync-active-boosts", {"boosters": boosters}, timeout=20.0)
+    except Exception as e:
+        print(f"[panel_api] sync_active_boosts failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
 
 
 

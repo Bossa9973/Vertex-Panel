@@ -28,6 +28,7 @@ class BackgroundTasks(commands.Cog):
         self._ptero_lock = asyncio.Lock()
         self._sweep_lock = asyncio.Lock()
         self._alert_lock = asyncio.Lock()
+        self._boost_sync_lock = asyncio.Lock()
         self._delivered_ptero_ids: set[int] = set()
         self._delivered_alert_ids: set[int] = set()
 
@@ -38,11 +39,14 @@ class BackgroundTasks(commands.Cog):
             self.staff_unsuspend_sweep_task.start()
         if not self.owner_security_alert_sweep_task.is_running():
             self.owner_security_alert_sweep_task.start()
+        if not self.active_boost_sync_task.is_running():
+            self.active_boost_sync_task.start()
 
     async def cog_unload(self) -> None:
         self.pterodactyl_dm_task.cancel()
         self.staff_unsuspend_sweep_task.cancel()
         self.owner_security_alert_sweep_task.cancel()
+        self.active_boost_sync_task.cancel()
 
     # ─── 1. Pterodactyl Deploy DM Task ────────────────────────────────────────
 
@@ -257,6 +261,31 @@ class BackgroundTasks(commands.Cog):
     @owner_security_alert_sweep_task.error
     async def on_owner_alert_error(self, error: Exception) -> None:
         print(f"[owner_alert_sweep] Unhandled loop error (will recover): {error}")
+
+    # ─── 4. Live Active Boost Sync (Daily Wheel & 2027 Event) ────────────────
+
+    @tasks.loop(minutes=5)
+    async def active_boost_sync_task(self) -> None:
+        if self._boost_sync_lock.locked():
+            return
+        async with self._boost_sync_lock:
+            try:
+                boosters: dict[str, int] = {}
+                for guild in self.bot.guilds:
+                    for member in getattr(guild, "premium_subscribers", []):
+                        if not member.bot:
+                            boosters[str(member.id)] = max(1, boosters.get(str(member.id), 0))
+                await panel_api.sync_active_boosts(boosters)
+            except Exception as e:
+                print(f"[active_boost_sync] Error syncing active boosts: {e}")
+
+    @active_boost_sync_task.before_loop
+    async def before_active_boost_sync(self) -> None:
+        await self.bot.wait_until_ready()
+
+    @active_boost_sync_task.error
+    async def on_active_boost_sync_error(self, error: Exception) -> None:
+        print(f"[active_boost_sync] Unhandled loop error (will recover): {error}")
 
 
 async def setup(bot: commands.Bot) -> None:

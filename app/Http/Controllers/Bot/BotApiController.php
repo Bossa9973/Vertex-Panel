@@ -63,6 +63,17 @@ class BotApiController extends Controller
         ]);
         $discordId = $request->input('discord_id');
         $this->incrementStat($discordId, 'boosts', 1);
+        if (
+            \Illuminate\Support\Facades\Schema::hasTable('discord_stats')
+            && \Illuminate\Support\Facades\Schema::hasColumn('discord_stats', 'active_boosts')
+        ) {
+            DB::table('discord_stats')
+                ->where('discord_id', $discordId)
+                ->update([
+                    'active_boosts' => DB::raw('LEAST(255, COALESCE(active_boosts, 0) + 1)'),
+                    'active_boosts_synced_at' => Carbon::now('UTC'),
+                ]);
+        }
 
         $this->ensure2xTables();
         $event = $this->getActive2xEventModel();
@@ -7771,6 +7782,77 @@ class BotApiController extends Controller
             'still_pending_count'   => count($stillPending),
             'resolved_count'        => max(0, count($serverIds) - count($stillPending)),
             'still_pending_servers' => $stillPending,
+        ]);
+    }
+
+    /**
+     * Bulk-sync live active Discord Nitro boost counts for Daily Wheel & Advent Event.
+     * Kept strictly separate from discord_stats.boosts (which EarnBoltsController resets on claim).
+     * POST /api/bot/sync-active-boosts   { boosters: { "<discord_id>": <count>, ... } }
+     */
+    public function syncActiveBoosts(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'boosters' => 'required|array',
+        ]);
+
+        if (
+            !\Illuminate\Support\Facades\Schema::hasTable('discord_stats')
+            || !\Illuminate\Support\Facades\Schema::hasColumn('discord_stats', 'active_boosts')
+        ) {
+            return response()->json(['ok' => false, 'message' => 'active_boosts column missing; run migrations.'], 503);
+        }
+
+        $boosters = $validated['boosters'];
+        $now = Carbon::now('UTC');
+        $activeIds = [];
+
+        DB::transaction(function () use ($boosters, $now, &$activeIds) {
+            foreach ($boosters as $discordId => $count) {
+                $id = trim((string) $discordId);
+                $cnt = max(0, min(255, (int) $count));
+                if ($id === '' || $cnt === 0) {
+                    continue;
+                }
+                $activeIds[] = $id;
+                $existing = DB::table('discord_stats')->where('discord_id', $id)->first(['active_boosts']);
+                if ($existing) {
+                    // Preserve higher tracked multi-boost count (Discord API only exposes boolean premium_since)
+                    $newCount = max($cnt, (int) ($existing->active_boosts ?? 0));
+                    DB::table('discord_stats')->where('discord_id', $id)->update([
+                        'active_boosts' => $newCount,
+                        'active_boosts_synced_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                } else {
+                    DB::table('discord_stats')->insert([
+                        'discord_id' => $id,
+                        'messages' => 0,
+                        'boosts' => 0,
+                        'active_boosts' => $cnt,
+                        'active_boosts_synced_at' => $now,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+            }
+
+            // Reset members who are no longer actively boosting the server
+            $resetQuery = DB::table('discord_stats')->where('active_boosts', '>', 0);
+            if (!empty($activeIds)) {
+                $resetQuery->whereNotIn('discord_id', $activeIds);
+            }
+            $resetQuery->update([
+                'active_boosts' => 0,
+                'active_boosts_synced_at' => $now,
+                'updated_at' => $now,
+            ]);
+        });
+
+        return response()->json([
+            'ok' => true,
+            'synced_boosters' => count($activeIds),
+            'synced_at' => $now->toIso8601String(),
         ]);
     }
 }

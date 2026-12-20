@@ -6,6 +6,7 @@ import http from '@/api/http'
 import ActiveServicesTable, { ServerItem } from '@/components/dashboard/ActiveServicesTable'
 import PromoBannersRow from '@/components/dashboard/PromoBannersRow'
 import QuickServicesGrid from '@/components/dashboard/QuickServicesGrid'
+import DashboardRewardsStrip from '@/components/rewards/DashboardRewardsStrip'
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
 import { RocketLaunchIcon, EnvelopeIcon } from '@heroicons/react/24/outline'
 import { AlertTriangle, RotateCw } from 'lucide-react'
@@ -507,6 +508,8 @@ export const DashboardContainer: React.FC = () => {
                 )}
 
                 <PromoBannersRow />
+
+                <DashboardRewardsStrip />
 
                 {urgentPreDeleteServer ? (
                     <div className='mb-6 p-4 rounded-2xl bg-rose-950/40 border border-rose-500/50 shadow-[0px_0px_50px_-10px_rgba(244,63,94,0.3)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-pulse'>
