@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -27,11 +27,14 @@ import {
     WheelSpinResult,
     WheelStatusResponse,
 } from './types'
+import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
 import { WheelCanvas3D, WheelCanvas3DHandle } from './WheelCanvas3D'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
-import { HolographicRewardCard } from './HolographicRewardCard'
+import { RewardDropShowcase } from './RewardDropShowcase'
 import { LootBagTab } from './LootBagTab'
+
+const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
 export const RewardsContainer: React.FC = () => {
     const notify = useNotify()
@@ -54,6 +57,7 @@ export const RewardsContainer: React.FC = () => {
     const [burstRarity, setBurstRarity] = useState<RewardRarity>('common')
     const [burstKey, setBurstKey] = useState(0)
     const [screenShake, setScreenShake] = useState(false)
+    const [freePassDeploy, setFreePassDeploy] = useState<FreeVpsPassConfig | null>(null)
 
     // Admin Test Mode (root_admin only — zero DB mutations)
     const [adminTestMode, setAdminTestMode] = useState(false)
@@ -170,12 +174,16 @@ export const RewardsContainer: React.FC = () => {
         }
     }
 
-    const handleAdminPreview = async (rarity: RewardRarity | 'random') => {
+    const handleAdminPreview = async (
+        rarity: RewardRarity | 'random',
+        prizeType?: 'bolts' | 'vps_voucher' | 'wheel_recharge' | 'vps_nano_pass' | 'vps_days'
+    ) => {
         if (isSpinning) return
         try {
             const res = await http.post('/api/client/rewards/admin/preview', {
                 mode: 'wheel',
                 rarity,
+                ...(prizeType ? { prize_type: prizeType } : {}),
             })
             if (!res.data?.success) return
             const data: WheelSpinResult = res.data.data
@@ -186,6 +194,67 @@ export const RewardsContainer: React.FC = () => {
             triggerCelebration(data)
         } catch (err: any) {
             notify({ title: 'Preview Error', message: err?.response?.data?.message || 'Failed preview.', color: 'red' })
+        }
+    }
+
+    const handleBurnRecharge = async (inventoryId: number | null, isPreview: boolean) => {
+        if (isPreview || !inventoryId) {
+            notify({
+                title: 'Preview Cooldown Burned',
+                message: 'Admin Test Mode: In live mode this wipes your Daily Wheel cooldown immediately.',
+                color: 'cyan',
+            })
+            return
+        }
+        try {
+            const res = await http.post(`/api/client/rewards/inventory/${inventoryId}/redeem`)
+            notify({
+                title: 'Cooldown Burned!',
+                message: res.data?.data?.message || 'Your Daily Wheel is ready to spin again!',
+                color: 'green',
+            })
+            setSecondsLeft(0)
+            fetchWheelStatus()
+            fetchInventory()
+        } catch (err: any) {
+            notify({
+                title: 'Burn Failed',
+                message: err?.response?.data?.message || 'Could not activate Wheel Recharge.',
+                color: 'red',
+            })
+        }
+    }
+
+    const handleActivateFreeVps = (inventoryId: number | null, isPreview: boolean) => {
+        closeReveal()
+        setFreePassDeploy({ inventoryId, isPreview })
+    }
+
+    const handleRedeemVpsDays = async (inventoryId: number | null, serverId: number, isPreview: boolean) => {
+        if (isPreview || !inventoryId) {
+            notify({
+                title: 'Preview Extended',
+                message: 'Admin Test Mode: In live mode your selected VPS expiry is extended immediately.',
+                color: 'cyan',
+            })
+            return
+        }
+        try {
+            const res = await http.post(`/api/client/rewards/inventory/${inventoryId}/redeem`, {
+                server_id: serverId,
+            })
+            notify({
+                title: 'VPS Extended!',
+                message: res.data?.data?.message || 'Free VPS days applied!',
+                color: 'green',
+            })
+            fetchInventory()
+        } catch (err: any) {
+            notify({
+                title: 'Extension Failed',
+                message: err?.response?.data?.message || 'Could not apply free VPS days.',
+                color: 'red',
+            })
         }
     }
 
@@ -306,6 +375,8 @@ export const RewardsContainer: React.FC = () => {
                             fetchWheelStatus()
                         }}
                         onBalanceUpdate={updateCredits}
+                        onLaunchFreeVps={(inventoryId) => setFreePassDeploy({ inventoryId, isPreview: false })}
+                        onSwitchToWheel={() => setActiveTab('wheel')}
                     />
                 ) : (
                     <>
@@ -552,6 +623,29 @@ export const RewardsContainer: React.FC = () => {
                                         </button>
                                     ))}
                                 </div>
+                                <div className='flex flex-wrap items-center gap-2 pt-1 border-t border-amber-500/20'>
+                                    <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
+                                        Test Card Components:
+                                    </span>
+                                    {(
+                                        [
+                                            { type: 'bolts', label: 'BOLTs (SpinPass)', rarity: 'mythic' },
+                                            { type: 'vps_voucher', label: 'Voucher (AdmitOne)', rarity: 'epic' },
+                                            { type: 'wheel_recharge', label: 'Recharge (Burn)', rarity: 'rare' },
+                                            { type: 'vps_nano_pass', label: 'Free VPS (Spin+Tear)', rarity: 'legendary' },
+                                            { type: 'vps_days', label: '+VPS Days (Tear)', rarity: 'epic' },
+                                        ] as const
+                                    ).map(btn => (
+                                        <button
+                                            key={btn.type}
+                                            disabled={isSpinning}
+                                            onClick={() => handleAdminPreview(btn.rarity, btn.type)}
+                                            className='px-2.5 py-1 rounded-lg text-[11px] font-bold border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer transition disabled:opacity-40'
+                                        >
+                                            {btn.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         )}
                     </>
@@ -561,51 +655,59 @@ export const RewardsContainer: React.FC = () => {
             {/* Full-Viewport Particle / Ray Burst */}
             <RarityBurstOverlay active={burstActive} rarity={burstRarity} triggerKey={burstKey} />
 
-            {/* 3D Holographic Reward Reveal Modal */}
+            {/* Bespoke 3D / WebGL Reward Drop Showcase Modal (Direct Wheel Reveal) */}
             <AnimatePresence>
                 {result && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className='fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-center justify-center p-4'
+                        className='fixed inset-0 z-[100] bg-[#04060d]/85 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto'
                         onClick={closeReveal}
                     >
-                        <div onClick={e => e.stopPropagation()}>
-                            <HolographicRewardCard
+                        <div className='w-full max-w-2xl my-auto' onClick={e => e.stopPropagation()}>
+                            <RewardDropShowcase
                                 rarity={result.rarity}
-                                title={result.prize_label}
-                                subtitle={
-                                    result.delivery?.mode === 'inventory'
-                                        ? 'Saved inside your Loot Bag — ready whenever you need it.'
-                                        : result.delivery?.mode === 'instant_site_slot'
-                                            ? '+1 permanent Vertex Site slot unlocked!'
-                                            : result.preview
-                                                ? 'Read-only preview — no credits or cooldowns modified.'
-                                                : 'Added to your Vertex wallet instantly.'
-                                }
+                                prizeLabel={result.prize_label}
                                 prizeType={result.prize_type}
-                                baseBolts={result.base_bolts}
                                 finalBolts={result.final_bolts}
+                                baseBolts={result.base_bolts}
                                 multiplierApplied={result.multiplier_applied}
-                                tokenNotice={result.token_notice}
+                                sourceTag='DAILY WHEEL'
+                                serial={`#WHL-${result.spin_id ?? 'TEST'}`}
+                                notice={result.token_notice}
+                                delivery={result.delivery}
                                 isPreview={Boolean(result.preview)}
-                                ctaLabel={result.preview ? 'Close Preview' : 'Awesome!'}
+                                servers={inventory?.servers ?? []}
                                 onClose={closeReveal}
-                                onSecondaryAction={
-                                    result.delivery?.mode === 'inventory'
-                                        ? () => {
-                                              closeReveal()
-                                              setActiveTab('bag')
-                                          }
-                                        : undefined
-                                }
-                                secondaryLabel='Open Loot Bag'
+                                onBurnRecharge={handleBurnRecharge}
+                                onActivateFreeVps={handleActivateFreeVps}
+                                onRedeemVpsDays={handleRedeemVpsDays}
                             />
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {freePassDeploy && (
+                <Suspense fallback={null}>
+                    <VpsDeployModal
+                        opened={Boolean(freePassDeploy)}
+                        freePass={freePassDeploy}
+                        onClose={() => setFreePassDeploy(null)}
+                        onSuccess={() => {
+                            setFreePassDeploy(null)
+                            fetchInventory()
+                            fetchWheelStatus()
+                            notify({
+                                title: 'Free VPS Nano Deployed!',
+                                message: 'Your Free VPS Nano Pass was redeemed and your server is provisioning.',
+                                color: 'green',
+                            })
+                        }}
+                    />
+                </Suspense>
+            )}
 
             <ConnectDiscordModal
                 opened={connectModalOpen}

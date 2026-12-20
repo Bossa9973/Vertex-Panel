@@ -80,10 +80,16 @@ interface TemplateOption {
     description?: string
 }
 
+export interface FreeVpsPassConfig {
+    inventoryId: number | null
+    isPreview?: boolean
+}
+
 interface Props {
     opened: boolean
     onClose: () => void
     onSuccess: () => void
+    freePass?: FreeVpsPassConfig | null
 }
 
 const generateSecurePassword = () => {
@@ -248,21 +254,23 @@ const StepPillSwitch = ({
     currentStep,
     onSelectStep,
     appInstallEnabled = true,
+    planLocked = false,
 }: {
     currentStep: number
     onSelectStep: (step: number) => void
     appInstallEnabled?: boolean
+    planLocked?: boolean
 }) => {
     const titles = appInstallEnabled
         ? [
-            { num: 1, label: '1. Plan & Billing' },
+            { num: 1, label: planLocked ? 'VPS Nano · FREE' : '1. Plan & Billing' },
             { num: 2, label: '2. OS & Node' },
             { num: 3, label: '3. Apps' },
             { num: 4, label: '4. Credentials' },
             { num: 5, label: '5. Review & Launch' },
         ]
         : [
-            { num: 1, label: '1. Plan & Billing' },
+            { num: 1, label: planLocked ? 'VPS Nano · FREE' : '1. Plan & Billing' },
             { num: 2, label: '2. OS & Node' },
             { num: 4, label: '3. Credentials' },
             { num: 5, label: '4. Review & Launch' },
@@ -273,17 +281,25 @@ const StepPillSwitch = ({
             <div className='relative z-10 mx-auto flex w-fit rounded-full bg-neutral-900/90 border border-gray-700/80 p-1 backdrop-blur-md'>
                 {titles.map(s => {
                     const isActive = currentStep === s.num
+                    const isLockedStep = planLocked && s.num === 1
                     return (
                         <button
                             key={s.num}
                             type='button'
-                            onClick={() => onSelectStep(s.num)}
+                            disabled={isLockedStep}
+                            onClick={() => {
+                                if (!isLockedStep) onSelectStep(s.num)
+                            }}
                             className={cn(
-                                'relative z-10 w-fit h-9 rounded-full sm:px-5 px-3 py-1 text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5',
-                                isActive ? 'text-white font-bold' : 'text-gray-400 hover:text-gray-200'
+                                'relative z-10 w-fit h-9 rounded-full sm:px-5 px-3 py-1 text-xs font-medium transition-all duration-200 flex items-center gap-1.5',
+                                isLockedStep
+                                    ? 'text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/30 cursor-not-allowed'
+                                    : isActive
+                                        ? 'text-white font-bold cursor-pointer'
+                                        : 'text-gray-400 hover:text-gray-200 cursor-pointer'
                             )}
                         >
-                            {isActive && (
+                            {isActive && !isLockedStep && (
                                 <motion.span
                                     layoutId='stepSwitch'
                                     className='absolute top-0 left-0 h-9 w-full rounded-full border-2 shadow-sm shadow-blue-600 border-blue-500 bg-gradient-to-t from-blue-600 to-blue-500'
@@ -291,6 +307,7 @@ const StepPillSwitch = ({
                                 />
                             )}
                             <span className='relative flex items-center gap-1.5'>
+                                {isLockedStep && <LockClosedIcon className='w-3.5 h-3.5 text-emerald-400' />}
                                 {s.label}
                             </span>
                         </button>
@@ -348,7 +365,9 @@ const PricingSwitch = ({ isYearly, onToggle }: { isYearly: boolean; onToggle: (y
     )
 }
 
-const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
+const VpsDeployModal = ({ opened, onClose, onSuccess, freePass = null }: Props) => {
+    const isFreePass = Boolean(freePass)
+    const isFreePassPreview = Boolean(freePass?.isPreview)
     const user = useStoreState(state => state.user.data)
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
@@ -626,10 +645,11 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
     useEffect(() => {
         if (opened) {
-            setStep(1)
+            setStep(isFreePass ? 2 : 1)
             setDir(1)
             setPlanPage(1)
             setPlanPageDir(1)
+            setIsYearly(false)
             setError(null)
             setServerName('')
             setHostnamePrefix('')
@@ -660,7 +680,17 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                     const fetchedTemplates: TemplateOption[] = Array.isArray(data.templates) ? data.templates : []
 
                     setPlans(fetchedPlans)
-                    if (fetchedPlans.length > 0) setSelectedPlanId(fetchedPlans[0].id)
+                    if (fetchedPlans.length > 0) {
+                        if (isFreePass) {
+                            const nanoPlan =
+                                fetchedPlans.find(p => p.name.toLowerCase().includes('nano')) ||
+                                fetchedPlans.find(p => Number(p.price) <= 1000) ||
+                                fetchedPlans[0]
+                            setSelectedPlanId(nanoPlan.id)
+                        } else {
+                            setSelectedPlanId(fetchedPlans[0].id)
+                        }
+                    }
 
                     setNodes(fetchedNodes)
                     if (fetchedNodes.length > 0) setSelectedNodeId(fetchedNodes[0].id)
@@ -683,7 +713,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                 })
                 .finally(() => setLoading(false))
         }
-    }, [opened])
+    }, [opened, isFreePass])
 
     useEffect(() => {
         if (!installPterodactyl || pteroDomainMode !== 'managed' || !pteroManagedDomain) {
@@ -724,6 +754,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
     }, [installPterodactyl, pteroDomainMode, pteroManagedDomain, pteroSubdomain])
 
     const goToStep = (next: number) => {
+        if (isFreePass && next === 1) return
         setDir(next > step ? 1 : -1)
         setStep(next)
     }
@@ -791,14 +822,18 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
     const selectedNode = nodes.find(n => n.id === selectedNodeId) || nodes[0]
     const userCredits = user?.credits ?? 0
     const rawPrice = Number(selectedPlan?.price) || 0
-    const finalPrice = isYearly ? Math.round(rawPrice * 12 * 0.85) : rawPrice
+    const finalPrice = isFreePass ? 0 : (isYearly ? Math.round(rawPrice * 12 * 0.85) : rawPrice)
 
     const handleDeploy = async () => {
+        if (isFreePassPreview) {
+            setError('Admin Test Mode Preview: Real VPS deployment is disabled in test mode.')
+            return
+        }
         if (!selectedPlan || !selectedNode) {
             setError('Please select a hardware plan and target node.')
             return
         }
-        if (userCredits < finalPrice) {
+        if (!isFreePass && userCredits < finalPrice) {
             setError(`Insufficient BOLTs balance. Required: ${finalPrice.toFixed(2)}, Available: ${userCredits.toFixed(2)}.`)
             return
         }
@@ -833,6 +868,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                 hostname: computedFullHostname,
                 account_password: rootPassword,
                 start_on_completion: (installPterodactyl || installIncusBot) ? true : startOnCompletion,
+                ...(isFreePass && freePass?.inventoryId ? { reward_inventory_id: freePass.inventoryId } : {}),
                 ...(installPterodactyl && appInstallEnabled ? {
                     install_pterodactyl: true,
                     ptero_domain_mode: pteroDomainMode,
@@ -1023,7 +1059,27 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                             </p>
                         </div>
 
-                        <StepPillSwitch currentStep={step} onSelectStep={goToStep} appInstallEnabled={appInstallEnabled} />
+                        <StepPillSwitch
+                            currentStep={step}
+                            onSelectStep={goToStep}
+                            appInstallEnabled={appInstallEnabled}
+                            planLocked={isFreePass}
+                        />
+
+                        {isFreePass && (
+                            <div className='mx-auto mt-2 max-w-2xl rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-center text-xs text-emerald-200 flex flex-wrap items-center justify-center gap-2'>
+                                <LockClosedIcon className='w-3.5 h-3.5 text-emerald-400 shrink-0' />
+                                <span>
+                                    <strong className='text-emerald-300'>FREE VPS NANO PASS ACTIVE</strong> — Plan locked to{' '}
+                                    <span className='font-bold text-white'>{selectedPlan?.name ?? 'VPS Nano'}</span> (0 BOLTs).
+                                    {isFreePassPreview && (
+                                        <span className='ml-1.5 text-amber-300 font-semibold'>
+                                            [Admin Test Mode — Real launch disabled]
+                                        </span>
+                                    )}
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     <AnimatePresence>
@@ -1516,13 +1572,20 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                         </div>
 
                                         <div className='flex justify-between items-center pt-3 border-t border-neutral-800'>
-                                            <button
-                                                type='button'
-                                                onClick={() => goToStep(1)}
-                                                className='py-2.5 px-5 rounded-xl bg-neutral-900 border border-neutral-800 text-gray-300 hover:text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition'
-                                            >
-                                                <ArrowLeftIcon className='w-4 h-4' /> Back
-                                            </button>
+                                            {isFreePass ? (
+                                                <div className='inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-300'>
+                                                    <LockClosedIcon className='w-3.5 h-3.5' />
+                                                    Plan Locked: {selectedPlan?.name ?? 'VPS Nano'} · FREE PASS
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => goToStep(1)}
+                                                    className='py-2.5 px-5 rounded-xl bg-neutral-900 border border-neutral-800 text-gray-300 hover:text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition'
+                                                >
+                                                    <ArrowLeftIcon className='w-4 h-4' /> Back
+                                                </button>
+                                            )}
                                             <button
                                                 type='button'
                                                 onClick={() => goToStep(appInstallEnabled ? 3 : 4)}
@@ -2480,10 +2543,17 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
 
                                             <div className='flex items-center justify-between bg-black/50 border border-neutral-800 rounded-xl p-3 text-xs'>
                                                 <span className='text-gray-400 font-medium'>Calculated Cost</span>
-                                                <span className='font-bold text-amber-400 flex items-center gap-1 text-sm'>
-                                                    <BoltSvgIcon className='w-4 h-4 text-amber-400 shrink-0' />
-                                                    <NumberFlow value={finalPrice} /> BOLTs/{isYearly ? 'year' : 'month'}
-                                                </span>
+                                                {isFreePass ? (
+                                                    <span className='font-bold text-emerald-400 flex items-center gap-1.5 text-sm'>
+                                                        <span className='line-through text-xs text-gray-500 font-normal'>{rawPrice}</span>
+                                                        0 BOLTs · FREE NANO PASS
+                                                    </span>
+                                                ) : (
+                                                    <span className='font-bold text-amber-400 flex items-center gap-1 text-sm'>
+                                                        <BoltSvgIcon className='w-4 h-4 text-amber-400 shrink-0' />
+                                                        <NumberFlow value={finalPrice} /> BOLTs/{isYearly ? 'year' : 'month'}
+                                                    </span>
+                                                )}
                                             </div>
                                         </Card>
 
@@ -2508,11 +2578,15 @@ const VpsDeployModal = ({ opened, onClose, onSuccess }: Props) => {
                                                 <button
                                                     type='button'
                                                     onClick={handleDeploy}
-                                                    disabled={userCredits < finalPrice || submitting}
+                                                    disabled={(!isFreePass && userCredits < finalPrice) || submitting}
                                                     className='py-3 px-7 rounded-xl bg-gradient-to-t from-blue-500 to-blue-600 shadow-lg shadow-blue-800 border border-blue-500 text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer active:scale-95 disabled:opacity-40'
                                                 >
                                                     <RocketLaunchIcon className='w-4 h-4' />
-                                                    {submitting ? 'Deploying Instance…' : 'Launch Instance'}
+                                                    {submitting
+                                                        ? 'Deploying Instance…'
+                                                        : isFreePass
+                                                            ? 'Redeem Pass & Launch VPS'
+                                                            : 'Launch Instance'}
                                                 </button>
                                             </div>
                                         </div>

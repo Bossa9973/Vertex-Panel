@@ -38,6 +38,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
         const rafRef = useRef<number | null>(null)
         const [activeSlice, setActiveSlice] = useState<number | null>(null)
         const [nearMissPulse, setNearMissPulse] = useState(false)
+        const [finalCrawl, setFinalCrawl] = useState(false)
         const [chaseIdx, setChaseIdx] = useState(0)
 
         // Subtle LED marquee chase loop around metallic bezel
@@ -61,6 +62,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                     onSpinStateChange?.(true)
                     setActiveSlice(null)
                     setNearMissPulse(false)
+                    setFinalCrawl(false)
                     soundEngine.playSpinWhoosh()
 
                     const startRot = rotationRef.current
@@ -99,6 +101,11 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                         // Calculate instantaneous speed ratio for audio pitch & pointer kick
                         const degPerFrame = Math.abs(rot - prevRot)
                         const speedRatio = Math.min(1, degPerFrame / 18)
+
+                        // Final-3-slices suspenseful slow-crawl spotlight
+                        if (rawT > 0.78 && rawT < 0.995) {
+                            setFinalCrawl(true)
+                        }
 
                         // Detect peg crossing every 30 degrees
                         const pegIndex = Math.floor((rot + SLICE_DEG / 2) / SLICE_DEG)
@@ -147,6 +154,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             }
                             setActiveSlice(sliceIndex)
                             setNearMissPulse(false)
+                            setFinalCrawl(false)
                             onSpinStateChange?.(false)
                             resolve()
                         }
@@ -181,18 +189,26 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
             <div className='relative flex items-center justify-center py-4 select-none' style={{ perspective: '1200px' }}>
                 {/* Ambient radial aura behind 3D wheel */}
                 <motion.div
-                    className='pointer-events-none absolute w-[360px] h-[360px] sm:w-[440px] sm:h-[440px] rounded-full blur-3xl'
+                    className='pointer-events-none absolute w-[360px] h-[360px] sm:w-[450px] sm:h-[450px] rounded-full blur-3xl'
                     animate={{
-                        opacity: nearMissPulse ? [0.65, 1, 0.65] : isSpinning ? [0.35, 0.6, 0.35] : [0.22, 0.34, 0.22],
-                        scale: nearMissPulse ? [1.02, 1.12, 1.02] : [1, 1.04, 1],
+                        opacity: nearMissPulse
+                            ? [0.7, 1, 0.7]
+                            : finalCrawl
+                                ? [0.55, 0.85, 0.55]
+                                : isSpinning
+                                    ? [0.35, 0.6, 0.35]
+                                    : [0.22, 0.34, 0.22],
+                        scale: nearMissPulse ? [1.03, 1.14, 1.03] : finalCrawl ? [1.02, 1.08, 1.02] : [1, 1.04, 1],
                     }}
-                    transition={{ repeat: Infinity, duration: nearMissPulse ? 0.35 : 2.8, ease: 'easeInOut' }}
+                    transition={{ repeat: Infinity, duration: nearMissPulse ? 0.32 : finalCrawl ? 0.45 : 2.8, ease: 'easeInOut' }}
                     style={{
                         background: nearMissPulse
-                            ? 'radial-gradient(circle, rgba(244,63,94,0.65), rgba(251,191,36,0.4) 45%, transparent 72%)'
-                            : twoXActive
-                                ? 'radial-gradient(circle, rgba(34,211,238,0.45), rgba(139,92,246,0.3) 50%, transparent 72%)'
-                                : 'radial-gradient(circle, rgba(245,158,11,0.28), rgba(139,92,246,0.22) 50%, transparent 72%)',
+                            ? 'radial-gradient(circle, rgba(244,63,94,0.68), rgba(251,191,36,0.42) 45%, transparent 72%)'
+                            : finalCrawl
+                                ? 'radial-gradient(circle, rgba(251,191,36,0.52), rgba(56,189,248,0.34) 48%, transparent 72%)'
+                                : twoXActive
+                                    ? 'radial-gradient(circle, rgba(34,211,238,0.45), rgba(139,92,246,0.3) 50%, transparent 72%)'
+                                    : 'radial-gradient(circle, rgba(245,158,11,0.28), rgba(139,92,246,0.22) 50%, transparent 72%)',
                     }}
                 />
 
@@ -200,18 +216,30 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                 <motion.div
                     className='relative w-[320px] h-[320px] sm:w-[410px] sm:h-[410px]'
                     animate={{
-                        rotateX: isSpinning ? 2 : 7,
+                        rotateX: isSpinning ? (finalCrawl ? 1 : 2.5) : 7,
                         rotateY: 0,
-                        scale: nearMissPulse ? 1.025 : 1,
+                        scale: nearMissPulse ? 1.03 : finalCrawl ? 1.018 : 1,
                     }}
                     transition={{ type: 'spring', stiffness: 180, damping: 22 }}
                     style={{ transformStyle: 'preserve-3d' }}
                 >
-                    {/* Drop shadow disk for real 3D elevation */}
+                    {/* Layered ground shadow disk for real 3D elevation */}
                     <div
-                        className='absolute inset-3 rounded-full bg-black/75 blur-xl'
-                        style={{ transform: 'translateZ(-24px) translateY(18px)' }}
+                        className='absolute inset-2 rounded-full bg-black/80 blur-2xl'
+                        style={{ transform: 'translateZ(-28px) translateY(22px)' }}
                     />
+                    {/* Final-crawl pointer spotlight beam */}
+                    {finalCrawl && (
+                        <div
+                            aria-hidden='true'
+                            className='pointer-events-none absolute right-[-14px] top-1/2 -translate-y-1/2 w-28 h-24 rounded-full blur-xl z-10'
+                            style={{
+                                background: nearMissPulse
+                                    ? 'radial-gradient(circle, rgba(244,63,94,0.75), transparent 72%)'
+                                    : 'radial-gradient(circle, rgba(251,191,36,0.65), transparent 72%)',
+                            }}
+                        />
+                    )}
 
                     {/* Main SVG Wheel */}
                     <svg viewBox='0 0 400 400' className='w-full h-full drop-shadow-[0_18px_40px_rgba(0,0,0,0.8)]'>

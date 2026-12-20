@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Modal } from '@mantine/core'
-import { Copy, Check, Server, Award, Package, Sparkles } from 'lucide-react'
+import { Copy, Check, Award, Package, Sparkles, Flame, Ticket, Eye } from 'lucide-react'
 import http from '@/api/http'
 import useNotify from '@/util/useNotify'
 import { InventoryItem, OwnedServer, RARITY_META, UserBadge } from './types'
 import { getPrizeIcon } from './HolographicRewardCard'
+import { RewardDropShowcase } from './RewardDropShowcase'
 
 interface LootBagTabProps {
     items: InventoryItem[]
@@ -15,6 +16,8 @@ interface LootBagTabProps {
     loading: boolean
     onRefresh: () => void
     onBalanceUpdate?: (credits: number) => void
+    onLaunchFreeVps?: (inventoryId: number) => void
+    onSwitchToWheel?: () => void
 }
 
 export const LootBagTab: React.FC<LootBagTabProps> = ({
@@ -25,12 +28,12 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     loading,
     onRefresh,
     onBalanceUpdate,
+    onLaunchFreeVps,
+    onSwitchToWheel,
 }) => {
     const notify = useNotify()
-    const [redeemingId, setRedeemingId] = useState<number | null>(null)
     const [copiedCode, setCopiedCode] = useState<string | null>(null)
-    const [serverModalItem, setServerModalItem] = useState<InventoryItem | null>(null)
-    const [selectedServerId, setSelectedServerId] = useState<number | null>(null)
+    const [activeItem, setActiveItem] = useState<InventoryItem | null>(null)
 
     const copyVoucher = (code: string) => {
         navigator.clipboard?.writeText(code).catch(() => {})
@@ -39,17 +42,11 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
         window.setTimeout(() => setCopiedCode(null), 2000)
     }
 
-    const executeRedeem = async (item: InventoryItem, serverId?: number) => {
-        if (item.item_type === 'vps_days' && !serverId) {
-            setSelectedServerId(servers[0]?.id ?? null)
-            setServerModalItem(item)
-            return
-        }
-
-        setRedeemingId(item.id)
+    const redeemById = async (inventoryId: number | null, serverId?: number) => {
+        if (!inventoryId) return
         try {
-            const res = await http.post(`/api/client/rewards/inventory/${item.id}/redeem`, {
-                server_id: serverId,
+            const res = await http.post(`/api/client/rewards/inventory/${inventoryId}/redeem`, {
+                ...(serverId ? { server_id: serverId } : {}),
             })
             if (res.data?.success) {
                 notify({
@@ -60,14 +57,11 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 if (typeof res.data.data?.new_balance === 'number') {
                     onBalanceUpdate?.(res.data.data.new_balance)
                 }
-                setServerModalItem(null)
                 onRefresh()
             }
         } catch (err: any) {
             const msg = err?.response?.data?.message || 'Failed to redeem item.'
             notify({ title: 'Redemption Failed', message: msg, color: 'red' })
-        } finally {
-            setRedeemingId(null)
         }
     }
 
@@ -204,33 +198,47 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                     {isAvailable && (
                                         <div className='flex items-center gap-2'>
                                             {item.item_type === 'vps_voucher' && code ? (
-                                                <button
-                                                    onClick={() => copyVoucher(code)}
-                                                    className='flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition'
-                                                >
-                                                    {copiedCode === code ? <Check className='w-3.5 h-3.5 text-emerald-400' /> : <Copy className='w-3.5 h-3.5' />}
-                                                    <span>{code}</span>
-                                                </button>
+                                                <>
+                                                    <button
+                                                        onClick={() => copyVoucher(code)}
+                                                        className='flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition'
+                                                    >
+                                                        {copiedCode === code ? <Check className='w-3.5 h-3.5 text-emerald-400' /> : <Copy className='w-3.5 h-3.5' />}
+                                                        <span>{code}</span>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setActiveItem(item)}
+                                                        title='Inspect Interactive Voucher Ticket'
+                                                        className='py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer transition'
+                                                    >
+                                                        <Eye className='w-3.5 h-3.5' />
+                                                    </button>
+                                                </>
                                             ) : item.item_type === 'two_x_token' ? (
                                                 <div className='flex-1 py-2 px-3 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-center text-[11px] font-bold text-cyan-200'>
                                                     Auto-applies on next eligible spin
                                                 </div>
                                             ) : (
                                                 <button
-                                                    onClick={() => executeRedeem(item)}
-                                                    disabled={redeemingId === item.id}
-                                                    className='flex-1 py-2 px-3 rounded-xl text-xs font-extrabold text-slate-950 transition active:scale-95 cursor-pointer disabled:opacity-50'
+                                                    onClick={() => setActiveItem(item)}
+                                                    className='flex-1 py-2 px-3 rounded-xl text-xs font-extrabold text-slate-950 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5'
                                                     style={{ background: `linear-gradient(135deg, #FFFFFF, ${meta.color})` }}
                                                 >
-                                                    {redeemingId === item.id
-                                                        ? 'Activating...'
-                                                        : item.item_type === 'wheel_recharge'
-                                                            ? 'Reset Wheel Cooldown'
-                                                            : item.item_type === 'vps_days'
-                                                                ? 'Apply to Server'
-                                                                : item.item_type === 'vps_nano_pass'
-                                                                    ? 'Redeem (+1,000 BOLTs)'
-                                                                    : 'Activate'}
+                                                    {item.item_type === 'wheel_recharge' ? (
+                                                        <>
+                                                            <Flame className='w-3.5 h-3.5' /> Reset Wheel Cooldown
+                                                        </>
+                                                    ) : item.item_type === 'vps_days' ? (
+                                                        <>
+                                                            <Ticket className='w-3.5 h-3.5' /> Tear &amp; Apply to Server
+                                                        </>
+                                                    ) : item.item_type === 'vps_nano_pass' ? (
+                                                        <>
+                                                            <Ticket className='w-3.5 h-3.5' /> Activate Free VPS Nano
+                                                        </>
+                                                    ) : (
+                                                        'Activate'
+                                                    )}
                                                 </button>
                                             )}
                                         </div>
@@ -242,49 +250,62 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 )}
             </div>
 
-            {/* Select Server Modal for +VPS Days */}
+            {/* Interactive Bespoke Redemption Modal (BurnConfirm / TearTicket / SpinPass+TearTicket / AdmitOneTicket) */}
             <Modal
-                opened={Boolean(serverModalItem)}
-                onClose={() => setServerModalItem(null)}
-                title={<span className='font-bold text-white'>Choose a Server for {serverModalItem?.label}</span>}
+                opened={Boolean(activeItem)}
+                onClose={() => setActiveItem(null)}
+                title={null}
+                withCloseButton={false}
+                size='lg'
                 centered
+                padding={0}
                 styles={{
-                    modal: { backgroundColor: '#0c101b', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '16px' },
-                    title: { color: '#fff' },
+                    modal: {
+                        backgroundColor: 'transparent',
+                        boxShadow: 'none',
+                        overflow: 'visible',
+                    },
+                    body: { padding: 0 },
+                    overlay: {
+                        backgroundColor: 'rgba(3, 5, 11, 0.86)',
+                        backdropFilter: 'blur(14px)',
+                    },
                 }}
             >
-                {servers.length === 0 ? (
-                    <div className='text-xs text-slate-400 py-4 text-center'>
-                        You don&apos;t have any active servers yet. Deploy a server first, then come back to apply your free days!
-                    </div>
-                ) : (
-                    <div className='space-y-3'>
-                        {servers.map(srv => (
-                            <button
-                                key={srv.id}
-                                onClick={() => setSelectedServerId(srv.id)}
-                                className={`w-full p-3 rounded-xl border text-left flex items-center gap-3 cursor-pointer transition ${
-                                    selectedServerId === srv.id
-                                        ? 'border-cyan-400 bg-cyan-500/15 text-white'
-                                        : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
-                                }`}
-                            >
-                                <Server className='w-4 h-4 text-cyan-400 shrink-0' />
-                                <div className='min-w-0'>
-                                    <div className='text-sm font-bold truncate'>{srv.name}</div>
-                                    <div className='text-[11px] text-slate-400'>
-                                        {srv.expires_at ? `Expires ${new Date(srv.expires_at).toLocaleDateString()}` : 'No expiry set'}
-                                    </div>
-                                </div>
-                            </button>
-                        ))}
-                        <button
-                            onClick={() => serverModalItem && selectedServerId && executeRedeem(serverModalItem, selectedServerId)}
-                            disabled={!selectedServerId || Boolean(redeemingId)}
-                            className='w-full mt-2 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-black text-xs cursor-pointer active:scale-95 transition disabled:opacity-50'
-                        >
-                            {redeemingId ? 'Applying...' : 'Confirm & Add Free Days'}
-                        </button>
+                {activeItem && (
+                    <div className='p-2'>
+                        <RewardDropShowcase
+                            rarity={activeItem.rarity}
+                            prizeLabel={activeItem.label}
+                            prizeType={activeItem.item_type}
+                            finalBolts={0}
+                            sourceTag={activeItem.source === 'advent_2027' ? '2027 LOOT BAG' : 'WHEEL LOOT BAG'}
+                            serial={`#BAG-${activeItem.id}`}
+                            delivery={{
+                                mode: 'inventory',
+                                inventory_id: activeItem.id,
+                                voucher_code: activeItem.value?.code ?? null,
+                                discount_percent: activeItem.value?.percent ?? null,
+                                days: activeItem.value?.days ?? null,
+                                bolt_value: activeItem.value?.bolt_value ?? null,
+                            }}
+                            servers={servers}
+                            onClose={() => {
+                                const wasRecharge = activeItem.item_type === 'wheel_recharge'
+                                setActiveItem(null)
+                                if (wasRecharge) onSwitchToWheel?.()
+                            }}
+                            onBurnRecharge={async (invId) => {
+                                await redeemById(invId)
+                            }}
+                            onActivateFreeVps={(invId) => {
+                                setActiveItem(null)
+                                if (invId) onLaunchFreeVps?.(invId)
+                            }}
+                            onRedeemVpsDays={async (invId, serverId) => {
+                                await redeemById(invId, serverId)
+                            }}
+                        />
                     </div>
                 )}
             </Modal>

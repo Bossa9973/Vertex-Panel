@@ -63,28 +63,30 @@ export const RarityBurstOverlay: React.FC<RarityBurstOverlayProps> = ({ active, 
         const h = window.innerHeight
         const colors = PALETTES[rarity]
         const particles: Particle[] = []
-        const count = isMythic ? 190 : isBig ? 130 : rarity === 'epic' ? 85 : rarity === 'rare' ? 55 : 30
+        const count = isMythic ? 200 : isBig ? 135 : rarity === 'epic' ? 88 : rarity === 'rare' ? 44 : rarity === 'uncommon' ? 28 : 18
+        const allowRibbons = rarity === 'epic' || isBig
 
         const spawnBurst = (ox: number, oy: number, n: number, speedMult = 1) => {
             for (let i = 0; i < n; i++) {
                 const angle = Math.random() * Math.PI * 2
-                const speed = (3 + Math.random() * 11) * speedMult
+                const speed = (2.6 + Math.random() * (isBig ? 11.5 : 8.5)) * speedMult
                 const shapeRoll = Math.random()
+                const isRibbon = allowRibbons && shapeRoll <= 0.52
                 particles.push({
                     x: ox,
                     y: oy,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - (isBig ? 4.5 : 2.5),
-                    size: shapeRoll > 0.7 ? 3 + Math.random() * 4 : 6 + Math.random() * 7,
+                    vy: Math.sin(angle) * speed - (isBig ? 4.8 : 2.2),
+                    size: isRibbon ? 6 + Math.random() * 7 : 2.6 + Math.random() * 3.8,
                     color: colors[Math.floor(Math.random() * colors.length)],
                     alpha: 1,
-                    decay: 0.006 + Math.random() * 0.008,
+                    decay: (allowRibbons ? 0.006 : 0.011) + Math.random() * 0.008,
                     rotation: Math.random() * Math.PI * 2,
                     vRot: (Math.random() - 0.5) * 0.25,
                     tilt: Math.random() * Math.PI * 2,
                     vTilt: 0.08 + Math.random() * 0.14,
-                    shape: shapeRoll > 0.55 ? 'spark' : 'ribbon',
-                    gravity: shapeRoll > 0.55 ? 0.14 : 0.22,
+                    shape: isRibbon ? 'ribbon' : 'spark',
+                    gravity: isRibbon ? 0.2 : 0.12,
                 })
             }
         }

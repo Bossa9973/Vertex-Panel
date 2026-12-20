@@ -85,6 +85,7 @@ class RewardsController extends ApiController
             'mode' => 'required|in:wheel,advent',
             'rarity' => 'required|in:random,common,uncommon,rare,epic,legendary,mythic',
             'day' => 'nullable|integer|min:1|max:11',
+            'prize_type' => 'nullable|in:bolts,vps_voucher,wheel_recharge,vps_nano_pass,vps_days',
         ]);
 
         return response()->json([
@@ -92,7 +93,8 @@ class RewardsController extends ApiController
             'data' => $this->rewards->buildPreviewResult(
                 $validated['mode'],
                 $validated['rarity'],
-                (int) ($validated['day'] ?? 11)
+                (int) ($validated['day'] ?? 11),
+                $validated['prize_type'] ?? null
             ),
         ]);
     }

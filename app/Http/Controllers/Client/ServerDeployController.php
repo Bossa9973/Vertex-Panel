@@ -10,6 +10,7 @@ use Convoy\Models\PterodactylDeploy;
 use Convoy\Models\Server;
 use Convoy\Models\Template;
 use Convoy\Models\User;
+use Convoy\Models\UserRewardInventory;
 use Convoy\Models\VpsPlan;
 use Convoy\Services\CloudflareTunnelService;
 use Convoy\Services\CloudInitTemplateService;
@@ -259,6 +260,7 @@ class ServerDeployController extends Controller
             'hostname'            => 'nullable|string|min:3|max:191',
             'account_password'    => 'required|string|min:8|max:100',
             'start_on_completion' => 'nullable|boolean',
+            'reward_inventory_id' => 'nullable|integer|min:1',
             // Pterodactyl auto-deploy fields — only required when install_pterodactyl=true
             'install_pterodactyl' => 'nullable|boolean',
             'ptero_domain_mode'   => 'nullable|string|in:managed,custom',
@@ -384,10 +386,37 @@ class ServerDeployController extends Controller
         $incusBotDeployPayload = null;
         $provisionedCf = null;
 
-        if ((float) $user->credits < (float) $plan->price) {
+        $rewardInventoryId = !empty($validated['reward_inventory_id']) ? (int) $validated['reward_inventory_id'] : null;
+        $effectiveCost = (float) $plan->price;
+
+        if ($rewardInventoryId !== null) {
+            $passCheck = UserRewardInventory::query()
+                ->where('id', $rewardInventoryId)
+                ->where('user_id', $user->id)
+                ->where('item_type', 'vps_nano_pass')
+                ->where('status', 'available')
+                ->first();
+
+            if (!$passCheck || ($passCheck->expires_at && $passCheck->expires_at->isPast())) {
+                return response()->json([
+                    'message' => 'Your Free VPS Nano Pass is no longer available or has expired.',
+                ], 422);
+            }
+
+            $isNanoPlan = stripos((string) $plan->name, 'nano') !== false || (float) $plan->price <= 1000.0;
+            if (!$isNanoPlan) {
+                return response()->json([
+                    'message' => 'Free VPS Nano Pass can only be redeemed on the VPS Nano plan.',
+                ], 422);
+            }
+
+            $effectiveCost = 0.0;
+        }
+
+        if ((float) $user->credits < $effectiveCost) {
             return response()->json([
-                'message' => "Insufficient BOLTs balance. Required: {$plan->price} BOLTs, Available: {$user->credits} BOLTs.",
-                'required' => $plan->price,
+                'message' => "Insufficient BOLTs balance. Required: {$effectiveCost} BOLTs, Available: {$user->credits} BOLTs.",
+                'required' => $effectiveCost,
                 'available' => (float) $user->credits,
             ], 400);
         }
@@ -650,12 +679,32 @@ class ServerDeployController extends Controller
                     );
                 }
 
-                if ((float) $freshUser->credits < (float) $plan->price) {
+                $lockedPass = null;
+                if ($rewardInventoryId !== null) {
+                    $lockedPass = UserRewardInventory::query()
+                        ->where('id', $rewardInventoryId)
+                        ->where('user_id', $freshUser->id)
+                        ->where('item_type', 'vps_nano_pass')
+                        ->where('status', 'available')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (!$lockedPass || ($lockedPass->expires_at && $lockedPass->expires_at->isPast())) {
+                        throw new \Illuminate\Validation\ValidationException(
+                            validator([], []),
+                            response()->json([
+                                'message' => 'This Free VPS Nano Pass has already been redeemed or expired.',
+                            ], 409)
+                        );
+                    }
+                }
+
+                if ((float) $freshUser->credits < $effectiveCost) {
                     throw new \Illuminate\Validation\ValidationException(
                         validator([], []),
                         response()->json([
-                            'message'   => "Insufficient BOLTs balance. Required: {$plan->price} BOLTs, Available: {$freshUser->credits} BOLTs.",
-                            'required'  => $plan->price,
+                            'message'   => "Insufficient BOLTs balance. Required: {$effectiveCost} BOLTs, Available: {$freshUser->credits} BOLTs.",
+                            'required'  => $effectiveCost,
                             'available' => (float) $freshUser->credits,
                         ], 400)
                     );
@@ -663,16 +712,34 @@ class ServerDeployController extends Controller
 
                 $server = $creationService->handle($serverData);
 
-                // Deduct credits only after successful server creation
-                $freshUser->credits = (float) $freshUser->credits - (float) $plan->price;
-                $freshUser->save();
+                if ($lockedPass !== null) {
+                    $lockedPass->status = 'redeemed';
+                    $lockedPass->redeemed_at = Carbon::now('UTC');
+                    $lockedPass->metadata = array_merge($lockedPass->metadata ?? [], [
+                        'server_id' => $server->id,
+                        'server_name' => $server->name,
+                        'plan_name' => $plan->name,
+                    ]);
+                    $lockedPass->save();
 
-                $freshUser->creditTransactions()->create([
-                    'amount'       => -(float) $plan->price,
-                    'type'         => 'deduction',
-                    'description'  => "Deployed VPS: {$validated['name']} ({$plan->name} on {$node->name})",
-                    'reference_id' => 'DEPLOY-' . Str::upper(Str::random(8)),
-                ]);
+                    $freshUser->creditTransactions()->create([
+                        'amount'       => 0,
+                        'type'         => 'reward_vps_nano_pass',
+                        'description'  => "Deployed Free VPS Nano via Reward Pass: {$validated['name']} ({$plan->name} on {$node->name})",
+                        'reference_id' => 'FREEPASS-' . Str::upper(Str::random(8)),
+                    ]);
+                } else {
+                    // Deduct credits only after successful server creation
+                    $freshUser->credits = (float) $freshUser->credits - $effectiveCost;
+                    $freshUser->save();
+
+                    $freshUser->creditTransactions()->create([
+                        'amount'       => -$effectiveCost,
+                        'type'         => 'deduction',
+                        'description'  => "Deployed VPS: {$validated['name']} ({$plan->name} on {$node->name})",
+                        'reference_id' => 'DEPLOY-' . Str::upper(Str::random(8)),
+                    ]);
+                }
 
                 // Store plan/os metadata as description, set expiry
                 $server->description = "Plan: {$plan->name} | OS: {$template->name} (Node: {$node->name})";

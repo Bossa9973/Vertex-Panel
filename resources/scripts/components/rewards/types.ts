@@ -52,6 +52,19 @@ export interface WheelStatusResponse {
     is_admin: boolean
 }
 
+export interface PrizeDeliveryInfo {
+    mode?: string
+    kind?: string
+    amount?: number
+    slots?: number
+    inventory_id?: number | null
+    voucher_code?: string | null
+    discount_percent?: number | null
+    days?: number | null
+    bolt_value?: number | null
+    expires_days?: number | null
+}
+
 export interface WheelSpinResult {
     preview?: boolean
     spin_id?: number
@@ -67,7 +80,7 @@ export interface WheelSpinResult {
     doubled_token_used: boolean
     doubled_token_saved: boolean
     token_notice: string | null
-    delivery?: { mode: string; amount?: number; slots?: number; inventory_id?: number }
+    delivery?: PrizeDeliveryInfo
     new_balance?: number
     two_x_tokens_remaining?: number
     cooldown?: CooldownState
@@ -175,6 +188,7 @@ export interface AdventOpenResult {
     final_bolts: number
     cap_notice: string | null
     badge_awarded: { badge_key: string; label: string; rarity: RewardRarity } | null
+    delivery?: PrizeDeliveryInfo
     new_balance?: number
 }
 

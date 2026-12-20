@@ -793,7 +793,15 @@ class RewardService
             'metadata' => ['prize_key' => $prize['key']],
         ]);
 
-        return ['mode' => 'inventory', 'inventory_id' => $item->id];
+        return [
+            'mode' => 'inventory',
+            'inventory_id' => $item->id,
+            'voucher_code' => $value['code'] ?? null,
+            'discount_percent' => $value['percent'] ?? null,
+            'days' => $value['days'] ?? null,
+            'bolt_value' => $value['bolt_value'] ?? null,
+            'expires_days' => $expiresDays,
+        ];
     }
 
     /**
@@ -926,19 +934,10 @@ class RewardService
                 $item->save();
                 $message = "Added +{$days} days to '{$server->name}'!";
             } elseif ($item->item_type === 'vps_nano_pass') {
-                $boltVal = (float) ($item->value['bolt_value'] ?? 1000);
-                $lockedUser->increment('credits', $boltVal);
-                CreditTransaction::create([
-                    'user_id' => $lockedUser->id,
-                    'amount' => $boltVal,
-                    'type' => 'reward_nano_pass',
-                    'description' => "Redeemed Free VPS Nano Pass (" . number_format($boltVal) . " BOLTs)",
-                    'reference_id' => 'NANO-' . Str::random(8),
-                ]);
-                $item->status = 'redeemed';
-                $item->redeemed_at = $now;
-                $item->save();
-                $message = "Free VPS Nano Pass redeemed! +" . number_format($boltVal) . " BOLTs added to your wallet.";
+                throw new HttpException(
+                    422,
+                    'Free VPS Nano Passes cannot be converted to BOLTs. Tear your pass ticket to launch a free VPS Nano server directly.'
+                );
             } elseif ($item->item_type === 'two_x_token') {
                 $message = 'Your 2× Next Spin Token automatically triggers on your next eligible BOLT spin (and stays saved on capped/item drops!).';
             } elseif ($item->item_type === 'vps_voucher') {
@@ -964,17 +963,114 @@ class RewardService
     /**
      * Read-only Admin Preview simulator — NEVER touches DB, credits, or cooldowns.
      */
-    public function buildPreviewResult(string $mode, string $rarity, int $dayNumber = 11): array
+    public function buildPreviewResult(string $mode, string $rarity, int $dayNumber = 11, ?string $prizeType = null): array
     {
         $rarity = strtolower($rarity);
         $validRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
         $forcedRarity = in_array($rarity, $validRarities, true) ? $rarity : null;
+
+        // Optional explicit component-type preview override for Admin Test Mode
+        if ($prizeType && in_array($prizeType, ['bolts', 'vps_voucher', 'wheel_recharge', 'vps_nano_pass', 'vps_days'], true)) {
+            $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null];
+            $mockLabel = '250 BOLTs';
+            $mockRarity = $forcedRarity ?: 'epic';
+            $mockBolts = 0.0;
+            $mockSlice = 0;
+
+            if ($prizeType === 'bolts') {
+                $mockRarity = $forcedRarity ?: 'mythic';
+                $mockBolts = $mockRarity === 'mythic' ? 8000.0 : ($mockRarity === 'legendary' ? 1000.0 : 250.0);
+                $mockLabel = number_format($mockBolts) . ' BOLTs';
+                $mockDelivery = ['kind' => 'bolts', 'amount' => $mockBolts];
+                $mockSlice = $mockRarity === 'mythic' ? 9 : 4;
+            } elseif ($prizeType === 'vps_voucher') {
+                $pct = $mockRarity === 'legendary' || $mockRarity === 'mythic' ? 25 : ($mockRarity === 'epic' ? 20 : 15);
+                $mockLabel = "-{$pct}% VPS Discount Voucher";
+                $mockDelivery = [
+                    'kind' => 'inventory',
+                    'inventory_id' => null,
+                    'voucher_code' => 'VTX-PREVIEW-' . strtoupper(Str::random(4)),
+                    'discount_percent' => $pct,
+                    'expires_days' => $pct >= 25 ? 21 : 14,
+                ];
+                $mockSlice = 6;
+            } elseif ($prizeType === 'wheel_recharge') {
+                $mockRarity = $forcedRarity ?: 'rare';
+                $mockLabel = 'Wheel Recharge Token';
+                $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'expires_days' => 14];
+                $mockSlice = 5;
+            } elseif ($prizeType === 'vps_nano_pass') {
+                $mockRarity = $forcedRarity ?: 'legendary';
+                $mockLabel = 'Free VPS Nano Pass (1 Month)';
+                $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'bolt_value' => 1000, 'expires_days' => 30];
+                $mockSlice = 8;
+            } elseif ($prizeType === 'vps_days') {
+                $days = ($mockRarity === 'legendary' || $mockRarity === 'mythic') ? 7 : 3;
+                $mockRarity = $forcedRarity ?: 'epic';
+                $mockLabel = "+{$days} Free VPS Days";
+                $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'days' => $days, 'expires_days' => 30];
+                $mockSlice = 7;
+            }
+
+            if ($mode === 'advent') {
+                return [
+                    'preview' => true,
+                    'mode' => 'advent',
+                    'day_number' => $dayNumber,
+                    'is_recovery' => false,
+                    'prize_key' => 'preview_' . $prizeType,
+                    'prize_label' => $mockLabel,
+                    'prize_type' => $prizeType,
+                    'rarity' => $mockRarity,
+                    'base_bolts' => $mockBolts,
+                    'bonus_bolts' => 0.0,
+                    'booster_multiplier' => 1.0,
+                    'final_bolts' => $mockBolts,
+                    'delivery' => $mockDelivery,
+                    'cap_notice' => $mockRarity === 'mythic' ? 'PREVIEW: Mythic 8,000 BOLTs jackpot is cap-protected (no multiplier overflow).' : null,
+                    'badge_awarded' => $dayNumber === 11 ? ['badge_key' => '2027_pioneer', 'label' => '2027 Pioneer', 'rarity' => 'legendary'] : null,
+                ];
+            }
+
+            return [
+                'preview' => true,
+                'mode' => 'wheel',
+                'slice_index' => $mockSlice,
+                'prize_key' => 'preview_' . $prizeType,
+                'prize_label' => $mockLabel,
+                'display_label' => $mockLabel,
+                'prize_type' => $prizeType,
+                'rarity' => $mockRarity,
+                'base_bolts' => $mockBolts,
+                'multiplier_applied' => 1.0,
+                'final_bolts' => $mockBolts,
+                'doubled_token_used' => false,
+                'doubled_token_saved' => $prizeType !== 'bolts' || $mockRarity === 'mythic',
+                'token_notice' => ($prizeType !== 'bolts' || $mockRarity === 'mythic')
+                    ? 'PREVIEW: 2× Token Saved! Item drops & capped jackpots keep your 2× boost safe.'
+                    : null,
+                'delivery' => $mockDelivery,
+            ];
+        }
 
         if ($mode === 'advent') {
             $mappedRarity = $forcedRarity === 'uncommon' ? 'rare' : $forcedRarity;
             $prize = $this->rollAdventPrize($dayNumber, $mappedRarity);
             $isMythic = $prize['rarity'] === 'mythic';
             $bonus = ($prize['multipliable'] && !$isMythic) ? round($prize['base_bolts'] * 0.5, 2) : 0.0;
+            $raw = $prize['raw'] ?? [];
+            $mockDelivery = $prize['type'] === 'vps_voucher'
+                ? [
+                    'kind' => 'inventory',
+                    'inventory_id' => null,
+                    'voucher_code' => 'VTX-PREVIEW-' . strtoupper(Str::random(4)),
+                    'discount_percent' => (int) ($raw['discount_percent'] ?? 20),
+                    'expires_days' => (int) ($raw['expires_days'] ?? 14),
+                ]
+                : ($prize['type'] === 'vps_days'
+                    ? ['kind' => 'inventory', 'inventory_id' => null, 'days' => (int) ($raw['days'] ?? 3)]
+                    : ['kind' => in_array($prize['type'], ['bolts', 'lucky_crate'], true) ? 'bolts' : 'inventory', 'inventory_id' => null]);
+
             return [
                 'preview' => true,
                 'mode' => 'advent',
@@ -988,6 +1084,7 @@ class RewardService
                 'bonus_bolts' => (float) $bonus,
                 'booster_multiplier' => $bonus > 0 ? 1.5 : 1.0,
                 'final_bolts' => (float) ($prize['base_bolts'] + $bonus),
+                'delivery' => $mockDelivery,
                 'cap_notice' => $isMythic ? 'PREVIEW: Mythic 8,000 BOLTs jackpot is cap-protected (no multiplier overflow).' : null,
                 'badge_awarded' => $dayNumber === 11 ? ['badge_key' => '2027_pioneer', 'label' => '2027 Pioneer', 'rarity' => 'legendary'] : null,
             ];
@@ -998,6 +1095,18 @@ class RewardService
         $doubledSaved = $isMythic || !$prize['doublable'];
         $doubledUsed = !$doubledSaved && $prize['base_bolts'] > 0 && $prize['base_bolts'] <= 1000;
         $finalBolts = $doubledUsed ? $prize['base_bolts'] * 2 : $prize['base_bolts'];
+        $raw = $prize['raw'] ?? [];
+        $mockDelivery = $prize['type'] === 'vps_voucher'
+            ? [
+                'kind' => 'inventory',
+                'inventory_id' => null,
+                'voucher_code' => 'VTX-PREVIEW-' . strtoupper(Str::random(4)),
+                'discount_percent' => (int) ($raw['discount_percent'] ?? 20),
+                'expires_days' => (int) ($raw['expires_days'] ?? 14),
+            ]
+            : ($prize['type'] === 'vps_days'
+                ? ['kind' => 'inventory', 'inventory_id' => null, 'days' => (int) ($raw['days'] ?? 3)]
+                : ['kind' => in_array($prize['type'], ['bolts', 'lucky_crate'], true) ? 'bolts' : 'inventory', 'inventory_id' => null]);
 
         return [
             'preview' => true,
@@ -1016,6 +1125,7 @@ class RewardService
             'token_notice' => $doubledSaved
                 ? 'PREVIEW: 2× Token Saved! Capped or item drop cannot be doubled — token stays active for your next eligible BOLT win.'
                 : null,
+            'delivery' => $mockDelivery,
         ];
     }
 

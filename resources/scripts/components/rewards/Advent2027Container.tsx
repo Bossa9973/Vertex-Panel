@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
@@ -30,12 +30,16 @@ import {
     AdventOpenResult,
     AdventStatusResponse,
     formatCountdown,
+    OwnedServer,
     RARITY_META,
     RewardRarity,
 } from './types'
+import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
 import { AmbientFrostCanvas } from './AmbientFrostCanvas'
 import { VaultUnboxingModal } from './VaultUnboxingModal'
+
+const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
@@ -55,6 +59,8 @@ export const Advent2027Container: React.FC = () => {
     const [unboxOpen, setUnboxOpen] = useState(false)
     const [unboxDay, setUnboxDay] = useState(1)
     const [unboxResult, setUnboxResult] = useState<AdventOpenResult | null>(null)
+    const [ownedServers, setOwnedServers] = useState<OwnedServer[]>([])
+    const [freePassDeploy, setFreePassDeploy] = useState<FreeVpsPassConfig | null>(null)
 
     // Admin Test Mode (root_admin only — unlocks all 11 vaults in read-only simulation)
     const [adminTestMode, setAdminTestMode] = useState(false)
@@ -62,13 +68,19 @@ export const Advent2027Container: React.FC = () => {
 
     const fetchStatus = useCallback(async () => {
         try {
-            const res = await http.get('/api/client/events/2027/status')
-            if (res.data?.data) {
-                const d: AdventStatusResponse = res.data.data
+            const [statusRes, invRes] = await Promise.all([
+                http.get('/api/client/events/2027/status'),
+                http.get('/api/client/rewards/inventory').catch(() => null),
+            ])
+            if (statusRes.data?.data) {
+                const d: AdventStatusResponse = statusRes.data.data
                 setStatus(d)
                 const nowMs = Date.parse(d.server_time_utc) || Date.now()
                 setCountdownTo2027(Math.max(0, Math.floor((Date.parse(d.countdown_target) - nowMs) / 1000)))
                 setNextDropSec(d.next_unlock_at ? Math.max(0, Math.floor((Date.parse(d.next_unlock_at) - nowMs) / 1000)) : 0)
+            }
+            if (invRes?.data?.data?.servers) {
+                setOwnedServers(invRes.data.data.servers)
             }
         } catch (err) {
             console.error('Failed to load 11 Days to 2027 status:', err)
@@ -132,12 +144,17 @@ export const Advent2027Container: React.FC = () => {
         }
     }
 
-    const handleAdminPreview = async (rarity: RewardRarity | 'random', day = 11) => {
+    const handleAdminPreview = async (
+        rarity: RewardRarity | 'random',
+        day = 11,
+        prizeType?: 'bolts' | 'vps_voucher' | 'wheel_recharge' | 'vps_nano_pass' | 'vps_days'
+    ) => {
         try {
             const res = await http.post('/api/client/rewards/admin/preview', {
                 mode: 'advent',
                 rarity,
                 day,
+                ...(prizeType ? { prize_type: prizeType } : {}),
             })
             if (res.data?.success) {
                 setUnboxDay(day)
@@ -146,6 +163,64 @@ export const Advent2027Container: React.FC = () => {
             }
         } catch (err: any) {
             notify({ title: 'Preview Error', message: err?.response?.data?.message || 'Failed preview.', color: 'red' })
+        }
+    }
+
+    const handleBurnRecharge = async (inventoryId: number | null, isPreview: boolean) => {
+        if (isPreview || !inventoryId) {
+            notify({
+                title: 'Preview Cooldown Burned',
+                message: 'Admin Test Mode: In live mode this resets your Daily Wheel cooldown immediately.',
+                color: 'cyan',
+            })
+            return
+        }
+        try {
+            const res = await http.post(`/api/client/rewards/inventory/${inventoryId}/redeem`)
+            notify({
+                title: 'Cooldown Burned!',
+                message: res.data?.data?.message || 'Your Daily Wheel is ready to spin again!',
+                color: 'green',
+            })
+        } catch (err: any) {
+            notify({
+                title: 'Burn Failed',
+                message: err?.response?.data?.message || 'Could not activate Wheel Recharge.',
+                color: 'red',
+            })
+        }
+    }
+
+    const handleActivateFreeVps = (inventoryId: number | null, isPreview: boolean) => {
+        setUnboxOpen(false)
+        setFreePassDeploy({ inventoryId, isPreview })
+    }
+
+    const handleRedeemVpsDays = async (inventoryId: number | null, serverId: number, isPreview: boolean) => {
+        if (isPreview || !inventoryId) {
+            notify({
+                title: 'Preview Extended',
+                message: 'Admin Test Mode: In live mode this extends your selected VPS expiry.',
+                color: 'cyan',
+            })
+            return
+        }
+        try {
+            const res = await http.post(`/api/client/rewards/inventory/${inventoryId}/redeem`, {
+                server_id: serverId,
+            })
+            notify({
+                title: 'VPS Extended!',
+                message: res.data?.data?.message || 'Free VPS days applied!',
+                color: 'green',
+            })
+            fetchStatus()
+        } catch (err: any) {
+            notify({
+                title: 'Extension Failed',
+                message: err?.response?.data?.message || 'Could not apply free VPS days.',
+                color: 'red',
+            })
         }
     }
 
@@ -601,6 +676,28 @@ export const Advent2027Container: React.FC = () => {
                                 </button>
                             ))}
                         </div>
+                        <div className='flex flex-wrap items-center gap-2 pt-1 border-t border-amber-500/20'>
+                            <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
+                                Test Card Components:
+                            </span>
+                            {(
+                                [
+                                    { type: 'bolts', label: 'BOLTs (SpinPass)', rarity: 'mythic' },
+                                    { type: 'vps_voucher', label: 'Voucher (AdmitOne)', rarity: 'epic' },
+                                    { type: 'wheel_recharge', label: 'Recharge (Burn)', rarity: 'rare' },
+                                    { type: 'vps_nano_pass', label: 'Free VPS (Spin+Tear)', rarity: 'legendary' },
+                                    { type: 'vps_days', label: '+VPS Days (Tear)', rarity: 'epic' },
+                                ] as const
+                            ).map(btn => (
+                                <button
+                                    key={btn.type}
+                                    onClick={() => handleAdminPreview(btn.rarity, 11, btn.type)}
+                                    className='px-2.5 py-1 rounded-lg text-[11px] font-bold border border-sky-400/35 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 cursor-pointer transition'
+                                >
+                                    {btn.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 )}
             </div>
@@ -609,9 +706,35 @@ export const Advent2027Container: React.FC = () => {
                 open={unboxOpen}
                 dayNumber={unboxDay}
                 result={unboxResult}
-                onClose={() => setUnboxOpen(false)}
-                onOpenLootBag={() => navigate('/rewards')}
+                servers={ownedServers}
+                onClose={() => {
+                    const wasBurn = unboxResult?.prize_type === 'wheel_recharge'
+                    setUnboxOpen(false)
+                    if (wasBurn) navigate('/rewards')
+                }}
+                onBurnRecharge={handleBurnRecharge}
+                onActivateFreeVps={handleActivateFreeVps}
+                onRedeemVpsDays={handleRedeemVpsDays}
             />
+
+            {freePassDeploy && (
+                <Suspense fallback={null}>
+                    <VpsDeployModal
+                        opened={Boolean(freePassDeploy)}
+                        freePass={freePassDeploy}
+                        onClose={() => setFreePassDeploy(null)}
+                        onSuccess={() => {
+                            setFreePassDeploy(null)
+                            fetchStatus()
+                            notify({
+                                title: 'Free VPS Nano Deployed!',
+                                message: 'Your Free VPS Nano Pass was redeemed and your server is provisioning.',
+                                color: 'green',
+                            })
+                        }}
+                    />
+                </Suspense>
+            )}
 
             <ConnectDiscordModal
                 opened={connectModalOpen}
