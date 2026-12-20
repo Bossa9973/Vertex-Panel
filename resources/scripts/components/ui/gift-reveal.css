@@ -1,22 +1,20 @@
-/* Luxury Obsidian & Metallic 3D GiftReveal — beveled lacquer walls, brushed metallic silk ribbon, sculpted 4-loop unfurling bow, molten pressure seam, studio plinth reflection, and 3-layer volumetric god-ray column */
+/* Pure CSS 3D GiftReveal — optically centered, watertight 3D gift box with tactile pressure squash, glowing lid seam, untying bow, and volumetric light column */
 
 .gr-root {
-  --gr-size: 172px;
+  --gr-size: 168px;
   --gr-color: #26324d;
   --gr-ribbon: #e9d6ad;
   --gr-glow: #ffd28a;
   --gr-speed: 1;
   --gr-charge: 0;
-  --gr-w: calc(var(--gr-size) * 2.15);
-  --gr-h: calc(var(--gr-size) * 2.15);
+  --gr-w: calc(var(--gr-size) * 2);
+  --gr-h: calc(var(--gr-size) * 2.05);
   --gr-box-h: calc(var(--gr-size) * 0.72);
-  --gr-lid-h: calc(var(--gr-size) * 0.22);
+  --gr-lid-h: calc(var(--gr-size) * 0.21);
   --gr-half: calc(var(--gr-size) * 0.5);
-  --gr-lid-w: calc(var(--gr-size) * 1.075);
+  --gr-lid-w: calc(var(--gr-size) * 1.07);
   --gr-lid-half: calc(var(--gr-lid-w) * 0.5);
-  --gr-rib-w: calc(var(--gr-size) * 0.148);
-  --gr-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --gr-ease-ui: cubic-bezier(0.23, 1, 0.32, 1);
+  --gr-rib-w: calc(var(--gr-size) * 0.155);
 
   position: relative;
   display: inline-flex;
@@ -24,7 +22,7 @@
   justify-content: center;
   width: var(--gr-w);
   height: var(--gr-h);
-  perspective: calc(var(--gr-size) * 7.8);
+  perspective: calc(var(--gr-size) * 7.5);
   user-select: none;
   -webkit-user-select: none;
   isolation: isolate;
@@ -53,232 +51,134 @@
 }
 
 .gr-trigger:focus-visible .gr-stage-wrap {
-  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--gr-glow) 65%, transparent));
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--gr-glow) 60%, transparent));
 }
 
-/* Soft Studio Floor Halo & Plinth Specular Reflection */
-.gr-aura {
-  position: absolute;
-  bottom: calc(var(--gr-size) * 0.24);
-  left: 50%;
-  width: calc(var(--gr-size) * 2.05);
-  height: calc(var(--gr-size) * 2.05);
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--gr-glow) 44%, transparent) 0%,
-    color-mix(in srgb, var(--gr-color) 28%, transparent) 42%,
-    transparent 72%
-  );
-  filter: blur(30px);
-  opacity: calc(0.32 + var(--gr-charge) * 0.62);
-  transform: translateX(-50%) scale(calc(0.84 + var(--gr-charge) * 0.34));
-  transition:
-    opacity calc(0.65s / var(--gr-speed)) ease,
-    transform calc(0.75s / var(--gr-speed)) var(--gr-ease-ui);
-  pointer-events: none;
-}
-
-.gr-root[data-open='true'] .gr-aura {
-  opacity: 0.96;
-  transform: translateX(-50%) scale(1.32);
-}
-
-/* Crisp Architectural Plinth Light Ring on the Obsidian Floor */
-.gr-plinth-ring {
-  position: absolute;
-  bottom: calc(var(--gr-size) * 0.08);
-  left: 50%;
-  width: calc(var(--gr-size) * 1.56);
-  height: calc(var(--gr-size) * 0.42);
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--gr-glow) 34%, rgba(255, 255, 255, 0.08));
-  box-shadow:
-    inset 0 0 22px color-mix(in srgb, var(--gr-glow) 18%, transparent),
-    0 0 26px color-mix(in srgb, var(--gr-glow) 22%, transparent);
-  opacity: calc(0.36 + var(--gr-charge) * 0.56);
-  transform: translateX(-50%) scale(calc(0.96 + var(--gr-charge) * 0.14));
-  transition:
-    opacity calc(0.55s / var(--gr-speed)) ease,
-    transform calc(0.65s / var(--gr-speed)) var(--gr-ease-out),
-    border-color 0.45s ease;
-  pointer-events: none;
-}
-
-.gr-root[data-open='true'] .gr-plinth-ring {
-  opacity: 0.72;
-  transform: translateX(-50%) scale(1.26);
-}
-
-/* Glossy Obsidian Floor Reflection of the Box's Glow */
-.gr-reflection {
-  position: absolute;
-  bottom: calc(var(--gr-size) * 0.05);
-  left: 50%;
-  width: calc(var(--gr-size) * 1.18);
-  height: calc(var(--gr-size) * 0.34);
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    color-mix(in srgb, var(--gr-glow) 36%, transparent) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 14%, transparent) 44%,
-    transparent 74%
-  );
-  filter: blur(12px);
-  opacity: calc(0.38 + var(--gr-charge) * 0.52);
-  transform: translateX(-50%) scale(calc(1 + var(--gr-charge) * 0.16));
-  transition:
-    transform calc(0.6s / var(--gr-speed)) var(--gr-ease-ui),
-    opacity calc(0.55s / var(--gr-speed)) ease;
-  pointer-events: none;
-}
-
-/* Grounded Contact Shadow directly beneath Box Base */
+/* Ground shadow — expands slightly under pressure compression */
 .gr-shadow {
   position: absolute;
-  bottom: calc(var(--gr-size) * 0.12);
+  bottom: calc(var(--gr-size) * 0.1);
   left: 50%;
-  width: calc(var(--gr-size) * 1.24);
-  height: calc(var(--gr-size) * 0.34);
+  width: calc(var(--gr-size) * 1.32);
+  height: calc(var(--gr-size) * 0.36);
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
-    rgba(0, 0, 0, 0.88) 0%,
-    rgba(0, 0, 0, 0.48) 48%,
+    rgba(0, 0, 0, 0.7) 0%,
+    rgba(0, 0, 0, 0.28) 50%,
     transparent 76%
   );
-  filter: blur(8px);
+  filter: blur(10px);
   transform: translateX(-50%) scale(calc(1 + var(--gr-charge) * 0.14));
   transition:
-    transform calc(0.6s / var(--gr-speed)) var(--gr-ease-ui),
+    transform calc(0.6s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1),
     opacity calc(0.6s / var(--gr-speed)) ease;
   pointer-events: none;
 }
 
 .gr-root[data-open='true'] .gr-shadow {
-  transform: translateX(-50%) scale(1.18);
-  opacity: 0.74;
+  transform: translateX(-50%) scale(1.22);
+  opacity: 0.72;
 }
 
-/* Subtle Ambient Floating Dust / Ember Motes around the Sealed Box */
-.gr-ambient-motes {
+/* Ambient radial aura behind box */
+.gr-aura {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  transition: opacity 0.4s ease;
-}
-
-.gr-root[data-open='true'] .gr-ambient-motes {
-  opacity: 0;
-}
-
-@keyframes gr-mote-rise {
-  0% {
-    transform: translate3d(0, 12px, 0) scale(0.5);
-    opacity: 0;
-  }
-  28% {
-    opacity: 0.75;
-  }
-  72% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translate3d(6px, -68px, 0) scale(1);
-    opacity: 0;
-  }
-}
-
-.gr-mote {
-  position: absolute;
+  bottom: calc(var(--gr-size) * 0.26);
+  left: 50%;
+  width: calc(var(--gr-size) * 1.8);
+  height: calc(var(--gr-size) * 1.8);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--gr-glow) 68%, #ffffff 32%);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--gr-glow) 72%, transparent);
-  animation: gr-mote-rise 3.8s ease-out infinite;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--gr-glow) 56%, transparent) 0%,
+    color-mix(in srgb, var(--gr-glow) 18%, transparent) 46%,
+    transparent 74%
+  );
+  filter: blur(26px);
+  opacity: calc(0.28 + var(--gr-charge) * 0.62);
+  transform: translateX(-50%) scale(calc(0.82 + var(--gr-charge) * 0.34));
+  transition:
+    opacity calc(0.65s / var(--gr-speed)) ease,
+    transform calc(0.75s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
 }
 
-/* Outer Squash-and-Stretch Wrapper anchored squarely at Box Base */
+.gr-root[data-open='true'] .gr-aura {
+  opacity: 1;
+  transform: translateX(-50%) scale(1.3);
+}
+
+/* Outer squash-and-stretch wrapper anchored at the box base */
 .gr-stage-wrap {
   position: relative;
   width: var(--gr-size);
   height: var(--gr-box-h);
-  margin-bottom: calc(var(--gr-size) * 0.25);
+  margin-bottom: calc(var(--gr-size) * 0.24);
   transform-style: preserve-3d;
   transform-origin: center bottom;
   transform:
-    scaleX(calc(1 + var(--gr-charge) * 0.095))
-    scaleY(calc(1 - var(--gr-charge) * 0.135))
+    scaleX(calc(1 + var(--gr-charge) * 0.085))
+    scaleY(calc(1 - var(--gr-charge) * 0.125))
     translateY(calc(var(--gr-charge) * 4px));
-  transition: transform calc(0.46s / var(--gr-speed)) var(--gr-ease-out);
-  z-index: 3;
+  transition: transform calc(0.42s / var(--gr-speed)) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .gr-root[data-charging='true'] .gr-stage-wrap {
-  transition: transform 55ms linear;
+  transition: transform 60ms linear;
 }
 
 .gr-root[data-open='true'] .gr-stage-wrap {
-  transform: scaleX(1) scaleY(1) translateY(calc(var(--gr-size) * 0.07));
+  transform: scaleX(1) scaleY(1) translateY(calc(var(--gr-size) * 0.08));
 }
 
-/* Balanced Studio 3/4 Isometric Camera Stage */
+/* Balanced isometric 3D stage — symmetric 3/4 view so left & right faces balance optically */
 .gr-stage {
   position: relative;
   width: var(--gr-size);
   height: var(--gr-box-h);
   transform-style: preserve-3d;
-  transform: rotateX(-16deg) rotateY(-37deg);
+  transform: rotateX(-17deg) rotateY(-38deg);
   transition:
-    transform calc(0.72s / var(--gr-speed)) var(--gr-ease-out),
+    transform calc(0.68s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1),
     filter 0.35s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .gr-root:not([data-open='true']):not([data-manual='true']):not([data-charging='true']):hover .gr-stage {
-    transform: rotateX(-13.5deg) rotateY(-32deg) translateY(-6px) scale(1.028);
+    transform: rotateX(-14deg) rotateY(-33deg) translateY(-6px) scale(1.03);
   }
 }
 
 .gr-root[data-open='true'] .gr-stage {
-  transform: rotateX(-19deg) rotateY(-35deg);
+  transform: rotateX(-20deg) rotateY(-36deg);
 }
 
-/* Refined Harmonic Calibration Pulse (tight weighted micro-oscillation, never cartoonish zig-zag) */
-@keyframes gr-calibrate {
+/* Gentle organic breathing tremor during calibration / peak pressure */
+@keyframes gr-tremble {
   0%, 100% {
-    transform: rotateX(-16deg) rotateY(-37deg) translate3d(0, 0, 0);
+    transform: rotateX(-17deg) rotateY(-38deg) translate3d(0, 0, 0) rotateZ(0deg);
   }
-  50% {
-    transform: rotateX(-16.8deg) rotateY(-38.2deg) translate3d(0, -3px, 0);
+  20% {
+    transform: rotateX(-18deg) rotateY(-40deg) translate3d(-2.5px, -1px, 0) rotateZ(-1.6deg);
   }
-}
-
-/* High-Pressure Micro-Tremor only when charge approaches critical threshold */
-@keyframes gr-pressurize {
-  0%, 100% {
-    transform: rotateX(-16deg) rotateY(-37deg) translate3d(0, 0, 0) rotateZ(0deg);
+  40% {
+    transform: rotateX(-16deg) rotateY(-36deg) translate3d(3px, -2px, 0) rotateZ(1.8deg);
   }
-  25% {
-    transform: rotateX(-16.6deg) rotateY(-37.8deg) translate3d(-1.4px, -0.8px, 0) rotateZ(-0.65deg);
+  60% {
+    transform: rotateX(-18deg) rotateY(-39deg) translate3d(-3px, -1px, 0) rotateZ(-1.8deg);
   }
-  50% {
-    transform: rotateX(-15.5deg) rotateY(-36.2deg) translate3d(1.6px, -1.1px, 0) rotateZ(0.7deg);
-  }
-  75% {
-    transform: rotateX(-16.5deg) rotateY(-37.6deg) translate3d(-1.2px, -0.6px, 0) rotateZ(-0.55deg);
+  80% {
+    transform: rotateX(-16deg) rotateY(-37deg) translate3d(2.5px, -2px, 0) rotateZ(1.4deg);
   }
 }
 
-.gr-root[data-shaking='true']:not([data-open='true']) .gr-stage {
-  animation: gr-calibrate 0.56s ease-in-out infinite;
+.gr-root[data-shaking='true']:not([data-open='true']) .gr-stage,
+.gr-root[data-charging='true']:not([data-open='true']) .gr-stage {
+  animation: gr-tremble 0.28s ease-in-out infinite;
 }
 
-.gr-root[data-peak='true']:not([data-open='true']) .gr-stage {
-  animation: gr-pressurize 0.16s ease-in-out infinite;
-}
-
-/* Watertight 3D Obsidian Vault Base */
+/* Watertight 3D Box Base */
 .gr-body {
   position: absolute;
   inset: 0;
@@ -291,57 +191,41 @@
   left: 0;
   width: var(--gr-size);
   height: var(--gr-box-h);
-  border-radius: 3px;
+  border-radius: 2px;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   overflow: hidden;
-  transition: background 0.45s ease, box-shadow 0.45s ease;
+  transition: background-color 0.45s ease;
 }
 
-/* Deep Lacquered Obsidian Front Face with Crisp Metallic Keylight & Rarity Specular Glaze */
 .gr-face--front {
-  background:
-    linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--gr-ribbon) 18%, transparent) 0%,
-      transparent 34%
-    ),
-    radial-gradient(
-      118% 92% at 24% 12%,
-      color-mix(in srgb, var(--gr-color) 46%, #182034) 0%,
-      color-mix(in srgb, var(--gr-color) 20%, #0b101d) 54%,
-      #050811 100%
-    );
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--gr-color) 90%, white 10%) 0%,
+    var(--gr-color) 52%,
+    color-mix(in srgb, var(--gr-color) 80%, black 20%) 100%
+  );
   transform: translateZ(var(--gr-half));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gr-ribbon) 58%, rgba(255, 255, 255, 0.28)),
-    inset 1px 0 0 color-mix(in srgb, var(--gr-ribbon) 24%, rgba(255, 255, 255, 0.12)),
-    inset 0 -18px 28px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -14px 26px rgba(0, 0, 0, 0.28);
 }
 
 .gr-face--back {
-  background: #070a13;
+  background: color-mix(in srgb, var(--gr-color) 58%, black 42%);
   transform: rotateY(180deg) translateZ(var(--gr-half));
 }
 
-/* Shaded Side Face with Studio Rim Contrast */
 .gr-face--right {
-  background:
-    radial-gradient(
-      120% 95% at 18% 12%,
-      color-mix(in srgb, var(--gr-color) 30%, #111827) 0%,
-      color-mix(in srgb, var(--gr-color) 16%, #080c16) 58%,
-      #04060d 100%
-    );
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gr-color) 84%, black 16%) 0%,
+    color-mix(in srgb, var(--gr-color) 66%, black 34%) 100%
+  );
   transform: rotateY(90deg) translateZ(var(--gr-half));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gr-ribbon) 28%, rgba(255, 255, 255, 0.14)),
-    inset 1px 0 0 rgba(255, 255, 255, 0.08),
-    inset 0 -18px 30px rgba(0, 0, 0, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -14px 26px rgba(0, 0, 0, 0.32);
 }
 
 .gr-face--left {
-  background: #090d18;
+  background: color-mix(in srgb, var(--gr-color) 76%, black 24%);
   transform: rotateY(-90deg) translateZ(var(--gr-half));
 }
 
@@ -352,60 +236,11 @@
   height: var(--gr-size);
   margin-left: calc(var(--gr-size) * -0.5);
   margin-top: calc(var(--gr-size) * -0.5);
-  background: #03050a;
+  background: color-mix(in srgb, var(--gr-color) 42%, black 58%);
   transform: rotateX(-90deg) translateZ(calc(var(--gr-box-h) * 0.5));
 }
 
-/* Recessed Architectural Metallic Chamfer Frame on Front & Right Walls */
-.gr-face-frame {
-  position: absolute;
-  inset: 9px;
-  border-radius: 2px;
-  border: 1px solid color-mix(in srgb, var(--gr-ribbon) 28%, rgba(255, 255, 255, 0.08));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 0 rgba(0, 0, 0, 0.55);
-  pointer-events: none;
-}
-
-/* Slow Studio Specular Sheen sweeping across Lacquered Obsidian Faces */
-@keyframes gr-sheen-sweep {
-  0%, 62% {
-    transform: translateX(-140%) skewX(-24deg);
-    opacity: 0;
-  }
-  74% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: translateX(220%) skewX(-24deg);
-    opacity: 0;
-  }
-}
-
-.gr-face-sheen {
-  position: absolute;
-  top: -10%;
-  bottom: -10%;
-  left: 0;
-  width: 42%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.08) 45%,
-    color-mix(in srgb, var(--gr-ribbon) 24%, rgba(255, 255, 255, 0.16)) 52%,
-    transparent 100%
-  );
-  animation: gr-sheen-sweep 4.6s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.gr-face-sheen--delayed {
-  animation-delay: 0.24s;
-  opacity: 0.7;
-}
-
-/* Glowing Interior Cauldron at exact top plane of Box Body */
+/* Mathematically centered glowing interior cavity at exact top plane of box body */
 .gr-interior {
   position: absolute;
   top: 50%;
@@ -416,66 +251,36 @@
   margin-top: calc(var(--gr-size) * -0.5);
   transform: rotateX(90deg) translateZ(calc(var(--gr-box-h) * 0.5));
   background: radial-gradient(
-    circle at center,
+    circle,
     #ffffff 0%,
-    color-mix(in srgb, var(--gr-glow) 92%, #ffffff 8%) 34%,
-    color-mix(in srgb, var(--gr-color) 72%, #080c16) 76%,
-    #05070e 100%
+    var(--gr-glow) 42%,
+    color-mix(in srgb, var(--gr-color) 52%, black 48%) 100%
   );
-  opacity: calc(0.22 + var(--gr-charge) * 0.78);
-  box-shadow:
-    inset 0 0 22px color-mix(in srgb, var(--gr-glow) 65%, transparent),
-    0 0 calc(18px + var(--gr-charge) * 34px) var(--gr-glow);
-  transition: opacity calc(0.42s / var(--gr-speed)) ease calc(0.14s / var(--gr-speed));
+  opacity: calc(0.18 + var(--gr-charge) * 0.82);
+  box-shadow: 0 0 calc(16px + var(--gr-charge) * 28px) var(--gr-glow);
+  transition: opacity calc(0.45s / var(--gr-speed)) ease calc(0.18s / var(--gr-speed));
 }
 
 .gr-root[data-open='true'] .gr-interior {
   opacity: 1;
 }
 
-/* Molten Energy Seam pouring out between Lid & Obsidian Body during Charge */
+/* Glowing pressure crack leaking under the lid seam as charge increases */
 .gr-seam-glow {
   position: absolute;
-  top: -3px;
-  left: -4px;
-  right: -4px;
-  height: 11px;
+  top: -2px;
+  left: -3px;
+  right: -3px;
+  height: 6px;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--gr-glow) 70%, transparent) 16%,
-    #ffffff 50%,
-    color-mix(in srgb, var(--gr-glow) 70%, transparent) 84%,
-    transparent 100%
-  );
-  filter: blur(5px);
-  opacity: calc(0.12 + var(--gr-charge) * 0.88);
+  background: linear-gradient(90deg, transparent 0%, #ffffff 30%, var(--gr-glow) 50%, #ffffff 70%, transparent 100%);
+  filter: blur(3px);
+  opacity: calc(var(--gr-charge) * 0.95);
   pointer-events: none;
-  z-index: 4;
+  z-index: 3;
 }
 
-.gr-seam-core {
-  position: absolute;
-  top: 0;
-  left: 4px;
-  right: 4px;
-  height: 2px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--gr-glow) 22%,
-    #ffffff 50%,
-    var(--gr-glow) 78%,
-    transparent 100%
-  );
-  opacity: calc(0.18 + var(--gr-charge) * 0.82);
-  pointer-events: none;
-  z-index: 5;
-}
-
-/* Brushed Metallic Silk Vertical Ribbon with Woven Edge Shadow */
+/* Satin Vertical Ribbon Strips */
 .gr-ribbon-v {
   position: absolute;
   top: 0;
@@ -485,111 +290,37 @@
   transform: translateX(-50%);
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--gr-ribbon) 62%, #090d18) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 90%, #ffffff 10%) 24%,
-    color-mix(in srgb, var(--gr-ribbon) 82%, #ffffff 34%) 46%,
-    var(--gr-ribbon) 68%,
-    color-mix(in srgb, var(--gr-ribbon) 56%, #080c16) 100%
+    color-mix(in srgb, var(--gr-ribbon) 78%, black 22%) 0%,
+    color-mix(in srgb, var(--gr-ribbon) 94%, white 20%) 36%,
+    var(--gr-ribbon) 62%,
+    color-mix(in srgb, var(--gr-ribbon) 72%, black 28%) 100%
   );
-  box-shadow:
-    inset 1px 0 0 rgba(255, 255, 255, 0.42),
-    inset -1px 0 0 rgba(0, 0, 0, 0.35),
-    0 0 12px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.24);
   transition: background 0.45s ease;
-  z-index: 2;
 }
 
-/* Sculpted Metallic Diamond Clasp Seal on Front Ribbon */
-.gr-clasp {
-  position: absolute;
-  top: 24%;
-  left: 50%;
-  width: calc(var(--gr-rib-w) * 1.18);
-  height: calc(var(--gr-rib-w) * 1.18);
-  transform: translate(-50%, -50%) rotate(45deg);
-  border-radius: 4px;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--gr-ribbon) 72%, #ffffff 28%) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 82%, #111827) 58%,
-    #080c16 100%
-  );
-  border: 1px solid color-mix(in srgb, var(--gr-ribbon) 75%, #ffffff 25%);
-  box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.62),
-    0 0 calc(8px + var(--gr-charge) * 18px) color-mix(in srgb, var(--gr-glow) 62%, transparent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 4;
-  transition:
-    transform calc(0.36s / var(--gr-speed)) var(--gr-ease-out),
-    opacity calc(0.32s / var(--gr-speed)) ease,
-    box-shadow 0.25s ease;
-}
-
-.gr-clasp-core {
-  width: 44%;
-  height: 44%;
-  border-radius: 2px;
-  background: radial-gradient(
-    circle at 35% 35%,
-    #ffffff 0%,
-    var(--gr-glow) 60%,
-    color-mix(in srgb, var(--gr-color) 85%, #080c16) 100%
-  );
-  opacity: calc(0.62 + var(--gr-charge) * 0.38);
-}
-
-.gr-root[data-open='true'] .gr-clasp {
-  transform: translate(-50%, -50%) rotate(45deg) scale(1.22);
-  opacity: 0.4;
-}
-
-/* 3D Hinged Beveled Lid Assembly */
+/* 3D Hinged Lid Assembly — watertight centered top face */
 .gr-lid-pivot {
   position: absolute;
-  top: calc(var(--gr-lid-h) * -0.36);
+  top: calc(var(--gr-lid-h) * -0.35);
   left: calc((var(--gr-size) - var(--gr-lid-w)) * 0.5);
   width: var(--gr-lid-w);
   height: var(--gr-lid-h);
   transform-style: preserve-3d;
   transform-origin: center top calc(var(--gr-lid-half) * -1);
-  transform:
-    translate3d(0, calc(var(--gr-charge) * -10px), 0)
-    rotateX(calc(var(--gr-charge) * 8.5deg));
+  transform: translate3d(0, calc(var(--gr-charge) * -8px), 0) rotateX(calc(var(--gr-charge) * 7deg));
   transition:
-    transform calc(0.86s / var(--gr-speed)) var(--gr-ease-out) calc(0.16s / var(--gr-speed)),
-    opacity calc(0.55s / var(--gr-speed)) ease calc(0.42s / var(--gr-speed));
+    transform calc(0.84s / var(--gr-speed)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.2s / var(--gr-speed)),
+    opacity calc(0.5s / var(--gr-speed)) ease calc(0.45s / var(--gr-speed));
 }
 
 .gr-root[data-charging='true'] .gr-lid-pivot {
-  transition: transform 55ms linear;
+  transition: transform 60ms linear;
 }
 
 .gr-root[data-open='true'] .gr-lid-pivot {
-  transform: translate3d(0, calc(var(--gr-size) * -0.62), calc(var(--gr-size) * -0.3)) rotateX(118deg);
-  opacity: 0.58;
-}
-
-/* Illuminated Warm Glow reflecting off Lid Underside */
-.gr-lid-underlight {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: calc(var(--gr-lid-w) * 0.96);
-  height: calc(var(--gr-lid-w) * 0.96);
-  margin-left: calc(var(--gr-lid-w) * -0.48);
-  margin-top: calc(var(--gr-lid-w) * -0.48);
-  transform: rotateX(-90deg) translateZ(calc(var(--gr-lid-h) * 0.5));
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--gr-glow) 80%, #ffffff 20%) 0%,
-    color-mix(in srgb, var(--gr-glow) 25%, #080c16) 65%,
-    #05070e 100%
-  );
-  opacity: calc(0.25 + var(--gr-charge) * 0.75);
-  pointer-events: none;
+  transform: translate3d(0, calc(var(--gr-size) * -0.58), calc(var(--gr-size) * -0.26)) rotateX(114deg);
+  opacity: 0.9;
 }
 
 .gr-lid-face {
@@ -598,62 +329,38 @@
   left: 0;
   width: var(--gr-lid-w);
   height: var(--gr-lid-h);
-  border-radius: 3px;
+  border-radius: 2px;
   overflow: hidden;
-  transition: background 0.45s ease;
+  transition: background-color 0.45s ease;
 }
 
 .gr-lid-face--front {
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--gr-color) 42%, #1c2539) 0%,
-    color-mix(in srgb, var(--gr-color) 24%, #0b101d) 100%
+    color-mix(in srgb, var(--gr-color) 88%, white 12%) 0%,
+    var(--gr-color) 100%
   );
   transform: translateZ(var(--gr-lid-half));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gr-ribbon) 46%, rgba(255, 255, 255, 0.28)),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
-    0 8px 18px rgba(0, 0, 0, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 14px rgba(0, 0, 0, 0.36);
 }
 
 .gr-lid-face--back {
-  background: #080c16;
+  background: color-mix(in srgb, var(--gr-color) 62%, black 38%);
   transform: rotateY(180deg) translateZ(var(--gr-lid-half));
 }
 
 .gr-lid-face--right {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gr-color) 30%, #121929) 0%,
-    #070a13 100%
-  );
+  background: color-mix(in srgb, var(--gr-color) 76%, black 24%);
   transform: rotateY(90deg) translateZ(var(--gr-lid-half));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gr-ribbon) 28%, rgba(255, 255, 255, 0.16)),
-    0 8px 16px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.28);
 }
 
 .gr-lid-face--left {
-  background: #0b101d;
+  background: color-mix(in srgb, var(--gr-color) 80%, black 20%);
   transform: rotateY(-90deg) translateZ(var(--gr-lid-half));
 }
 
-.gr-lid-bevel {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 3px;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--gr-ribbon) 52%, rgba(255, 255, 255, 0.2)) 50%,
-    transparent 100%
-  );
-  pointer-events: none;
-}
-
-/* Mathematically Centered Lacquered Lid Top Plane with Bright Metallic Keylight */
+/* Mathematically exact centered lid top plane (zero offset drift!) */
 .gr-lid-face--top {
   top: 50%;
   left: 50%;
@@ -661,30 +368,14 @@
   height: var(--gr-lid-w);
   margin-left: calc(var(--gr-lid-w) * -0.5);
   margin-top: calc(var(--gr-lid-w) * -0.5);
-  background:
-    linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--gr-ribbon) 22%, transparent) 0%,
-      transparent 44%
-    ),
-    radial-gradient(
-      circle at 28% 24%,
-      color-mix(in srgb, var(--gr-color) 52%, #1e2942) 0%,
-      color-mix(in srgb, var(--gr-color) 24%, #0e1526) 56%,
-      #060a14 100%
-    );
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gr-color) 80%, white 20%) 0%,
+    color-mix(in srgb, var(--gr-color) 92%, white 8%) 52%,
+    color-mix(in srgb, var(--gr-color) 84%, black 16%) 100%
+  );
   transform: rotateX(90deg) translateZ(calc(var(--gr-lid-h) * 0.5));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gr-ribbon) 44%, rgba(255, 255, 255, 0.18)),
-    inset 0 0 24px rgba(0, 0, 0, 0.45);
-}
-
-.gr-lid-top-frame {
-  position: absolute;
-  inset: 10px;
-  border-radius: 2px;
-  border: 1px solid color-mix(in srgb, var(--gr-ribbon) 24%, rgba(255, 255, 255, 0.08));
-  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 
 .gr-lid-cross-x,
@@ -692,11 +383,10 @@
   position: absolute;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--gr-ribbon) 64%, #090d18) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 86%, #ffffff 28%) 46%,
-    color-mix(in srgb, var(--gr-ribbon) 60%, #090d18) 100%
+    color-mix(in srgb, var(--gr-ribbon) 80%, black 20%) 0%,
+    color-mix(in srgb, var(--gr-ribbon) 92%, white 20%) 45%,
+    color-mix(in srgb, var(--gr-ribbon) 76%, black 24%) 100%
   );
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.42);
 }
 
 .gr-lid-cross-x {
@@ -715,265 +405,125 @@
   transform: translateY(-50%);
 }
 
-/* Sculpted 4-Loop + 2-Tail Luxury Satin Bow centered dead-on top of Lid */
+/* 3D Satin Bow centered dead-on top of the lid */
 .gr-bow {
   position: absolute;
-  top: calc(var(--gr-size) * -0.23);
+  top: calc(var(--gr-size) * -0.2);
   left: 50%;
-  width: calc(var(--gr-size) * 0.68);
-  height: calc(var(--gr-size) * 0.28);
+  width: calc(var(--gr-size) * 0.58);
+  height: calc(var(--gr-size) * 0.25);
   transform-style: preserve-3d;
-  transform: translateX(-50%) rotateY(37deg) scale(calc(1 - var(--gr-charge) * 0.04));
+  transform: translateX(-50%) rotateY(38deg);
   transition:
-    transform calc(0.46s / var(--gr-speed)) var(--gr-ease-out),
-    opacity calc(0.36s / var(--gr-speed)) ease calc(0.08s / var(--gr-speed));
+    transform calc(0.42s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1),
+    opacity calc(0.36s / var(--gr-speed)) ease;
   pointer-events: none;
 }
 
 .gr-root[data-open='true'] .gr-bow {
-  transform: translateX(-50%) rotateY(37deg) translateY(calc(var(--gr-size) * -0.36)) scale(1.26);
+  transform: translateX(-50%) rotateY(38deg) translateY(calc(var(--gr-size) * -0.34)) scale(1.3);
   opacity: 0;
 }
 
-/* Back Depth Loops */
-.gr-bow-back {
-  position: absolute;
-  bottom: 8%;
-  width: 38%;
-  height: 76%;
-  border-radius: 56% 56% 24% 56%;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--gr-ribbon) 72%, #0a0f1c) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 46%, #05070e) 100%
-  );
-  border: 1px solid color-mix(in srgb, var(--gr-ribbon) 52%, transparent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  transition: transform calc(0.4s / var(--gr-speed)) var(--gr-ease-out);
-}
-
-.gr-bow-back--left {
-  left: 10%;
-  transform-origin: right bottom;
-  transform: rotate(-34deg) translateZ(-6px);
-}
-
-.gr-bow-back--right {
-  right: 10%;
-  border-radius: 56% 56% 56% 24%;
-  transform-origin: left bottom;
-  transform: rotate(34deg) translateZ(-6px);
-}
-
-.gr-root[data-open='true'] .gr-bow-back--left {
-  transform: rotate(-68deg) translateX(-22px) translateZ(-12px) scale(0.8);
-}
-
-.gr-root[data-open='true'] .gr-bow-back--right {
-  transform: rotate(68deg) translateX(22px) translateZ(-12px) scale(0.8);
-}
-
-/* Front Sculpted Satin Loops with Fold Depth & Specular Rim */
 .gr-bow-loop {
   position: absolute;
-  bottom: 2%;
-  width: 45%;
-  height: 86%;
-  border-radius: 58% 54% 18% 58%;
-  border: calc(var(--gr-size) * 0.044) solid color-mix(in srgb, var(--gr-ribbon) 92%, #ffffff 8%);
+  bottom: 0;
+  width: 48%;
+  height: 92%;
+  border-radius: 54% 54% 18% 54%;
+  border: calc(var(--gr-size) * 0.052) solid var(--gr-ribbon);
   background: radial-gradient(
-    ellipse at 36% 30%,
-    color-mix(in srgb, var(--gr-ribbon) 58%, #0c1220) 0%,
-    color-mix(in srgb, var(--gr-ribbon) 32%, #05070e) 72%,
-    #04060d 100%
+    circle at 35% 35%,
+    color-mix(in srgb, var(--gr-ribbon) 86%, white 26%) 0%,
+    color-mix(in srgb, var(--gr-ribbon) 76%, black 18%) 100%
   );
   box-shadow:
-    inset 0 2px 5px rgba(255, 255, 255, 0.42),
-    inset 0 -4px 8px rgba(0, 0, 0, 0.55),
-    0 6px 16px rgba(0, 0, 0, 0.48);
-  transition: transform calc(0.42s / var(--gr-speed)) var(--gr-ease-out);
+    inset 0 2px 4px rgba(255, 255, 255, 0.38),
+    0 4px 12px rgba(0, 0, 0, 0.34);
+  transition: transform calc(0.38s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .gr-bow-loop--left {
-  left: 5%;
+  left: 4%;
   transform-origin: right bottom;
-  transform: rotate(-16deg) skewX(8deg);
+  transform: rotate(-18deg) skewX(10deg);
 }
 
 .gr-bow-loop--right {
-  right: 5%;
-  border-radius: 54% 58% 58% 18%;
+  right: 4%;
+  border-radius: 54% 54% 54% 18%;
   transform-origin: left bottom;
-  transform: rotate(16deg) skewX(-8deg);
+  transform: rotate(18deg) skewX(-10deg);
 }
 
 .gr-root[data-open='true'] .gr-bow-loop--left {
-  transform: rotate(-56deg) translateX(-24px) translateY(-10px) scale(0.72);
+  transform: rotate(-52deg) translateX(-18px) scale(0.75);
 }
 
 .gr-root[data-open='true'] .gr-bow-loop--right {
-  transform: rotate(56deg) translateX(24px) translateY(-10px) scale(0.72);
+  transform: rotate(52deg) translateX(18px) scale(0.75);
 }
 
-/* Draped Curved Ribbon Tails */
-.gr-bow-tail {
-  position: absolute;
-  bottom: calc(var(--gr-size) * -0.09);
-  width: calc(var(--gr-size) * 0.11);
-  height: calc(var(--gr-size) * 0.18);
-  clip-path: polygon(18% 0%, 82% 0%, 100% 100%, 50% 82%, 0% 100%);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gr-ribbon) 92%, #ffffff 12%) 0%,
-    var(--gr-ribbon) 54%,
-    color-mix(in srgb, var(--gr-ribbon) 58%, #080c16) 100%
-  );
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
-  transition: transform calc(0.4s / var(--gr-speed)) var(--gr-ease-out);
-}
-
-.gr-bow-tail--left {
-  left: 36%;
-  transform-origin: top center;
-  transform: rotate(22deg);
-}
-
-.gr-bow-tail--right {
-  right: 36%;
-  transform-origin: top center;
-  transform: rotate(-22deg);
-}
-
-.gr-root[data-open='true'] .gr-bow-tail--left {
-  transform: rotate(64deg) translate(-16px, 8px) scaleY(0.8);
-}
-
-.gr-root[data-open='true'] .gr-bow-tail--right {
-  transform: rotate(-64deg) translate(16px, 8px) scaleY(0.8);
-}
-
-/* Faceted Metallic Central Knot */
 .gr-bow-knot {
   position: absolute;
   left: 50%;
   bottom: calc(var(--gr-size) * -0.02);
-  width: calc(var(--gr-size) * 0.155);
-  height: calc(var(--gr-size) * 0.145);
+  width: calc(var(--gr-size) * 0.14);
+  height: calc(var(--gr-size) * 0.14);
   transform: translateX(-50%);
-  border-radius: 38%;
+  border-radius: 42%;
   background: radial-gradient(
-    circle at 32% 28%,
-    #ffffff 0%,
-    color-mix(in srgb, var(--gr-ribbon) 88%, #ffffff 20%) 30%,
-    var(--gr-ribbon) 62%,
-    color-mix(in srgb, var(--gr-ribbon) 54%, #080c16) 100%
+    circle at 35% 30%,
+    color-mix(in srgb, var(--gr-ribbon) 78%, white 30%) 0%,
+    var(--gr-ribbon) 60%,
+    color-mix(in srgb, var(--gr-ribbon) 70%, black 30%) 100%
   );
-  box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.65),
-    0 4px 12px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.36);
 }
 
-/* 3-Layer Volumetric God-Ray Light Column */
-.gr-beam-fan {
+/* Rising Volumetric Light Column */
+.gr-beam {
   position: absolute;
-  bottom: calc(var(--gr-size) * 0.66);
+  bottom: calc(var(--gr-size) * 0.68);
   left: 50%;
-  width: calc(var(--gr-size) * 2.15);
-  height: calc(var(--gr-size) * 1.9);
-  transform: translateX(-50%) scaleY(0.14) scaleX(0.36);
+  width: calc(var(--gr-size) * 1.75);
+  height: calc(var(--gr-size) * 1.65);
+  transform: translateX(-50%) scaleY(0.12) scaleX(0.38);
   transform-origin: bottom center;
-  clip-path: polygon(30% 100%, 70% 100%, 100% 0%, 0% 0%);
+  clip-path: polygon(26% 100%, 74% 100%, 100% 0%, 0% 0%);
   background: linear-gradient(
     to top,
-    color-mix(in srgb, var(--gr-glow) 86%, #ffffff 14%) 0%,
-    color-mix(in srgb, var(--gr-glow) 44%, transparent) 42%,
-    color-mix(in srgb, var(--gr-color) 16%, transparent) 76%,
+    #ffffff 0%,
+    color-mix(in srgb, var(--gr-glow) 85%, white 15%) 20%,
+    color-mix(in srgb, var(--gr-glow) 36%, transparent) 55%,
     transparent 100%
   );
-  filter: blur(18px);
+  filter: blur(12px);
   opacity: 0;
   pointer-events: none;
   z-index: 4;
   transition:
-    opacity calc(0.58s / var(--gr-speed)) ease calc(0.18s / var(--gr-speed)),
-    transform calc(0.84s / var(--gr-speed)) var(--gr-ease-out) calc(0.16s / var(--gr-speed));
+    opacity calc(0.62s / var(--gr-speed)) ease calc(0.24s / var(--gr-speed)),
+    transform calc(0.84s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1) calc(0.22s / var(--gr-speed));
 }
 
-.gr-root[data-open='true'] .gr-beam-fan {
-  opacity: 0.92;
-  transform: translateX(-50%) scaleY(1) scaleX(1);
-}
-
-.gr-beam-core {
-  position: absolute;
-  bottom: calc(var(--gr-size) * 0.68);
-  left: 50%;
-  width: calc(var(--gr-size) * 0.84);
-  height: calc(var(--gr-size) * 1.75);
-  transform: translateX(-50%) scaleY(0.12) scaleX(0.45);
-  transform-origin: bottom center;
-  clip-path: polygon(22% 100%, 78% 100%, 96% 0%, 4% 0%);
-  background: linear-gradient(
-    to top,
-    #ffffff 0%,
-    color-mix(in srgb, var(--gr-glow) 78%, #ffffff 22%) 28%,
-    color-mix(in srgb, var(--gr-glow) 22%, transparent) 68%,
-    transparent 100%
-  );
-  filter: blur(9px);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 5;
-  transition:
-    opacity calc(0.52s / var(--gr-speed)) ease calc(0.18s / var(--gr-speed)),
-    transform calc(0.76s / var(--gr-speed)) var(--gr-ease-out) calc(0.16s / var(--gr-speed));
-}
-
-.gr-root[data-open='true'] .gr-beam-core {
+.gr-root[data-open='true'] .gr-beam {
   opacity: 0.96;
   transform: translateX(-50%) scaleY(1) scaleX(1);
 }
 
-.gr-beam-rim {
-  position: absolute;
-  bottom: calc(var(--gr-size) * 0.62);
-  left: 50%;
-  width: calc(var(--gr-size) * 1.18);
-  height: calc(var(--gr-size) * 0.36);
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    #ffffff 0%,
-    var(--gr-glow) 45%,
-    transparent 76%
-  );
-  filter: blur(12px);
-  opacity: 0;
-  transform: translateX(-50%) scale(0.65);
-  pointer-events: none;
-  z-index: 5;
-  transition:
-    opacity calc(0.44s / var(--gr-speed)) ease calc(0.18s / var(--gr-speed)),
-    transform calc(0.6s / var(--gr-speed)) var(--gr-ease-out) calc(0.18s / var(--gr-speed));
-}
-
-.gr-root[data-open='true'] .gr-beam-rim {
-  opacity: 0.95;
-  transform: translateX(-50%) scale(1.06);
-}
-
-/* Rising Luminous Embers inside the Light Beam */
+/* Rising Sparkles inside the beam */
 .gr-sparks {
   position: absolute;
   bottom: calc(var(--gr-size) * 0.72);
   left: 50%;
-  width: calc(var(--gr-size) * 1.48);
-  height: calc(var(--gr-size) * 1.5);
+  width: calc(var(--gr-size) * 1.4);
+  height: calc(var(--gr-size) * 1.35);
   transform: translateX(-50%);
   pointer-events: none;
-  z-index: 6;
+  z-index: 5;
   opacity: 0;
-  transition: opacity calc(0.45s / var(--gr-speed)) ease calc(0.22s / var(--gr-speed));
+  transition: opacity calc(0.45s / var(--gr-speed)) ease calc(0.28s / var(--gr-speed));
 }
 
 .gr-root[data-open='true'] .gr-sparks {
@@ -982,14 +532,14 @@
 
 @keyframes gr-spark-float {
   0% {
-    transform: translate3d(0, 16px, 0) scale(0.4);
+    transform: translateY(18px) scale(0.35);
     opacity: 0;
   }
-  22% {
+  25% {
     opacity: 1;
   }
   100% {
-    transform: translate3d(0, -124px, 0) scale(1.1);
+    transform: translateY(-108px) scale(1.15);
     opacity: 0;
   }
 }
@@ -998,7 +548,7 @@
   position: absolute;
   bottom: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--gr-glow) 64%, #ffffff 36%);
+  background: color-mix(in srgb, var(--gr-glow) 72%, white 28%);
   box-shadow: 0 0 12px var(--gr-glow);
   animation: gr-spark-float 1.75s ease-out infinite;
 }
@@ -1008,16 +558,16 @@
   bottom: calc(var(--gr-size) * 0.78);
   left: 50%;
   z-index: 10;
-  transform: translateX(-50%) translateY(calc(var(--gr-size) * 0.28)) scale(0.86);
+  transform: translateX(-50%) translateY(calc(var(--gr-size) * 0.3)) scale(0.68);
   opacity: 0;
   pointer-events: none;
   transition:
-    transform calc(0.78s / var(--gr-speed)) var(--gr-ease-out) calc(0.28s / var(--gr-speed)),
-    opacity calc(0.48s / var(--gr-speed)) ease calc(0.28s / var(--gr-speed));
+    transform calc(0.82s / var(--gr-speed)) cubic-bezier(0.23, 1, 0.32, 1) calc(0.34s / var(--gr-speed)),
+    opacity calc(0.5s / var(--gr-speed)) ease calc(0.34s / var(--gr-speed));
 }
 
 .gr-root[data-open='true'] .gr-content {
-  transform: translateX(-50%) translateY(calc(var(--gr-size) * -0.16)) scale(1);
+  transform: translateX(-50%) translateY(calc(var(--gr-size) * -0.18)) scale(1);
   opacity: 1;
   pointer-events: auto;
 }
@@ -1028,16 +578,8 @@
   .gr-stage,
   .gr-lid-pivot,
   .gr-bow,
-  .gr-bow-back,
-  .gr-bow-loop,
-  .gr-bow-tail,
-  .gr-beam-fan,
-  .gr-beam-core,
-  .gr-beam-rim,
-  .gr-content,
-  .gr-face-sheen,
-  .gr-mote,
-  .gr-spark {
+  .gr-beam,
+  .gr-content {
     transition-duration: 0.01ms !important;
     animation: none !important;
   }

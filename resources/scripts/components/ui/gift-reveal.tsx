@@ -30,25 +30,15 @@ export interface GiftRevealProps {
     children?: React.ReactNode;
 }
 
-const AMBIENT_MOTES = [
-    { left: '16%', bottom: '22%', delay: '0s', duration: '3.6s', size: 3 },
-    { left: '28%', bottom: '32%', delay: '1.1s', duration: '4.1s', size: 2.5 },
-    { left: '72%', bottom: '26%', delay: '0.6s', duration: '3.8s', size: 3 },
-    { left: '84%', bottom: '34%', delay: '1.8s', duration: '4.4s', size: 2.5 },
-    { left: '42%', bottom: '18%', delay: '2.2s', duration: '3.9s', size: 2 },
-    { left: '61%', bottom: '20%', delay: '0.9s', duration: '4.2s', size: 2.5 },
-];
-
-const BEAM_SPARKS = [
-    { left: '20%', delay: '0s', size: 3.5, duration: '1.65s' },
-    { left: '31%', delay: '0.28s', size: 5, duration: '1.85s' },
-    { left: '40%', delay: '0.1s', size: 4, duration: '1.55s' },
-    { left: '49%', delay: '0.45s', size: 5.5, duration: '1.75s' },
-    { left: '58%', delay: '0.18s', size: 4, duration: '1.6s' },
-    { left: '68%', delay: '0.56s', size: 4.5, duration: '1.9s' },
-    { left: '78%', delay: '0.32s', size: 3.5, duration: '1.7s' },
-    { left: '36%', delay: '0.78s', size: 3, duration: '1.8s' },
-    { left: '63%', delay: '0.94s', size: 3.5, duration: '1.65s' },
+const SPARKS = [
+    { left: '18%', delay: '0s', size: 4 },
+    { left: '31%', delay: '0.35s', size: 6 },
+    { left: '44%', delay: '0.12s', size: 5 },
+    { left: '54%', delay: '0.58s', size: 6.5 },
+    { left: '66%', delay: '0.24s', size: 4.5 },
+    { left: '79%', delay: '0.72s', size: 5 },
+    { left: '39%', delay: '0.92s', size: 3.5 },
+    { left: '60%', delay: '1.15s', size: 4.5 },
 ];
 
 export function GiftReveal({
@@ -60,7 +50,7 @@ export function GiftReveal({
     color = '#26324d',
     ribbonColor = '#e9d6ad',
     glowColor = '#ffd28a',
-    size = 172,
+    size = 168,
     speed = 1,
     label = 'Open',
     shaking = false,
@@ -100,38 +90,11 @@ export function GiftReveal({
 
     const innerVisual = (
         <>
-            {/* Soft Studio Halo & Plinth Floor Reflection */}
             <div className='gr-aura' aria-hidden='true' />
-            <div className='gr-plinth-ring' aria-hidden='true' />
-            <div className='gr-reflection' aria-hidden='true' />
             <div className='gr-shadow' aria-hidden='true' />
-
-            {/* Subtle Ambient Floating Dust / Ember Motes */}
-            <div className='gr-ambient-motes' aria-hidden='true'>
-                {AMBIENT_MOTES.map((m, i) => (
-                    <span
-                        key={i}
-                        className='gr-mote'
-                        style={{
-                            left: m.left,
-                            bottom: m.bottom,
-                            width: m.size,
-                            height: m.size,
-                            animationDelay: m.delay,
-                            animationDuration: m.duration,
-                        }}
-                    />
-                ))}
-            </div>
-
-            {/* 3-Layer Volumetric God-Ray Light Column */}
-            <div className='gr-beam-fan' aria-hidden='true' />
-            <div className='gr-beam-core' aria-hidden='true' />
-            <div className='gr-beam-rim' aria-hidden='true' />
-
-            {/* Rising Luminous Beam Embers */}
+            <div className='gr-beam' aria-hidden='true' />
             <div className='gr-sparks' aria-hidden='true'>
-                {BEAM_SPARKS.map((sp, i) => (
+                {SPARKS.map((sp, i) => (
                     <span
                         key={i}
                         className='gr-spark'
@@ -140,7 +103,6 @@ export function GiftReveal({
                             width: sp.size,
                             height: sp.size,
                             animationDelay: sp.delay,
-                            animationDuration: sp.duration,
                         }}
                     />
                 ))}
@@ -148,70 +110,45 @@ export function GiftReveal({
 
             <div className='gr-stage-wrap' aria-hidden='true'>
                 <div className='gr-stage'>
-                    {/* Watertight 3D Obsidian & Metallic Vault Body */}
+                    {/* Watertight 3D Box Body */}
                     <div className='gr-body'>
                         <div className='gr-interior' />
-
                         <div className='gr-face gr-face--front'>
-                            <div className='gr-face-frame' />
-                            <div className='gr-face-sheen' />
                             <div className='gr-seam-glow' />
-                            <div className='gr-seam-core' />
                             <div className='gr-ribbon-v' />
-                            <div className='gr-clasp'>
-                                <span className='gr-clasp-core' />
-                            </div>
                         </div>
-
                         <div className='gr-face gr-face--back'>
                             <div className='gr-ribbon-v' />
                         </div>
-
                         <div className='gr-face gr-face--right'>
-                            <div className='gr-face-frame' />
-                            <div className='gr-face-sheen gr-face-sheen--delayed' />
                             <div className='gr-seam-glow' />
-                            <div className='gr-seam-core' />
                             <div className='gr-ribbon-v' />
                         </div>
-
                         <div className='gr-face gr-face--left'>
                             <div className='gr-ribbon-v' />
                         </div>
-
                         <div className='gr-face gr-face--bottom' />
                     </div>
 
-                    {/* Watertight 3D Beveled Hinged Lid + Sculpted 4-Loop Silk Bow */}
+                    {/* Watertight 3D Hinged Lid + Untying Satin Bow */}
                     <div className='gr-lid-pivot'>
-                        <div className='gr-lid-underlight' />
-
                         <div className='gr-lid-face gr-lid-face--front'>
-                            <div className='gr-lid-bevel' />
                             <div className='gr-ribbon-v' />
                         </div>
                         <div className='gr-lid-face gr-lid-face--back'>
                             <div className='gr-ribbon-v' />
                         </div>
                         <div className='gr-lid-face gr-lid-face--right'>
-                            <div className='gr-lid-bevel' />
                             <div className='gr-ribbon-v' />
                         </div>
                         <div className='gr-lid-face gr-lid-face--left'>
                             <div className='gr-ribbon-v' />
                         </div>
-
                         <div className='gr-lid-face gr-lid-face--top'>
-                            <div className='gr-lid-top-frame' />
                             <div className='gr-lid-cross-x' />
                             <div className='gr-lid-cross-y' />
                         </div>
-
                         <div className='gr-bow'>
-                            <div className='gr-bow-back gr-bow-back--left' />
-                            <div className='gr-bow-back gr-bow-back--right' />
-                            <div className='gr-bow-tail gr-bow-tail--left' />
-                            <div className='gr-bow-tail gr-bow-tail--right' />
                             <div className='gr-bow-loop gr-bow-loop--left' />
                             <div className='gr-bow-loop gr-bow-loop--right' />
                             <div className='gr-bow-knot' />
@@ -232,7 +169,6 @@ export function GiftReveal({
             data-locked={isLocked ? 'true' : 'false'}
             data-shaking={shaking ? 'true' : 'false'}
             data-charging={clampedCharge > 0.01 && !isOpen ? 'true' : 'false'}
-            data-peak={clampedCharge > 0.65 && !isOpen ? 'true' : 'false'}
             style={cssVars}
         >
             {interactiveButton ? (
