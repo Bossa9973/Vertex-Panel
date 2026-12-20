@@ -15,6 +15,8 @@ import {
     Terminal,
     AlertCircle,
     Snowflake,
+    Gift,
+    Sparkles,
 } from 'lucide-react'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
@@ -287,12 +289,12 @@ export const Advent2027Container: React.FC = () => {
 
                 {/* Page Header & Stats */}
                 <header className='space-y-4'>
-                    <div className='space-y-2'>
-                        <p className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-blue-400'>
-                            <Snowflake className='w-3.5 h-3.5' aria-hidden='true' />
+                    <div className='flex flex-col items-start gap-2.5'>
+                        <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-xs font-medium leading-4 text-blue-300'>
+                            <Snowflake className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' />
                             <span>Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026</span>
-                        </p>
-                        <h1 className='text-2xl font-normal leading-8 tracking-tight text-foreground inline-flex items-center gap-2'>
+                        </span>
+                        <h1 className='text-2xl font-medium leading-8 tracking-tight text-foreground inline-flex items-center gap-2'>
                             <span>11 Days to 2027</span>
                             <SantaHatIcon className='w-6 h-6 -mt-1' />
                         </h1>
@@ -349,8 +351,16 @@ export const Advent2027Container: React.FC = () => {
 
                 {/* Vault Grid: 4 columns desktop, 2 tablet, 1 mobile */}
                 <section aria-label='Daily vaults' className='space-y-4'>
-                    <div className='flex items-center justify-between gap-4'>
-                        <h2 className='text-sm font-medium leading-5 text-foreground'>Daily vaults</h2>
+                    <div className='flex items-center justify-between gap-4 pb-3 border-b border-white/[0.06]'>
+                        <div className='flex items-center gap-2.5'>
+                            <h2 className='text-sm font-medium leading-5 text-foreground'>Daily vaults</h2>
+                            <span className='hidden sm:inline-flex items-center gap-1.5' aria-hidden='true'>
+                                <span className='w-1.5 h-1.5 rounded-full bg-red-500/80' />
+                                <span className='w-1.5 h-1.5 rounded-full bg-emerald-500/80' />
+                                <span className='w-1.5 h-1.5 rounded-full bg-amber-400/80' />
+                                <span className='w-1.5 h-1.5 rounded-full bg-blue-400/80' />
+                            </span>
+                        </div>
                         <span className='text-xs font-normal leading-4 text-accent-600'>
                             Unlocks daily at 00:00 UTC
                         </span>
@@ -377,6 +387,7 @@ export const Advent2027Container: React.FC = () => {
                                 const isPeak = day.is_peak
                                 const isAdminPreviewable = Boolean(status.is_admin && adminTestMode)
                                 const isOpenable = isAvailable || isRecoverable || needsDiscord
+                                const isChristmasDay = day.day === 5
                                 const claimMeta = day.claim ? RARITY_META[day.claim.rarity] : null
 
                                 const surfaceClass = isOpened
@@ -389,9 +400,11 @@ export const Advent2027Container: React.FC = () => {
                                     ? 'border-blue-500'
                                     : isRecoverable || needsDiscord
                                         ? 'border-blue-500/70'
-                                        : isOpened
-                                            ? 'border-white/10 hover:border-white/20'
-                                            : 'border-white/[0.06] hover:border-white/15'
+                                        : isChristmasDay
+                                            ? 'border-red-500/35 hover:border-red-500/55'
+                                            : isOpened
+                                                ? 'border-white/10 hover:border-white/20'
+                                                : 'border-white/[0.06] hover:border-white/15'
 
                                 return (
                                     <div
@@ -400,20 +413,32 @@ export const Advent2027Container: React.FC = () => {
                                             isPeak ? 'sm:col-span-2 lg:col-span-2' : ''
                                         }`}
                                     >
-                                        <div className='pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.025] to-transparent' />
+                                        <div className='pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.03] to-transparent' />
                                         {/* Top Metadata Row */}
-                                        <div className='flex items-center justify-between gap-2'>
-                                            <span className='text-xs font-normal leading-4 text-accent-600 tabular-nums'>
-                                                {day.date_utc.slice(5)} UTC
+                                        <div className='relative flex items-center justify-between gap-2'>
+                                            <span className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-accent-600 tabular-nums'>
+                                                {isChristmasDay ? (
+                                                    <SantaHatIcon className='w-3.5 h-3.5 shrink-0' />
+                                                ) : day.is_surge ? (
+                                                    <Sparkles className='w-3 h-3 text-blue-400 shrink-0' aria-hidden='true' />
+                                                ) : (
+                                                    <Gift className='w-3 h-3 text-accent-500 shrink-0' aria-hidden='true' />
+                                                )}
+                                                <span>{day.date_utc.slice(5)} UTC</span>
                                             </span>
                                             <div className='flex items-center gap-2'>
+                                                {isChristmasDay && (
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-red-500/10 border border-red-500/25 text-red-300'>
+                                                        Christmas
+                                                    </span>
+                                                )}
                                                 {day.is_surge && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/10 border border-blue-500/25 text-blue-300'>
                                                         2&times; ODDS
                                                     </span>
                                                 )}
                                                 {isPeak && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/15 border border-blue-500/35 text-blue-200'>
                                                         5&times; MYTHIC ODDS
                                                     </span>
                                                 )}
