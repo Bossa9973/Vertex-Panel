@@ -31,7 +31,12 @@ import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
 import { WheelCanvas3D, WheelCanvas3DHandle } from './WheelCanvas3D'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
-import { RewardDropShowcase } from './RewardDropShowcase'
+import {
+    BoltsCardStyle,
+    getStoredBoltsCardStyle,
+    RewardDropShowcase,
+    setStoredBoltsCardStyle,
+} from './RewardDropShowcase'
 import { LootBagTab } from './LootBagTab'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
@@ -62,6 +67,12 @@ export const RewardsContainer: React.FC = () => {
     // Admin Test Mode (root_admin only — zero DB mutations)
     const [adminTestMode, setAdminTestMode] = useState(false)
     const [simBoosts, setSimBoosts] = useState<0 | 1 | 2 | null>(null)
+    const [boltsCardStyle, setBoltsCardStyle] = useState<BoltsCardStyle>(getStoredBoltsCardStyle)
+
+    const handleStyleSelect = (next: BoltsCardStyle) => {
+        setBoltsCardStyle(next)
+        setStoredBoltsCardStyle(next)
+    }
 
     const fetchWheelStatus = useCallback(async () => {
         try {
@@ -625,15 +636,39 @@ export const RewardsContainer: React.FC = () => {
                                 </div>
                                 <div className='flex flex-wrap items-center gap-2 pt-1 border-t border-amber-500/20'>
                                     <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
+                                        BOLTs Card Style:
+                                    </span>
+                                    {(
+                                        [
+                                            { id: 'classic', label: '1. Classic Framed' },
+                                            { id: 'spinpass', label: '2. Full SpinPass' },
+                                            { id: 'hybrid', label: '3. Hybrid (Frame + Pass)' },
+                                        ] as const
+                                    ).map(opt => (
+                                        <button
+                                            key={opt.id}
+                                            onClick={() => handleStyleSelect(opt.id)}
+                                            className={`px-3 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer transition ${
+                                                boltsCardStyle === opt.id
+                                                    ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
+                                                    : 'bg-white/5 text-slate-300 border-white/15 hover:bg-white/10'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className='flex flex-wrap items-center gap-2 pt-1 border-t border-amber-500/20'>
+                                    <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
                                         Test Card Components:
                                     </span>
                                     {(
                                         [
-                                            { type: 'bolts', label: 'BOLTs (SpinPass)', rarity: 'mythic' },
+                                            { type: 'bolts', label: 'BOLTs (8k Mythic)', rarity: 'mythic' },
                                             { type: 'vps_voucher', label: 'Voucher (AdmitOne)', rarity: 'epic' },
                                             { type: 'wheel_recharge', label: 'Recharge (Burn)', rarity: 'rare' },
-                                            { type: 'vps_nano_pass', label: 'Free VPS (Spin+Tear)', rarity: 'legendary' },
-                                            { type: 'vps_days', label: '+VPS Days (Tear)', rarity: 'epic' },
+                                            { type: 'vps_nano_pass', label: 'Free VPS (3D Tear)', rarity: 'legendary' },
+                                            { type: 'vps_days', label: '+VPS Days (3D Tear)', rarity: 'epic' },
                                         ] as const
                                     ).map(btn => (
                                         <button
@@ -662,10 +697,10 @@ export const RewardsContainer: React.FC = () => {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className='fixed inset-0 z-[100] bg-[#04060d]/85 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto'
-                        onClick={closeReveal}
+                        className='fixed inset-0 z-[100] bg-[#04060d]/88 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto'
+                        onClick={() => closeReveal()}
                     >
-                        <div className='w-full max-w-2xl my-auto' onClick={e => e.stopPropagation()}>
+                        <div className='w-full max-w-3xl my-auto' onClick={e => e.stopPropagation()}>
                             <RewardDropShowcase
                                 rarity={result.rarity}
                                 prizeLabel={result.prize_label}
@@ -674,12 +709,13 @@ export const RewardsContainer: React.FC = () => {
                                 baseBolts={result.base_bolts}
                                 multiplierApplied={result.multiplier_applied}
                                 sourceTag='DAILY WHEEL'
-                                serial={`#WHL-${result.spin_id ?? 'TEST'}`}
+                                serial={`#W${result.spin_id ?? '99'}`}
                                 notice={result.token_notice}
                                 delivery={result.delivery}
                                 isPreview={Boolean(result.preview)}
                                 servers={inventory?.servers ?? []}
-                                onClose={closeReveal}
+                                boltsCardStyle={boltsCardStyle}
+                                onClose={() => closeReveal()}
                                 onBurnRecharge={handleBurnRecharge}
                                 onActivateFreeVps={handleActivateFreeVps}
                                 onRedeemVpsDays={handleRedeemVpsDays}

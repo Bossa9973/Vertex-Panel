@@ -2245,6 +2245,8 @@ function playShutterSound({ volume = 0.35, gap = 0.045 } = {}) {
 var admit_one_ticket_default = AdmitOneTicket;
 export {
   AdmitOneTicket,
+  Dithering,
+  ImageDithering,
   TICKET_GEOMETRY,
   TICKET_GRADIENT,
   TICKET_LAYOUT,

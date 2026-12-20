@@ -2,6 +2,8 @@
 
 export {
     AdmitOneTicket,
+    Dithering,
+    ImageDithering,
     TICKET_GEOMETRY,
     TICKET_GRADIENT,
     TICKET_LAYOUT,
@@ -19,6 +21,7 @@ export {
 
 export type {
     AdmitOneTicketProps,
+    DitheringShaderProps,
     TicketCardProps,
     TicketGeometry,
     TicketGradient,

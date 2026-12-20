@@ -88,6 +88,28 @@ export interface AdmitOneTicketProps extends TicketCardProps {
     tilt?: false | TiltConfig;
 }
 
+export interface DitheringShaderProps extends React.HTMLAttributes<HTMLDivElement> {
+    speed?: number;
+    frame?: number;
+    colorBack?: string;
+    colorFront?: string;
+    shape?: TicketTexture['shape'];
+    type?: TicketTexture['type'];
+    pxSize?: number;
+    size?: number;
+    fit?: 'none' | 'contain' | 'cover';
+    scale?: number;
+    rotation?: number;
+    originX?: number;
+    originY?: number;
+    offsetX?: number;
+    offsetY?: number;
+    worldWidth?: number;
+    worldHeight?: number;
+}
+
+export declare const Dithering: React.MemoExoticComponent<React.ComponentType<DitheringShaderProps>>;
+export declare const ImageDithering: React.MemoExoticComponent<React.ComponentType<Record<string, any>>>;
 export declare const TICKET_GEOMETRY: TicketGeometry;
 export declare const TICKET_LAYOUT: TicketLayout;
 export declare const TICKET_TEXTURE: TicketTexture;

@@ -152,6 +152,9 @@ export interface TearTicketProps {
     borderColor?: string;
     borderWidth?: number;
     stubBackground?: string;
+    fibreColor?: string;
+    bodyBackgroundLayer?: React.ReactNode;
+    stubBackgroundLayer?: React.ReactNode;
     recenter?: boolean;
     disabled?: boolean;
     ariaLabel?: string;
@@ -223,6 +226,9 @@ export function TearTicket({
     borderColor = '',
     borderWidth = 1,
     stubBackground = '',
+    fibreColor = '',
+    bodyBackgroundLayer = null,
+    stubBackgroundLayer = null,
     recenter = true,
     disabled = false,
     ariaLabel = 'Tear off the stub',
@@ -696,6 +702,7 @@ export function TearTicket({
         '--tt-stub': `${stubSize}px`,
         '--tt-bg': background,
         '--tt-stub-bg': stubBackground || background,
+        '--tt-fibre': fibreColor || background,
         '--tt-ink': color,
         '--tt-edge': borderColor || `color-mix(in srgb, ${color} 16%, transparent)`,
         '--tt-edge-w': borderWidth,
@@ -730,6 +737,11 @@ export function TearTicket({
                             </svg>
                         ) : null}
                         <div className='tear-ticket__paper' style={{ clipPath: `path('${geo.body}')` }}>
+                            {bodyBackgroundLayer ? (
+                                <div className='tear-ticket__bg-layer' aria-hidden='true'>
+                                    {bodyBackgroundLayer}
+                                </div>
+                            ) : null}
                             {image ? (
                                 <div className='tear-ticket__art'>
                                     <motion.img
@@ -788,6 +800,11 @@ export function TearTicket({
                             className='tear-ticket__paper tear-ticket__paper--stub'
                             style={{ clipPath: `path('${geo.stub}')` }}
                         >
+                            {stubBackgroundLayer ? (
+                                <div className='tear-ticket__bg-layer' aria-hidden='true'>
+                                    {stubBackgroundLayer}
+                                </div>
+                            ) : null}
                             <div className='tear-ticket__stub'>{stub}</div>
                         </div>
                     </div>

@@ -250,13 +250,13 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 )}
             </div>
 
-            {/* Interactive Bespoke Redemption Modal (BurnConfirm / TearTicket / SpinPass+TearTicket / AdmitOneTicket) */}
+            {/* Interactive Bespoke Redemption Modal (BurnConfirm / TearableShaderTicket / AdmitOneTicket) */}
             <Modal
                 opened={Boolean(activeItem)}
                 onClose={() => setActiveItem(null)}
                 title={null}
                 withCloseButton={false}
-                size='lg'
+                size={760}
                 centered
                 padding={0}
                 styles={{
@@ -267,8 +267,8 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                     },
                     body: { padding: 0 },
                     overlay: {
-                        backgroundColor: 'rgba(3, 5, 11, 0.86)',
-                        backdropFilter: 'blur(14px)',
+                        backgroundColor: 'rgba(3, 5, 11, 0.88)',
+                        backdropFilter: 'blur(16px)',
                     },
                 }}
             >
@@ -279,8 +279,8 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                             prizeLabel={activeItem.label}
                             prizeType={activeItem.item_type}
                             finalBolts={0}
-                            sourceTag={activeItem.source === 'advent_2027' ? '2027 LOOT BAG' : 'WHEEL LOOT BAG'}
-                            serial={`#BAG-${activeItem.id}`}
+                            sourceTag={activeItem.source === 'advent_2027' ? '2027 LOOT BAG' : 'LOOT BAG'}
+                            serial={`#B${activeItem.id}`}
                             delivery={{
                                 mode: 'inventory',
                                 inventory_id: activeItem.id,
@@ -290,10 +290,9 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                 bolt_value: activeItem.value?.bolt_value ?? null,
                             }}
                             servers={servers}
-                            onClose={() => {
-                                const wasRecharge = activeItem.item_type === 'wheel_recharge'
+                            onClose={(didBurnRecharge) => {
                                 setActiveItem(null)
-                                if (wasRecharge) onSwitchToWheel?.()
+                                if (didBurnRecharge) onSwitchToWheel?.()
                             }}
                             onBurnRecharge={async (invId) => {
                                 await redeemById(invId)

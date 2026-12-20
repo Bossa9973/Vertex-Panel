@@ -1,0 +1,1 @@
+import{E as o}from"./main-2f40015a.js";const l=()=>o(r=>r.flashes),n=r=>{const{addFlash:a,clearFlashes:e,clearAndAddHttpError:t}=l();return{addFlash:s=>a({key:r,...s}),addError:(s,d)=>a({key:r,message:s,title:d,type:"error"}),clearFlashes:()=>e(r),clearAndAddHttpError:s=>t({key:r,error:s})}};export{l as a,n as u};

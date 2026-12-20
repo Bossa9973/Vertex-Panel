@@ -148,11 +148,20 @@
 
 .tear-ticket__content {
   position: absolute;
+  z-index: 2;
   top: 0;
   bottom: 0;
   left: 0;
   width: calc(var(--tt-w) - var(--tt-stub));
   transition: opacity 500ms ease;
+}
+
+.tear-ticket__bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
 }
 
 .tear-ticket[data-used] .tear-ticket__content {
@@ -161,6 +170,7 @@
 
 .tear-ticket__stub {
   position: absolute;
+  z-index: 2;
   top: 0;
   right: 0;
   bottom: 0;
@@ -197,7 +207,7 @@
 
 .tear-ticket__fibres path {
   fill: none;
-  stroke: var(--tt-bg);
+  stroke: var(--tt-fibre, var(--tt-bg));
   stroke-linecap: round;
   opacity: 0;
 }

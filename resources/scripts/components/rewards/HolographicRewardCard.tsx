@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
 import {
     Sparkles,
@@ -81,6 +81,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
     const isMythic = rarity === 'mythic'
     const isHigh = rarity === 'epic' || rarity === 'legendary' || isMythic
 
+    const reduced = Boolean(useReducedMotion())
     const [tilt, setTilt] = useState({ rx: 0, ry: 0, px: 50, py: 50 })
 
     const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -105,11 +106,15 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
             <motion.div
                 onMouseMove={handleMove}
                 onMouseLeave={handleLeave}
-                initial={{ scale: 0.45, rotateY: isHigh ? -180 : -25, y: 40, opacity: 0 }}
+                initial={
+                    reduced
+                        ? { opacity: 0 }
+                        : { scale: 0.78, rotateY: isHigh ? -150 : -22, y: 48, opacity: 0 }
+                }
                 animate={{
                     scale: 1,
-                    rotateY: tilt.ry,
-                    rotateX: tilt.rx,
+                    rotateY: reduced ? 0 : tilt.ry,
+                    rotateX: reduced ? 0 : tilt.rx,
                     y: 0,
                     opacity: 1,
                 }}
