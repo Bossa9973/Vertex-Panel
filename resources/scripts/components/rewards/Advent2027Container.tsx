@@ -1,12 +1,12 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
 import {
     Lock,
     CheckCircle2,
     Volume2,
     VolumeX,
-    Info,
     Award,
     ChevronDown,
     ChevronUp,
@@ -16,9 +16,13 @@ import {
     AlertCircle,
     Snowflake,
     Gift,
-    Sparkles,
+    Clock,
+    Calendar,
+    Coins,
+    ExternalLink,
 } from 'lucide-react'
 import PageContentBlock from '@/components/elements/PageContentBlock'
+import DiscordSvgIcon from '@/components/elements/DiscordSvgIcon'
 import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
 import http from '@/api/http'
 import { useStoreActions } from '@/state'
@@ -43,27 +47,32 @@ const LOOT_RARITIES: RewardRarity[] = ['common', 'rare', 'epic', 'legendary', 'm
 const FOCUS_RING =
     'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-accent-100'
 
-const SantaHatIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-    <svg viewBox='0 0 24 24' fill='none' aria-hidden='true' className={className}>
-        <path
-            d='M4 15.5C4.5 9.5 9 5.5 14.5 6.5C17.5 7 19.5 9.2 20 12.2L17 15.5H4Z'
-            fill='#DC2626'
-        />
-        <rect x='3' y='15' width='15' height='3.5' rx='1.75' fill='#F8FAFC' />
-        <circle cx='20' cy='12.5' r='2.2' fill='#F8FAFC' />
-    </svg>
-)
+function formatRelativeUnlock(unlockAtIso: string, nowMs: number): string {
+    const targetMs = Date.parse(unlockAtIso)
+    if (!Number.isFinite(targetMs)) return 'Locked'
+    const diffSec = Math.max(0, Math.floor((targetMs - nowMs) / 1000))
+    if (diffSec <= 0) return 'Unlocking soon'
+    const days = Math.floor(diffSec / 86400)
+    const hours = Math.floor((diffSec % 86400) / 3600)
+    const mins = Math.floor((diffSec % 3600) / 60)
+    if (days > 0) return `Unlocks in ${days}d ${hours}h`
+    if (hours > 0) return `Unlocks in ${hours}h ${mins}m`
+    return `Unlocks in ${Math.max(1, mins)}m`
+}
 
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
     const navigate = useNavigate()
+    const prefersReducedMotion = Boolean(useReducedMotion())
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
     const [status, setStatus] = useState<AdventStatusResponse | null>(null)
     const [loading, setLoading] = useState(true)
     const [openingDay, setOpeningDay] = useState<number | null>(null)
+    const [recentlyOpened, setRecentlyOpened] = useState<{ day: number; rarity: RewardRarity } | null>(null)
     const [countdownTo2027, setCountdownTo2027] = useState(0)
     const [nextDropSec, setNextDropSec] = useState(0)
+    const [nowMs, setNowMs] = useState(() => Date.now())
     const [muted, setMuted] = useState(soundEngine.isMuted())
     const [oddsOpen, setOddsOpen] = useState(false)
     const [adminOpen, setAdminOpen] = useState(false)
@@ -89,9 +98,10 @@ export const Advent2027Container: React.FC = () => {
             if (statusRes.data?.data) {
                 const d: AdventStatusResponse = statusRes.data.data
                 setStatus(d)
-                const nowMs = Date.parse(d.server_time_utc) || Date.now()
-                setCountdownTo2027(Math.max(0, Math.floor((Date.parse(d.countdown_target) - nowMs) / 1000)))
-                setNextDropSec(d.next_unlock_at ? Math.max(0, Math.floor((Date.parse(d.next_unlock_at) - nowMs) / 1000)) : 0)
+                const serverNow = Date.parse(d.server_time_utc) || Date.now()
+                setNowMs(serverNow)
+                setCountdownTo2027(Math.max(0, Math.floor((Date.parse(d.countdown_target) - serverNow) / 1000)))
+                setNextDropSec(d.next_unlock_at ? Math.max(0, Math.floor((Date.parse(d.next_unlock_at) - serverNow) / 1000)) : 0)
             }
             if (invRes?.data?.data?.servers) {
                 setOwnedServers(invRes.data.data.servers)
@@ -111,6 +121,7 @@ export const Advent2027Container: React.FC = () => {
         const id = window.setInterval(() => {
             setCountdownTo2027(prev => Math.max(0, prev - 1))
             setNextDropSec(prev => (prev > 0 ? prev - 1 : 0))
+            setNowMs(prev => prev + 1000)
         }, 1000)
         return () => window.clearInterval(id)
     }, [])
@@ -139,6 +150,7 @@ export const Advent2027Container: React.FC = () => {
             const res = await http.post(`/api/client/events/2027/open/${day.day}`)
             if (res.data?.success) {
                 const data: AdventOpenResult = res.data.data
+                setRecentlyOpened({ day: day.day, rarity: data.rarity })
                 setUnboxDay(day.day)
                 setUnboxResult(data)
                 setUnboxOpen(true)
@@ -258,7 +270,20 @@ export const Advent2027Container: React.FC = () => {
             : rawBooster
     const isHyper = booster?.tier_key === 'hypercharge'
     const isOver = booster?.tier_key === 'overdrive'
-    const progressPct = status ? Math.round((status.opened_count / status.total_days) * 100) : 0
+    const totalDays = status?.total_days ?? 11
+    const openedCount = status?.opened_count ?? 0
+    const activeBoostCount = booster?.effective_boosts ?? 0
+    const activeMultiplierText = isHyper ? '1.5× BOLTs' : isOver ? '1.25× BOLTs' : '1× (1 boost = 1.25×, 2 boosts = 1.5×)'
+
+    // Determine today's active odds tier for highlighting in the loot table
+    const activeTierKey: 'standard' | 'surge' | 'peak' | null = (() => {
+        if (!status?.days?.length) return null
+        const todayVault =
+            status.days.find(d => d.state === 'available' || d.state === 'requires_discord') ??
+            [...status.days].reverse().find(d => d.state !== 'locked') ??
+            status.days[0]
+        return todayVault?.odds_profile ?? null
+    })()
 
     return (
         <PageContentBlock title='11 Days to 2027'>
@@ -287,82 +312,118 @@ export const Advent2027Container: React.FC = () => {
                     </button>
                 </div>
 
-                {/* Page Header & Stats */}
-                <header className='space-y-4'>
-                    <div className='flex flex-col items-start gap-2.5'>
-                        <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-xs font-medium leading-4 text-blue-300'>
-                            <Snowflake className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' />
-                            <span>Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026</span>
-                        </span>
-                        <h1 className='text-2xl font-medium leading-8 tracking-tight text-foreground inline-flex items-center gap-2'>
-                            <span>11 Days to 2027</span>
-                            <SantaHatIcon className='w-6 h-6 -mt-1' />
-                        </h1>
-                        <p className='text-sm font-normal leading-5 text-accent-600 max-w-2xl'>
-                            Every day unlocks a vault with pure luck-based drops &mdash; up to 8,000 BOLTs Mythic, VPS Nano
-                            Passes, vouchers, site slots, and boosted odds on Days 3, 6 &amp; 11.
-                        </p>
+                {/* Hero & Stats */}
+                <header className='space-y-6'>
+                    {/* Hero Row: mobile puts timer block on top (flex-col-reverse), desktop puts timer on right */}
+                    <div className='flex flex-col-reverse lg:flex-row lg:items-end justify-between gap-6'>
+                        <div className='space-y-2'>
+                            <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-xs font-medium leading-4 text-blue-300'>
+                                <Snowflake className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' />
+                                <span>Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026</span>
+                            </span>
+                            <h1 className='text-5xl sm:text-[54px] font-semibold leading-[1.05] tracking-[-0.035em] text-foreground'>
+                                11 Days to 2027
+                            </h1>
+                            <p className='text-sm font-normal leading-5 text-accent-600 max-w-xl'>
+                                Every day unlocks a vault with pure luck-based drops &mdash; up to 8,000 BOLTs Mythic, VPS Nano
+                                Passes, vouchers, site slots, and boosted odds on Days 3, 6 &amp; 11.
+                            </p>
+                        </div>
+
+                        {/* Primary Next Vault Countdown CTA Block */}
+                        <div className='rounded-2xl border border-white/10 bg-neutral-900/70 px-6 py-4 flex flex-col justify-between gap-1 shrink-0 min-w-[240px]'>
+                            <span className='text-xs font-medium uppercase tracking-[0.14em] text-accent-600'>
+                                Next vault
+                            </span>
+                            <div className='text-3xl sm:text-4xl font-semibold leading-10 tracking-tight text-foreground tabular-nums'>
+                                {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Available now'}
+                            </div>
+                            <span className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-accent-600'>
+                                <Clock className='w-3.5 h-3.5' aria-hidden='true' />
+                                <span>Unlocks 00:00 UTC</span>
+                            </span>
+                        </div>
                     </div>
 
-                    {/* Unified Stats Row (Dashboard card style) */}
-                    <dl className='relative overflow-hidden grid grid-cols-2 lg:grid-cols-4 gap-4 rounded-2xl border border-white/[0.06] border-t border-t-blue-500/30 bg-neutral-900/60 backdrop-blur-sm p-4'>
-                        <div className='pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.03] to-transparent' />
-                        <div className='relative space-y-1'>
-                            <dt className='text-xs font-normal leading-4 text-accent-600'>Next vault in</dt>
-                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
-                                {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Available now'}
-                            </dd>
-                        </div>
-                        <div className='relative space-y-1'>
-                            <dt className='text-xs font-normal leading-4 text-accent-600'>Days to 2027</dt>
-                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
-                                {formatCountdown(countdownTo2027)}
-                            </dd>
-                        </div>
-                        <div className='relative space-y-1'>
-                            <dt className='text-xs font-normal leading-4 text-accent-600'>Vaults opened</dt>
-                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
-                                {status?.opened_count ?? 0} / {status?.total_days ?? 11}
-                            </dd>
-                        </div>
-                        <div className='relative space-y-1'>
-                            <dt className='text-xs font-normal leading-4 text-accent-600'>BOLTs won</dt>
-                            <dd className='text-sm font-medium leading-5 text-foreground tabular-nums'>
-                                <NumberFlow value={Math.round(status?.total_bolts_won ?? 0)} />
-                            </dd>
-                        </div>
-                    </dl>
+                    {/* 4-Cell Stats Card with Dividers + 11-Segment Progress Bar Merged into Bottom Edge */}
+                    <div className='rounded-2xl border border-white/10 bg-neutral-900/60 overflow-hidden'>
+                        <dl className='grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]'>
+                            <div className='p-4 sm:px-6 sm:py-4 space-y-2'>
+                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
+                                    <Clock className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                                    <span>Next vault in</span>
+                                </dt>
+                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
+                                    {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Ready'}
+                                </dd>
+                            </div>
+                            <div className='p-4 sm:px-6 sm:py-4 space-y-2 border-l border-white/[0.08] lg:border-l-0'>
+                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
+                                    <Calendar className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                                    <span>Days to 2027</span>
+                                </dt>
+                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
+                                    {formatCountdown(countdownTo2027)}
+                                </dd>
+                            </div>
+                            <div className='p-4 sm:px-6 sm:py-4 space-y-2'>
+                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
+                                    <Gift className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                                    <span>Vaults opened</span>
+                                </dt>
+                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
+                                    {openedCount} <span className='text-base font-normal text-accent-600'>/ {totalDays}</span>
+                                </dd>
+                            </div>
+                            <div className='p-4 sm:px-6 sm:py-4 space-y-2 border-l border-white/[0.08] lg:border-l-0'>
+                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
+                                    <Coins className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                                    <span>BOLTs won</span>
+                                </dt>
+                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
+                                    <NumberFlow value={Math.round(status?.total_bolts_won ?? 0)} />
+                                </dd>
+                            </div>
+                        </dl>
 
-                    {/* Thin Progress Bar */}
-                    <div
-                        role='progressbar'
-                        aria-valuenow={status?.opened_count ?? 0}
-                        aria-valuemin={0}
-                        aria-valuemax={status?.total_days ?? 11}
-                        aria-label='Vaults opened progress'
-                        className='h-1.5 w-full rounded-full bg-neutral-800 overflow-hidden'
-                    >
+                        {/* 11-Segment Progress Strip (1 segment per day) merged into card bottom */}
                         <div
-                            className='h-full rounded-full bg-blue-500 transition-[width] duration-300 ease-out motion-reduce:transition-none'
-                            style={{ width: `${progressPct}%` }}
-                        />
+                            role='progressbar'
+                            aria-valuenow={openedCount}
+                            aria-valuemin={0}
+                            aria-valuemax={totalDays}
+                            aria-label={`Vault progress: ${openedCount} of ${totalDays} opened`}
+                            className='px-4 sm:px-6 py-3 bg-neutral-950/50 border-t border-white/[0.06] grid grid-cols-11 gap-2'
+                        >
+                            {Array.from({ length: totalDays }).map((_, idx) => {
+                                const dayObj = status?.days?.[idx]
+                                const segOpened = dayObj ? dayObj.state === 'opened' : idx < openedCount
+                                const segAvailable = dayObj?.state === 'available'
+                                return (
+                                    <span
+                                        key={idx}
+                                        title={`Day ${idx + 1}: ${segOpened ? 'Opened' : segAvailable ? 'Available' : dayObj?.state ?? 'Locked'}`}
+                                        className={`h-1.5 rounded-full transition-colors motion-reduce:transition-none ${
+                                            segOpened
+                                                ? 'bg-blue-500'
+                                                : segAvailable
+                                                    ? 'bg-blue-500/40'
+                                                    : 'bg-white/[0.08]'
+                                        }`}
+                                    />
+                                )
+                            })}
+                        </div>
                     </div>
                 </header>
 
                 {/* Vault Grid: 4 columns desktop, 2 tablet, 1 mobile */}
                 <section aria-label='Daily vaults' className='space-y-4'>
                     <div className='flex items-center justify-between gap-4 pb-3 border-b border-white/[0.06]'>
-                        <div className='flex items-center gap-2.5'>
-                            <h2 className='text-sm font-medium leading-5 text-foreground'>Daily vaults</h2>
-                            <span className='hidden sm:inline-flex items-center gap-1.5' aria-hidden='true'>
-                                <span className='w-1.5 h-1.5 rounded-full bg-red-500/80' />
-                                <span className='w-1.5 h-1.5 rounded-full bg-emerald-500/80' />
-                                <span className='w-1.5 h-1.5 rounded-full bg-amber-400/80' />
-                                <span className='w-1.5 h-1.5 rounded-full bg-blue-400/80' />
-                            </span>
-                        </div>
-                        <span className='text-xs font-normal leading-4 text-accent-600'>
-                            Unlocks daily at 00:00 UTC
+                        <h2 className='text-sm font-medium leading-5 text-foreground'>Daily vaults</h2>
+                        <span className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-accent-600'>
+                            <Clock className='w-3.5 h-3.5' aria-hidden='true' />
+                            <span>Unlocks daily at 00:00 UTC</span>
                         </span>
                     </div>
 
@@ -371,8 +432,8 @@ export const Advent2027Container: React.FC = () => {
                             {Array.from({ length: 11 }).map((_, idx) => (
                                 <div
                                     key={idx}
-                                    className={`min-h-[144px] rounded-xl border border-white/[0.06] bg-neutral-900/40 ${
-                                        idx === 10 ? 'sm:col-span-2 lg:col-span-2' : ''
+                                    className={`min-h-[176px] rounded-2xl border border-white/[0.06] bg-neutral-900/40 ${
+                                        idx === 10 ? 'col-span-1 sm:col-span-2 lg:col-span-2' : ''
                                     }`}
                                 />
                             ))}
@@ -384,72 +445,123 @@ export const Advent2027Container: React.FC = () => {
                                 const isAvailable = day.state === 'available'
                                 const isRecoverable = day.state === 'recoverable'
                                 const needsDiscord = day.state === 'requires_discord'
+                                const isMissed = day.state === 'missed'
+                                const isLocked = day.state === 'locked'
                                 const isPeak = day.is_peak
+                                const isSurge = day.is_surge
+                                const isChristmasDay = day.day === 5
                                 const isAdminPreviewable = Boolean(status.is_admin && adminTestMode)
                                 const isOpenable = isAvailable || isRecoverable || needsDiscord
-                                const isChristmasDay = day.day === 5
+                                const isInteractiveCard = isOpenable || isAdminPreviewable
                                 const claimMeta = day.claim ? RARITY_META[day.claim.rarity] : null
+                                const isJustOpened = recentlyOpened?.day === day.day
+                                const showRareSweep =
+                                    isJustOpened &&
+                                    (recentlyOpened.rarity === 'rare' ||
+                                        recentlyOpened.rarity === 'epic' ||
+                                        recentlyOpened.rarity === 'legendary' ||
+                                        recentlyOpened.rarity === 'mythic')
 
-                                const surfaceClass = isOpened
-                                    ? 'bg-neutral-900/60 backdrop-blur-sm'
-                                    : isOpenable
-                                        ? 'bg-neutral-900/70 backdrop-blur-sm'
-                                        : 'bg-neutral-950/60'
+                                // Card surface, border & elevation per state
+                                const cardStateClasses = isAvailable
+                                    ? isPeak
+                                        ? 'bg-amber-500/[0.08] border-amber-400 shadow-[0_0_32px_-8px_rgba(251,191,36,0.3)]'
+                                        : 'bg-blue-500/[0.08] border-blue-500 shadow-[0_0_32px_-8px_rgba(59,130,246,0.32)]'
+                                    : isOpened
+                                        ? isPeak
+                                            ? 'bg-amber-500/[0.05] border-amber-400/50'
+                                            : 'bg-blue-500/[0.05] border-blue-500/20'
+                                        : isMissed || isRecoverable
+                                            ? 'bg-neutral-950/70 border-dashed border-amber-500/40'
+                                            : isPeak
+                                                ? 'bg-neutral-900/70 border-amber-400/50'
+                                                : isSurge
+                                                    ? 'bg-neutral-950/60 border-white/[0.08] border-t-2 border-t-blue-500/60'
+                                                    : 'bg-neutral-950/60 border-white/[0.08]'
 
-                                const borderClass = isAvailable || isPeak
-                                    ? 'border-blue-500'
-                                    : isRecoverable || needsDiscord
-                                        ? 'border-blue-500/70'
-                                        : isChristmasDay
-                                            ? 'border-red-500/35 hover:border-red-500/55'
-                                            : isOpened
-                                                ? 'border-white/10 hover:border-white/20'
-                                                : 'border-white/[0.06] hover:border-white/15'
+                                const hoverLiftClass = isInteractiveCard
+                                    ? 'hover:-translate-y-0.5 motion-reduce:hover:translate-y-0'
+                                    : ''
 
                                 return (
-                                    <div
+                                    <motion.div
                                         key={day.day}
-                                        className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-4 min-h-[144px] transition-colors motion-reduce:transition-none ${surfaceClass} ${borderClass} ${
-                                            isPeak ? 'sm:col-span-2 lg:col-span-2' : ''
+                                        animate={
+                                            !prefersReducedMotion && openingDay === day.day
+                                                ? { rotateX: [0, -10, 0], scale: [1, 0.985, 1] }
+                                                : !prefersReducedMotion && isJustOpened
+                                                    ? { rotateY: [90, 0], opacity: [0.3, 1] }
+                                                    : undefined
+                                        }
+                                        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                                        className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-4 min-h-[176px] transition-[transform,border-color,background-color] duration-200 motion-reduce:transition-none ${cardStateClasses} ${hoverLiftClass} ${
+                                            isPeak ? 'col-span-1 sm:col-span-2 lg:col-span-2' : ''
                                         }`}
                                     >
-                                        <div className='pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.03] to-transparent' />
+                                        {/* Subtle Rare/Epic/Legendary/Mythic Light Sweep on Reveal */}
+                                        {showRareSweep && !prefersReducedMotion && (
+                                            <motion.div
+                                                aria-hidden='true'
+                                                initial={{ x: '-120%' }}
+                                                animate={{ x: '220%' }}
+                                                transition={{ duration: 0.65, ease: 'easeOut' }}
+                                                className='pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/15 to-transparent'
+                                            />
+                                        )}
+
+                                        {/* Faint Closed-Vault Watermark on Locked Cards */}
+                                        {isLocked && (
+                                            <Gift
+                                                aria-hidden='true'
+                                                className='pointer-events-none absolute -right-3 -bottom-3 w-20 h-20 text-white/[0.03]'
+                                            />
+                                        )}
+
                                         {/* Top Metadata Row */}
-                                        <div className='relative flex items-center justify-between gap-2'>
-                                            <span className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-accent-600 tabular-nums'>
-                                                {isChristmasDay ? (
-                                                    <SantaHatIcon className='w-3.5 h-3.5 shrink-0' />
-                                                ) : day.is_surge ? (
-                                                    <Sparkles className='w-3 h-3 text-blue-400 shrink-0' aria-hidden='true' />
-                                                ) : (
-                                                    <Gift className='w-3 h-3 text-accent-500 shrink-0' aria-hidden='true' />
-                                                )}
-                                                <span>{day.date_utc.slice(5)} UTC</span>
+                                        <div className='relative z-10 flex items-center justify-between gap-2'>
+                                            <span className='text-xs font-normal leading-4 text-accent-600 tabular-nums'>
+                                                {day.date_utc.slice(5)} UTC
                                             </span>
-                                            <div className='flex items-center gap-2'>
+                                            <div className='flex items-center gap-1.5 flex-wrap justify-end'>
+                                                {isAvailable && (
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/15 border border-blue-500/40 text-blue-300'>
+                                                        Ready
+                                                    </span>
+                                                )}
                                                 {isChristmasDay && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-red-500/10 border border-red-500/25 text-red-300'>
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
                                                         Christmas
                                                     </span>
                                                 )}
-                                                {day.is_surge && (
+                                                {isSurge && (
                                                     <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/10 border border-blue-500/25 text-blue-300'>
                                                         2&times; ODDS
                                                     </span>
                                                 )}
-                                                {isPeak && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/15 border border-blue-500/35 text-blue-200'>
-                                                        5&times; MYTHIC ODDS
+                                                {(isMissed || isRecoverable) && (
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-amber-500/10 border border-amber-500/30 text-amber-400'>
+                                                        Missed
+                                                    </span>
+                                                )}
+                                                {isOpened && (
+                                                    <span className='inline-flex items-center gap-1 text-xs font-medium leading-4 text-blue-400'>
+                                                        <CheckCircle2 className='w-3.5 h-3.5' aria-hidden='true' />
+                                                        Opened
                                                     </span>
                                                 )}
                                             </div>
                                         </div>
 
                                         {/* Center Content */}
-                                        <div className='space-y-1'>
+                                        <div className='relative z-10 flex-1 flex flex-col justify-center'>
                                             {isOpened && day.claim && claimMeta ? (
-                                                <>
-                                                    <div className='flex items-center gap-2 text-xs leading-4 text-accent-600'>
+                                                <motion.div
+                                                    initial={isJustOpened && !prefersReducedMotion ? { opacity: 0, y: 6 } : false}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    transition={{ duration: 0.35 }}
+                                                    className='space-y-1.5'
+                                                >
+                                                    <div className='flex items-center gap-1.5 text-[11px] font-medium leading-4 text-accent-600'>
                                                         <span
                                                             aria-hidden='true'
                                                             className='w-2 h-2 rounded-full shrink-0'
@@ -459,7 +571,7 @@ export const Advent2027Container: React.FC = () => {
                                                             Day {day.day} &middot; {claimMeta.label}
                                                         </span>
                                                     </div>
-                                                    <div className='text-sm font-medium leading-5 text-foreground tabular-nums'>
+                                                    <div className='text-lg font-semibold leading-6 text-foreground tabular-nums'>
                                                         {day.claim.final_bolts > 0
                                                             ? `+${Math.round(day.claim.final_bolts).toLocaleString()} BOLTs`
                                                             : day.claim.prize_label}
@@ -467,33 +579,74 @@ export const Advent2027Container: React.FC = () => {
                                                     {day.claim.is_recovery && (
                                                         <div className='text-xs leading-4 text-accent-600'>Recovered</div>
                                                     )}
-                                                </>
-                                            ) : (
-                                                <div className='flex items-baseline gap-2'>
-                                                    <span
-                                                        className={`text-xl font-medium leading-7 tabular-nums ${
-                                                            isOpenable || isPeak ? 'text-foreground' : 'text-accent-600'
-                                                        }`}
-                                                    >
-                                                        Day {day.day}
-                                                    </span>
-                                                    {isPeak && (
-                                                        <span className='text-xs font-normal leading-4 text-accent-600'>
-                                                            NYE Finale
+                                                </motion.div>
+                                            ) : isLocked ? (
+                                                <div className='flex items-center justify-between gap-4'>
+                                                    <div className='flex flex-col'>
+                                                        <span className='text-[10px] font-semibold uppercase tracking-[0.16em] text-accent-600'>
+                                                            DAY
                                                         </span>
-                                                    )}
+                                                        <span
+                                                            className={`font-semibold leading-none tabular-nums mt-1 ${
+                                                                isPeak
+                                                                    ? 'text-4xl sm:text-5xl text-foreground'
+                                                                    : 'text-3xl text-accent-600'
+                                                            }`}
+                                                        >
+                                                            {day.day}
+                                                        </span>
+                                                        {isPeak && (
+                                                            <span className='text-xs font-medium leading-4 text-amber-300 mt-2'>
+                                                                NYE Finale &middot; 5&times; Mythic odds
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className='flex flex-col items-center justify-center text-center gap-1.5 pr-1'>
+                                                        <span className='w-8 h-8 rounded-full bg-neutral-900 border border-white/[0.08] flex items-center justify-center text-accent-600'>
+                                                            <Lock className='w-3.5 h-3.5' aria-hidden='true' />
+                                                        </span>
+                                                        <span className='text-[11px] font-normal leading-4 text-accent-600 tabular-nums whitespace-nowrap'>
+                                                            {formatRelativeUnlock(day.unlock_at, nowMs)}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className='flex flex-col'>
+                                                    <span className='text-[10px] font-semibold uppercase tracking-[0.16em] text-accent-600'>
+                                                        DAY
+                                                    </span>
+                                                    <div className='flex items-baseline gap-3 mt-1'>
+                                                        <span
+                                                            className={`font-semibold leading-none tabular-nums ${
+                                                                isPeak
+                                                                    ? 'text-4xl sm:text-5xl text-foreground'
+                                                                    : 'text-3xl text-foreground'
+                                                            }`}
+                                                        >
+                                                            {day.day}
+                                                        </span>
+                                                        {isPeak && (
+                                                            <span className='text-xs font-medium leading-4 text-amber-300'>
+                                                                NYE Finale &middot; 5&times; Mythic odds
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             )}
                                         </div>
 
-                                        {/* Bottom State / Action Row */}
-                                        <div className='flex flex-wrap items-center justify-between gap-2'>
+                                        {/* Bottom Action / Status Row */}
+                                        <div className='relative z-10 flex flex-wrap items-center justify-between gap-2'>
                                             {isOpened ? (
                                                 <div className='flex items-center justify-between gap-2 w-full'>
-                                                    <span className='inline-flex items-center gap-1.5 text-xs leading-4 text-accent-700'>
-                                                        <CheckCircle2 className='w-3.5 h-3.5 text-accent-600' aria-hidden='true' />
-                                                        Opened
-                                                    </span>
+                                                    {day.has_badge_bonus ? (
+                                                        <span className='inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-400/30 text-[11px] font-medium text-amber-300'>
+                                                            <Award className='w-3.5 h-3.5' aria-hidden='true' />
+                                                            +2027 Pioneer Badge
+                                                        </span>
+                                                    ) : (
+                                                        <span className='text-xs leading-4 text-accent-600'>Claimed</span>
+                                                    )}
                                                     {isAdminPreviewable && (
                                                         <button
                                                             type='button'
@@ -506,54 +659,71 @@ export const Advent2027Container: React.FC = () => {
                                                     )}
                                                 </div>
                                             ) : isAvailable ? (
-                                                <button
-                                                    type='button'
-                                                    onClick={() => handleVaultClick(day)}
-                                                    disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 border border-blue-500 text-white text-xs font-medium leading-4 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
-                                                >
-                                                    <SantaHatIcon className='w-4 h-4 shrink-0' />
-                                                    <span>{openingDay === day.day ? 'Opening...' : 'Open vault'}</span>
-                                                </button>
+                                                <div className='w-full space-y-2'>
+                                                    {day.has_badge_bonus && (
+                                                        <div className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-xs font-medium text-amber-300'>
+                                                            <Award className='w-3.5 h-3.5' aria-hidden='true' />
+                                                            <span>+2027 Pioneer Badge</span>
+                                                        </div>
+                                                    )}
+                                                    <button
+                                                        type='button'
+                                                        onClick={() => handleVaultClick(day)}
+                                                        disabled={openingDay !== null}
+                                                        className={`w-full py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-500 text-white text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                                    >
+                                                        {openingDay === day.day ? 'Opening...' : 'Open vault'}
+                                                    </button>
+                                                </div>
                                             ) : isRecoverable ? (
                                                 <button
                                                     type='button'
                                                     onClick={() => handleVaultClick(day)}
                                                     disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 border border-blue-500 text-white text-xs font-medium leading-4 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                                    className={`w-full py-2 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-medium leading-4 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
                                                 >
                                                     <RotateCcw className='w-3.5 h-3.5' aria-hidden='true' />
-                                                    <span>{openingDay === day.day ? 'Opening...' : 'Recover vault (1 left)'}</span>
+                                                    <span>{openingDay === day.day ? 'Opening...' : 'Recover with 2 boosts'}</span>
                                                 </button>
                                             ) : needsDiscord ? (
                                                 <button
                                                     type='button'
                                                     onClick={() => handleVaultClick(day)}
                                                     disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/15 hover:border-white/25 text-foreground text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                                                    className={`w-full py-2 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/15 hover:border-white/25 text-foreground text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
                                                 >
                                                     Link Discord to open
                                                 </button>
+                                            ) : isMissed ? (
+                                                <div className='flex items-center justify-between gap-2 w-full'>
+                                                    <span className='inline-flex items-center gap-1.5 text-xs leading-4 text-amber-400/90'>
+                                                        <AlertCircle className='w-3.5 h-3.5 shrink-0' aria-hidden='true' />
+                                                        <span>
+                                                            {status.recoveries_used < status.max_recoveries
+                                                                ? 'Recover with 2 boosts'
+                                                                : 'Missed'}
+                                                        </span>
+                                                    </span>
+                                                    {isAdminPreviewable && (
+                                                        <button
+                                                            type='button'
+                                                            onClick={() => handleVaultClick(day)}
+                                                            disabled={openingDay !== null}
+                                                            className={`px-2 py-1 rounded border border-white/10 bg-neutral-900 hover:bg-neutral-800 text-accent-700 text-xs font-normal leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                                                        >
+                                                            Preview
+                                                        </button>
+                                                    )}
+                                                </div>
                                             ) : (
                                                 <div className='flex items-center justify-between gap-2 w-full'>
-                                                    <span className='inline-flex items-center gap-1.5 text-xs leading-4 text-accent-600'>
-                                                        {day.state === 'missed' ? (
-                                                            <>
-                                                                <AlertCircle className='w-3.5 h-3.5' aria-hidden='true' />
-                                                                Missed
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <Lock className='w-3.5 h-3.5' aria-hidden='true' />
-                                                                Locked
-                                                            </>
-                                                        )}
-                                                    </span>
-                                                    {day.has_badge_bonus && !isAdminPreviewable && (
-                                                        <span className='inline-flex items-center gap-1 text-xs leading-4 text-accent-600'>
+                                                    {day.has_badge_bonus ? (
+                                                        <span className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-xs font-medium text-amber-300'>
                                                             <Award className='w-3.5 h-3.5' aria-hidden='true' />
-                                                            +2027 Badge
+                                                            <span>+2027 Pioneer Badge</span>
                                                         </span>
+                                                    ) : (
+                                                        <span className='text-xs leading-4 text-accent-600'>Locked</span>
                                                     )}
                                                     {isAdminPreviewable && (
                                                         <button
@@ -567,29 +737,24 @@ export const Advent2027Container: React.FC = () => {
                                                     )}
                                                 </div>
                                             )}
-
-                                            {day.has_badge_bonus && !isOpened && (isOpenable || isAdminPreviewable) && (
-                                                <span className='inline-flex items-center gap-1 text-xs leading-4 text-accent-600'>
-                                                    <Award className='w-3.5 h-3.5' aria-hidden='true' />
-                                                    Includes 2027 Badge
-                                                </span>
-                                            )}
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 )
                             })}
                         </div>
                     )}
                 </section>
 
-                {/* Boost Discord Info Banner */}
+                {/* Boost Discord Banner */}
                 <aside
                     role='status'
-                    className='rounded-xl border border-white/10 border-l-2 border-l-blue-500 bg-neutral-900/70 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4'
+                    className='rounded-2xl border border-white/10 bg-neutral-900/70 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4'
                 >
-                    <div className='flex items-start gap-3'>
-                        <Info className='w-4 h-4 text-blue-400 mt-0.5 shrink-0' aria-hidden='true' />
-                        <div className='space-y-1'>
+                    <div className='flex items-start gap-3.5 min-w-0'>
+                        <div className='w-10 h-10 rounded-xl bg-[#5865F2]/15 border border-[#5865F2]/30 flex items-center justify-center text-[#7983F5] shrink-0'>
+                            <DiscordSvgIcon className='w-5 h-5 fill-current' />
+                        </div>
+                        <div className='space-y-1 min-w-0'>
                             <div className='text-sm font-medium leading-5 text-foreground'>
                                 {isHyper
                                     ? 'HYPERCHARGE enabled — 1.5× BOLTs + 1 missed-day recovery'
@@ -597,19 +762,36 @@ export const Advent2027Container: React.FC = () => {
                                         ? 'OVERDRIVE enabled — 1.25× BOLTs on vault drops'
                                         : 'Boost our Discord for event multipliers'}
                             </div>
-                            <p className='text-sm font-normal leading-5 text-accent-600'>
+                            <p className='text-xs sm:text-sm font-normal leading-5 text-accent-600'>
                                 1 active boost gives <span className='text-foreground font-medium'>1.25&times; BOLTs</span>. 2
                                 active boosts give <span className='text-foreground font-medium'>1.5&times; BOLTs</span> and
                                 unlock <span className='text-foreground font-medium'>1 missed-day recovery</span> (until Jan 3,
                                 2027). Item drops &amp; the 8k Mythic cap stay 1&times;.
                             </p>
+                            <div className='text-xs font-medium leading-4 text-accent-700 pt-0.5 tabular-nums'>
+                                Your boosts:{' '}
+                                <span className='text-foreground'>
+                                    {activeBoostCount} active &rarr; {activeMultiplierText}
+                                </span>
+                                {status && status.recoveries_used >= status.max_recoveries && isHyper && (
+                                    <span className='ml-2 text-accent-600'>
+                                        &middot; Recovery used ({status.recoveries_used}/{status.max_recoveries})
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </div>
-                    {status && status.recoveries_used >= status.max_recoveries && isHyper && (
-                        <span className='px-2 py-1 rounded-full bg-neutral-800 border border-white/10 text-xs font-medium leading-4 text-accent-700 shrink-0 tabular-nums'>
-                            Recovery used ({status.recoveries_used}/{status.max_recoveries})
-                        </span>
-                    )}
+
+                    <a
+                        href='https://discord.gg/freevps'
+                        target='_blank'
+                        rel='noreferrer'
+                        className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-medium leading-4 transition-colors shrink-0 ${FOCUS_RING}`}
+                    >
+                        <DiscordSvgIcon className='w-4 h-4 fill-current' />
+                        <span>Boost Discord</span>
+                        <ExternalLink className='w-3.5 h-3.5 opacity-80' aria-hidden='true' />
+                    </a>
                 </aside>
 
                 {/* Live Public Odds & Loot Table Drawer (Collapsed by default) */}
@@ -639,19 +821,19 @@ export const Advent2027Container: React.FC = () => {
 
                         {oddsOpen && (
                             <div id='event-loot-table' className='px-6 pb-6 pt-4 border-t border-white/10 space-y-6'>
-                                {/* Clean Drop Rates Table */}
-                                <div className='overflow-x-auto'>
+                                {/* Clean Drop Rates Table with Sticky Header & Active Tier Highlight */}
+                                <div className='overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-white/[0.08]'>
                                     <table className='w-full text-sm border-collapse'>
-                                        <thead>
-                                            <tr className='bg-neutral-950/60 border-b border-white/10 text-xs font-medium leading-4 text-accent-600'>
-                                                <th scope='col' className='py-2 px-4 text-left whitespace-nowrap'>
+                                        <thead className='sticky top-0 z-10 bg-neutral-950'>
+                                            <tr className='border-b border-white/10 text-xs font-medium leading-4 text-accent-600'>
+                                                <th scope='col' className='py-2.5 px-4 text-left whitespace-nowrap'>
                                                     Day Tier
                                                 </th>
                                                 {LOOT_RARITIES.map(r => (
                                                     <th
                                                         key={r}
                                                         scope='col'
-                                                        className='py-2 px-4 text-right whitespace-nowrap'
+                                                        className='py-2.5 px-4 text-right whitespace-nowrap'
                                                     >
                                                         <span className='inline-flex items-center justify-end gap-2'>
                                                             <span
@@ -669,15 +851,30 @@ export const Advent2027Container: React.FC = () => {
                                             {(['standard', 'surge', 'peak'] as const).map(pk => {
                                                 const prof = status.odds_profiles[pk]
                                                 if (!prof) return null
+                                                const isActiveTier = activeTierKey === pk
                                                 return (
-                                                    <tr key={pk}>
-                                                        <td className='py-2 px-4 text-left text-sm font-normal text-foreground whitespace-nowrap'>
-                                                            {prof.label}
+                                                    <tr
+                                                        key={pk}
+                                                        className={isActiveTier ? 'bg-blue-500/[0.08]' : undefined}
+                                                    >
+                                                        <td className='py-2.5 px-4 text-left text-sm font-normal text-foreground whitespace-nowrap'>
+                                                            <span className='inline-flex items-center gap-2'>
+                                                                <span>{prof.label}</span>
+                                                                {isActiveTier && (
+                                                                    <span className='px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/15 border border-blue-500/35 text-blue-300'>
+                                                                        Today
+                                                                    </span>
+                                                                )}
+                                                            </span>
                                                         </td>
                                                         {LOOT_RARITIES.map(r => (
                                                             <td
                                                                 key={r}
-                                                                className='py-2 px-4 text-right text-sm font-normal text-accent-700 whitespace-nowrap'
+                                                                className={`py-2.5 px-4 text-right text-sm whitespace-nowrap ${
+                                                                    isActiveTier
+                                                                        ? 'text-foreground font-medium'
+                                                                        : 'text-accent-700 font-normal'
+                                                                }`}
                                                             >
                                                                 {((prof.weights_bps[r] ?? 0) / 100).toFixed(2)}%
                                                             </td>

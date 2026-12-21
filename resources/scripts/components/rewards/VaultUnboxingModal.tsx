@@ -133,15 +133,24 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         setPhase('unwrapping')
         unwrapTimersRef.current.push(
             window.setTimeout(() => {
+                const isHighRarity = result.rarity === 'legendary' || result.rarity === 'mythic'
+                const reduced =
+                    typeof window !== 'undefined' &&
+                    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
                 chargeValueRef.current = 0
                 setCharge(0)
                 setBoxOpen(true)
-                setBurstKey((k) => k + 1)
-                setBurstActive(true)
-                soundEngine.playVaultBurst(result.rarity)
+                if (isHighRarity && !reduced) {
+                    setBurstKey((k) => k + 1)
+                    setBurstActive(true)
+                }
+                if (isHighRarity || result.rarity === 'epic' || result.rarity === 'rare') {
+                    soundEngine.playVaultBurst(result.rarity)
+                }
                 soundEngine.playWinFanfare(result.rarity)
 
-                if (result.rarity === 'legendary' || result.rarity === 'mythic') {
+                if (isHighRarity && !reduced) {
                     setShakeScreen(true)
                     unwrapTimersRef.current.push(window.setTimeout(() => setShakeScreen(false), 460))
                 }
