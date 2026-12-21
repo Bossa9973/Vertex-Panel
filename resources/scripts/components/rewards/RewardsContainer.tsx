@@ -341,6 +341,19 @@ export const RewardsContainer: React.FC = () => {
         status && !loadingStatus && ((status.is_admin && adminTestMode) || status.cooldown.can_spin || !status.booster.discord_linked)
     )
     const pointerMeta = pointerSlice ? RARITY_META[pointerSlice.rarity] ?? RARITY_META.common : null
+    const mythicCap = status?.mythic_bolts_cap ?? 8000
+    const mythicBps = status?.odds_bps?.mythic ?? 0
+    const mythicPct = mythicBps > 0 ? (mythicBps / 100).toFixed(2) : null
+    const mythicOneIn = mythicBps > 0 ? Math.round(10000 / mythicBps).toLocaleString() : null
+    const oddsSummary = status?.odds_bps
+        ? (['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as RewardRarity[])
+              .filter(tier => typeof status.odds_bps[tier] === 'number')
+              .map(tier => ({
+                  tier,
+                  label: tier === 'mythic' ? 'Mythic' : RARITY_META[tier].label,
+                  pct: Number((status.odds_bps[tier] / 100).toFixed(2)),
+              }))
+        : []
 
     return (
         <PageContentBlock title='Rewards & Daily Wheel'>
@@ -440,10 +453,58 @@ export const RewardsContainer: React.FC = () => {
                     <>
                         {/* Main Wheel Stage & Rail */}
                         <div className='grid grid-cols-1 lg:grid-cols-12 gap-6'>
-                            {/* Left: Plain Dark Luxury Casino Wheel Stage */}
+                            {/* Left: Flat Dark Wheel Stage Card */}
                             <div className='lg:col-span-8 rounded-2xl bg-neutral-900/60 border border-white/10 p-6 sm:p-8 flex flex-col items-center'>
+                                {/* Compact Jackpot Bar (Real data only — prize & odds) */}
+                                <div className='w-full max-w-xl rounded-xl bg-neutral-950/75 border border-white/10 px-4 py-3 mb-3'>
+                                    <div className='flex flex-wrap items-center justify-between gap-2'>
+                                        <div className='flex items-center gap-2.5 min-w-0'>
+                                            <span className='inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#EAB308]'>
+                                                <span className='w-2 h-2 rounded-full bg-[#EAB308]' aria-hidden='true' />
+                                                MYTHIC JACKPOT
+                                            </span>
+                                            <span className='text-sm sm:text-base font-bold text-white tabular-nums'>
+                                                {mythicCap.toLocaleString()} BOLTs
+                                            </span>
+                                        </div>
+                                        <div className='text-xs font-medium text-accent-600 tabular-nums'>
+                                            {mythicPct && mythicOneIn
+                                                ? `${mythicPct}% odds · 1 in ${mythicOneIn}`
+                                                : 'Server CSPRNG'}
+                                        </div>
+                                    </div>
+                                    {oddsSummary.length > 0 && (
+                                        <div className='mt-2.5 pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-accent-600 tabular-nums'>
+                                            {oddsSummary.map(item => (
+                                                <span key={item.tier} className='inline-flex items-center gap-1.5'>
+                                                    <span
+                                                        className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                        style={{
+                                                            backgroundColor:
+                                                                item.tier === 'mythic'
+                                                                    ? '#EAB308'
+                                                                    : item.tier === 'legendary'
+                                                                        ? '#F97316'
+                                                                        : item.tier === 'epic'
+                                                                            ? '#A855F7'
+                                                                            : item.tier === 'rare'
+                                                                                ? '#22D3EE'
+                                                                                : item.tier === 'uncommon'
+                                                                                    ? '#34D399'
+                                                                                    : '#94A3B8',
+                                                        }}
+                                                        aria-hidden='true'
+                                                    />
+                                                    <span>{item.label}</span>
+                                                    <span className='text-accent-700 font-medium'>{item.pct}%</span>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
                                 {/* Small Uppercase Cooldown Caption / Live Readout */}
-                                <div className='min-h-[32px] flex items-center justify-center mb-2'>
+                                <div className='min-h-[28px] flex items-center justify-center mb-1'>
                                     {pointerSlice && pointerMeta ? (
                                         <div className='inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-neutral-950/70 text-[11px] font-medium uppercase tracking-[0.14em] text-accent-700'>
                                             <span
@@ -457,7 +518,7 @@ export const RewardsContainer: React.FC = () => {
                                         <div className='text-[11px] font-medium uppercase tracking-[0.2em] text-accent-600 text-center'>
                                             {booster?.cooldown_hours ?? 24}H COOLDOWN WHEEL
                                             {(status?.two_x_tokens ?? 0) > 0 && (
-                                                <span className='ml-2 text-[#E5BE66]'>
+                                                <span className='ml-2 text-[#EAB308]'>
                                                     &middot; {status?.two_x_tokens}&times; DOUBLE TOKEN READY
                                                 </span>
                                             )}
@@ -465,31 +526,7 @@ export const RewardsContainer: React.FC = () => {
                                     )}
                                 </div>
 
-                                {/* Explicit API Error Recovery Banner (above wheel, never truncated or overlapping) */}
-                                {statusError && (
-                                    <div
-                                        role='alert'
-                                        className='mb-4 w-full max-w-lg rounded-xl bg-neutral-950/80 border border-red-500/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs'
-                                    >
-                                        <div className='flex items-start gap-2.5 text-red-200 min-w-0'>
-                                            <AlertTriangle className='w-4 h-4 text-red-400 shrink-0 mt-0.5' aria-hidden='true' />
-                                            <span className='whitespace-normal break-words leading-5'>{statusError}</span>
-                                        </div>
-                                        <button
-                                            type='button'
-                                            onClick={() => {
-                                                setLoadingStatus(true)
-                                                fetchWheelStatus()
-                                            }}
-                                            className='self-start sm:self-center px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
-                                        >
-                                            <RefreshCw className='w-3.5 h-3.5' aria-hidden='true' />
-                                            <span>Retry</span>
-                                        </button>
-                                    </div>
-                                )}
-
-                                {/* Always-visible Luxury Casino Wheel */}
+                                {/* Always-visible Flat High-Contrast Prize Wheel (>= 460px desktop) */}
                                 <div className={loadingStatus && !status ? 'opacity-75 transition-opacity duration-200 w-full' : 'opacity-100 transition-opacity duration-200 w-full'}>
                                     <WheelCanvas3D
                                         ref={wheelRef}
@@ -528,6 +565,32 @@ export const RewardsContainer: React.FC = () => {
                                         </span>
                                     ) : (
                                         <span className='text-foreground'>Ready to spin</span>
+                                    )}
+                                </div>
+
+                                {/* Error Banner placed under the wheel with non-overlapping reserved flow */}
+                                <div className='mt-3 w-full max-w-lg min-h-[44px] flex items-center justify-center'>
+                                    {statusError && (
+                                        <div
+                                            role='alert'
+                                            className='w-full rounded-xl bg-neutral-950/80 border border-red-500/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs'
+                                        >
+                                            <div className='flex items-start gap-2.5 text-red-200 min-w-0'>
+                                                <AlertTriangle className='w-4 h-4 text-red-400 shrink-0 mt-0.5' aria-hidden='true' />
+                                                <span className='whitespace-normal break-words leading-5'>{statusError}</span>
+                                            </div>
+                                            <button
+                                                type='button'
+                                                onClick={() => {
+                                                    setLoadingStatus(true)
+                                                    fetchWheelStatus()
+                                                }}
+                                                className='self-start sm:self-center px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
+                                            >
+                                                <RefreshCw className='w-3.5 h-3.5' aria-hidden='true' />
+                                                <span>Retry</span>
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
                             </div>

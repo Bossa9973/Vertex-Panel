@@ -1,6 +1,6 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Lock } from 'lucide-react'
+import { Calendar, Copy, Gift, Lock, RefreshCw, Star, Ticket, Zap } from 'lucide-react'
 import { RARITY_META, RewardRarity, WheelSlice } from './types'
 import { soundEngine } from './soundEngine'
 
@@ -36,6 +36,10 @@ export const DEFAULT_WHEEL_SLICES: WheelSlice[] = [
     { index: 10, key: 'bolts_250', label: '250 BOLTs', short_label: '250', type: 'bolts', rarity: 'uncommon' },
     { index: 11, key: 'vps_days_3', label: '+3 Days', short_label: '+3D', type: 'vps_days', rarity: 'rare' },
 ]
+
+// Canonical Vertex "V" mark path from elements/Logo.tsx
+const VERTEX_LOGO_PATH =
+    'm9.164 19.504 41.027-.035c5.563-.008 16.586-.36 21.66.191 2.993 4.883 8.012 16.746 10.778 22.567l25.086 53.34 8.629 18.25c1.562 3.351 4.015 9.035 5.773 12.07 8.57.164 18.934.62 27.29-.508 4.398-.598 9.769-15.317 11.566-19.258l13.425-29.246c1.942-4.184 3.895-9.008 6.036-13.023 6.039-.473 15.566-.145 21.918-.137l36.91.027c-7.653 16.188-14.82 32.664-22.446 48.785-1.152 2.778-4.566 10.387-6.207 12.653-4.093.492-11.168.261-15.445.246l-26.574-.114c-5.285-.019-14.778-1.41-17.598 3.782-2.734 5.031-5.066 10.754-7.36 16.054l-15.058 34.008c-1.765 3.95-5.816 13.711-7.887 17.035-1.425.133-2.878.18-4.308.172-9.137-.05-18.363.153-27.488-.074-3.106-5.809-5.79-12.16-8.48-18.2l-11.122-24.683-43.676-95.96c-1.547-3.368-16.988-37.067-16.968-37.65Zm0 0'
 
 function normalizeSlices(input?: WheelSlice[] | null): WheelSlice[] {
     if (!Array.isArray(input) || input.length === 0) {
@@ -80,21 +84,71 @@ function arcBandPath(cx: number, cy: number, rOuter: number, rInner: number, sta
     return `M ${ox1.toFixed(3)} ${oy1.toFixed(3)} A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${ox2.toFixed(3)} ${oy2.toFixed(3)} L ${ix2.toFixed(3)} ${iy2.toFixed(3)} A ${rInner} ${rInner} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)} Z`
 }
 
-function getRarityGemColor(rarity: RewardRarity): string {
+function getRarityIndicatorColor(rarity: RewardRarity): string {
     switch (rarity) {
-        case 'mythic':
-            return '#090D16'
-        case 'legendary':
-            return '#E5BE66'
-        case 'epic':
-            return '#A855F7'
         case 'rare':
-            return '#38BDF8'
+            return '#22D3EE' // cyan
+        case 'epic':
+            return '#A855F7' // purple
+        case 'legendary':
+            return '#F97316' // orange
         case 'uncommon':
-            return '#34D399'
+            return '#34D399' // emerald
+        case 'mythic':
+            return '#EAB308' // gold
         default:
-            return '#64748B'
+            return '#94A3B8' // gray
     }
+}
+
+const SLICE_NAVY = '#0B1B3A'
+const SLICE_BLUE = '#0284C7'
+const SLICE_JACKPOT_GOLD = '#EAB308'
+
+const SliceIcon: React.FC<{
+    slice: WheelSlice
+    x: number
+    y: number
+    isDarkText: boolean
+    isAltBlue: boolean
+    rotateDeg: number
+}> = ({ slice, x, y, isDarkText, isAltBlue, rotateDeg }) => {
+    const isJackpot = slice.rarity === 'mythic'
+    const isBolt = slice.type === 'bolts' && !isJackpot
+    const iconSize = isJackpot ? 28 : isBolt ? 18 : 22
+    const offset = -iconSize / 2
+    const iconColor = isJackpot ? '#0B1220' : isBolt ? (isAltBlue ? SLICE_BLUE : SLICE_NAVY) : '#FFFFFF'
+
+    const renderGlyph = () => {
+        if (isJackpot) {
+            return <Star width={iconSize} height={iconSize} x={offset} y={offset} fill={iconColor} stroke={iconColor} strokeWidth={1.8} />
+        }
+        switch (slice.type) {
+            case 'bolts':
+                return <Zap width={iconSize} height={iconSize} x={offset} y={offset} fill={iconColor} stroke={iconColor} strokeWidth={1.8} />
+            case 'lucky_crate':
+                return <Gift width={iconSize} height={iconSize} x={offset} y={offset} stroke={iconColor} strokeWidth={2.2} fill='none' />
+            case 'vps_days':
+                return <Calendar width={iconSize} height={iconSize} x={offset} y={offset} stroke={iconColor} strokeWidth={2.2} fill='none' />
+            case 'vps_voucher':
+                return <Ticket width={iconSize} height={iconSize} x={offset} y={offset} stroke={iconColor} strokeWidth={2.2} fill='none' />
+            case 'two_x_token':
+                return <Copy width={iconSize} height={iconSize} x={offset} y={offset} stroke={iconColor} strokeWidth={2.2} fill='none' />
+            case 'wheel_recharge':
+                return <RefreshCw width={iconSize} height={iconSize} x={offset} y={offset} stroke={iconColor} strokeWidth={2.3} fill='none' />
+            default:
+                return <Star width={iconSize} height={iconSize} x={offset} y={offset} fill={isDarkText ? '#0B1220' : '#FFFFFF'} stroke='none' />
+        }
+    }
+
+    return (
+        <g transform={`translate(${x}, ${y}) rotate(${rotateDeg})`}>
+            {isBolt && (
+                <circle cx='0' cy='0' r='16.5' fill='#FFFFFF' />
+            )}
+            {renderGlyph()}
+        </g>
+    )
 }
 
 export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3DProps>(
@@ -110,7 +164,6 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
         const rafRef = useRef<number | null>(null)
         const handoffTimerRef = useRef<number | null>(null)
 
-        const [activeSlice, setActiveSlice] = useState<number | null>(null)
         const [winSlice, setWinSlice] = useState<number | null>(null)
 
         useEffect(() => {
@@ -132,26 +185,23 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                         const targetSlice = safeSlices[clampedIdx] ?? safeSlices[0]
 
                         setWinSlice(null)
-                        setActiveSlice(null)
                         onActiveSliceChange?.(null)
 
                         const startRot = rotationRef.current
                         const currentMod = ((startRot % 360) + 360) % 360
 
                         // Slice i is centered at (i * sliceDeg - 90)deg when rot = 0 (index 0 at 12 o'clock).
-                        // Target rotation puts slice i cleanly under the top (12 o'clock) pointer.
                         const targetMod = (360 - clampedIdx * sliceDeg) % 360
                         let delta = targetMod - currentMod
                         if (delta < 0) delta += 360
 
-                        // Instant settle when prefers-reduced-motion is active (no spin animation)
+                        // Respect prefers-reduced-motion: instant settle, no spin animation
                         if (prefersReducedMotion) {
                             const finalRot = startRot + delta
                             rotationRef.current = finalRot
                             if (wheelDiscRef.current) {
                                 wheelDiscRef.current.style.transform = `rotate3d(0, 0, 1, ${finalRot.toFixed(3)}deg)`
                             }
-                            setActiveSlice(clampedIdx)
                             setWinSlice(clampedIdx)
                             onActiveSliceChange?.(targetSlice)
                             onSpinStateChange?.(false)
@@ -166,9 +216,9 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                         const jitter = (Math.random() - 0.5) * 2 * maxJitter
                         const fullTurns = isBigWin ? 7 : 6
                         const totalDelta = fullTurns * 360 + delta + jitter
-                        const overshootDeg = 2.6
+                        const overshootDeg = 2.5
 
-                        const durationMs = isBigWin ? 6400 : 5400
+                        const durationMs = isBigWin ? 5900 : 5200
                         const t0 = performance.now()
                         let lastNow = t0
                         let lastPegIndex = Math.floor((startRot + sliceDeg / 2) / sliceDeg)
@@ -180,8 +230,8 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             lastNow = now
 
                             const rawT = Math.min(1, (now - t0) / durationMs)
-                            // Fast launch with long, weighted roulette ease-out + subtle mechanical overshoot & settle
-                            const power = isBigWin ? 4.4 : 4.05
+                            // Fast start, 5-6s ease-out deceleration, slight overshoot and settle
+                            const power = isBigWin ? 4.3 : 3.95
                             const baseEased = 1 - Math.pow(1 - rawT, power)
                             let overshootOffset = 0
                             if (rawT > 0.78 && rawT < 1) {
@@ -199,27 +249,26 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             const degPerSec = Math.abs(rot - prevRot) / dt
                             const speedRatio = Math.min(1, degPerSec / 1100)
 
-                            // Detect divider peg passing under 12 o'clock pointer
+                            // Crossing a segment separator triggers peg-tick SFX & pointer flick
                             const pegIndex = Math.floor((rot + sliceDeg / 2) / sliceDeg)
                             if (pegIndex !== lastPegIndex) {
                                 const dir = pegIndex > lastPegIndex ? 1 : -1
                                 lastPegIndex = pegIndex
                                 const kickDeg = rawT > 0.8 ? 16 : 10 + speedRatio * 14
-                                flapAngle = Math.max(-28, Math.min(28, flapAngle - dir * kickDeg))
-                                flapVel = -dir * (280 + speedRatio * 420)
+                                flapAngle = Math.max(-26, Math.min(26, flapAngle - dir * kickDeg))
+                                flapVel = -dir * (260 + speedRatio * 380)
 
                                 soundEngine.playTick(speedRatio)
                                 if (rawT > 0.65) {
-                                    soundEngine.vibrate(12)
+                                    soundEngine.vibrate(10)
                                 }
 
                                 const norm = ((rot % 360) + 360) % 360
                                 const idxUnder = Math.round(((360 - norm) % 360) / sliceDeg) % sliceCount
-                                setActiveSlice(idxUnder)
                                 onActiveSliceChange?.(safeSlices[idxUnder] ?? null)
                             }
 
-                            // Spring-damper for the 12 o'clock gold pointer
+                            // Spring-damper settle for the 12 o'clock pointer
                             const stiffness = 360
                             const damping = 18
                             flapVel += (-stiffness * flapAngle - damping * flapVel) * dt
@@ -239,11 +288,9 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                 if (pointerRef.current) {
                                     pointerRef.current.style.transform = 'translateX(-50%) rotate(0deg)'
                                 }
-                                setActiveSlice(clampedIdx)
                                 setWinSlice(clampedIdx)
                                 onActiveSliceChange?.(targetSlice)
 
-                                // Let winning segment highlight + gold light sweep register cleanly before showcase card
                                 handoffTimerRef.current = window.setTimeout(() => {
                                     onSpinStateChange?.(false)
                                     resolve()
@@ -258,408 +305,350 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
             [safeSlices, sliceCount, sliceDeg, onSpinStateChange, onActiveSliceChange, prefersReducedMotion]
         )
 
-        const rimStuds = useMemo(() => {
-            return Array.from({ length: 24 }).map((_, i) => {
-                const angle = (i * 360) / 24 - 90
-                const rad = (angle * Math.PI) / 180
-                const x = 200 + 188.5 * Math.cos(rad)
-                const y = 200 + 188.5 * Math.sin(rad)
-                const isCardinal = i % 6 === 0
-                return { x, y, isCardinal }
-            })
-        }, [])
-
         const isCooldownLocked = !canSpin && !isSpinning && !isOffline
 
         return (
-            <div className='relative flex items-center justify-center py-6 select-none w-full'>
-                {/* Soft grounded drop shadow */}
+            <div className='relative flex flex-col items-center justify-center pt-5 pb-3 select-none w-full'>
+                {/* Soft radial blue spotlight behind wheel */}
                 <div
                     aria-hidden='true'
-                    className='pointer-events-none absolute w-[300px] h-[300px] sm:w-[390px] sm:h-[390px] rounded-full z-0'
+                    className='pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] sm:w-[540px] sm:h-[540px] rounded-full z-0'
                     style={{
-                        transform: 'translateY(16px)',
-                        background: 'radial-gradient(circle, rgba(0,0,0,0.78) 48%, rgba(0,0,0,0.3) 72%, transparent 100%)',
-                        filter: 'blur(16px)',
+                        background:
+                            'radial-gradient(circle, rgba(2,132,199,0.22) 0%, rgba(11,27,58,0.12) 44%, transparent 72%)',
                     }}
                 />
 
-                {/* Main Luxury Wheel Assembly */}
+                {/* Wheel + Physical Stand Wrapper */}
                 <div
-                    className={`relative z-10 w-[316px] h-[316px] sm:w-[420px] sm:h-[420px] shrink-0 rounded-full transition-[filter,opacity] duration-300 motion-reduce:transition-none ${
+                    className={`relative z-10 flex flex-col items-center transition-[filter,opacity] duration-300 motion-reduce:transition-none ${
                         isOffline
                             ? 'opacity-50 saturate-50'
                             : isCooldownLocked
-                                ? 'saturate-[0.6] brightness-[0.88]'
+                                ? 'saturate-[0.65] brightness-[0.9]'
                                 : 'opacity-100'
                     }`}
-                    style={{
-                        boxShadow: '0 24px 56px rgba(0,0,0,0.82), 0 4px 14px rgba(0,0,0,0.6)',
-                    }}
                 >
-                    {/* Layer 1A: Static Brushed-Gold Outer Bezel & Inner Dark Ring */}
-                    <svg
-                        viewBox='0 0 400 400'
-                        width='100%'
-                        height='100%'
-                        className='absolute inset-0 block w-full h-full z-[1]'
-                        aria-hidden='true'
-                    >
-                        <defs>
-                            <linearGradient id='vtxOuterGoldRim' x1='15%' y1='5%' x2='85%' y2='95%'>
-                                <stop offset='0%' stopColor='#F8DF9D' />
-                                <stop offset='25%' stopColor='#D4A74A' />
-                                <stop offset='52%' stopColor='#7C581D' />
-                                <stop offset='78%' stopColor='#E5BE66' />
-                                <stop offset='100%' stopColor='#6B4A14' />
-                            </linearGradient>
-                            <linearGradient id='vtxRimBevelInner' x1='85%' y1='95%' x2='15%' y2='5%'>
-                                <stop offset='0%' stopColor='#F5D88B' stopOpacity='0.75' />
-                                <stop offset='50%' stopColor='#6F4E18' stopOpacity='0.9' />
-                                <stop offset='100%' stopColor='#C6963D' stopOpacity='0.85' />
-                            </linearGradient>
-                            <radialGradient id='vtxRimStudGold' cx='32%' cy='28%' r='70%'>
-                                <stop offset='0%' stopColor='#FFFBEB' />
-                                <stop offset='45%' stopColor='#E5BE66' />
-                                <stop offset='100%' stopColor='#6B4A14' />
-                            </radialGradient>
-                        </defs>
-
-                        {/* Thick brushed-gold outer rim */}
-                        <circle cx='200' cy='200' r='199' fill='url(#vtxOuterGoldRim)' />
-                        {/* Subtle top-left bevel highlight & bottom-right recess */}
-                        <circle
-                            cx='200'
-                            cy='200'
-                            r='195.5'
-                            fill='none'
-                            stroke='rgba(255,255,255,0.28)'
-                            strokeWidth='1'
-                        />
-                        <circle
-                            cx='200'
-                            cy='200'
-                            r='188.5'
-                            fill='none'
-                            stroke='url(#vtxRimBevelInner)'
-                            strokeWidth='11'
-                        />
-                        {/* Dark inner ring separating rim from segments */}
-                        <circle cx='200' cy='200' r='181.5' fill='#07090F' stroke='#C6963D' strokeWidth='1.6' />
-                        <circle cx='200' cy='200' r='177.5' fill='#090D16' stroke='rgba(0,0,0,0.85)' strokeWidth='1.5' />
-
-                        {/* 24 Symmetrical Brushed-Gold Rim Studs */}
-                        {rimStuds.map((s, idx) => (
-                            <g key={idx}>
-                                <circle cx={s.x + 0.5} cy={s.y + 0.7} r={s.isCardinal ? 3.5 : 2.6} fill='rgba(0,0,0,0.5)' />
-                                <circle
-                                    cx={s.x}
-                                    cy={s.y}
-                                    r={s.isCardinal ? 3.2 : 2.3}
-                                    fill='url(#vtxRimStudGold)'
-                                    stroke='#4A320C'
-                                    strokeWidth='0.6'
-                                />
-                            </g>
-                        ))}
-                    </svg>
-
-                    {/* Layer 1B: GPU-Composited Rotating Wheel Disc */}
+                    {/* Main Circular Wheel (>= 460px on desktop) */}
                     <div
-                        ref={wheelDiscRef}
-                        className='absolute inset-0 z-[2] will-change-transform'
-                        style={{ transformOrigin: '50% 50%', transform: 'rotate3d(0, 0, 1, 0deg)' }}
+                        className='relative z-10 w-[312px] h-[312px] sm:w-[440px] sm:h-[440px] lg:w-[476px] lg:h-[476px] shrink-0 rounded-full'
+                        style={{
+                            boxShadow: '0 22px 48px rgba(0,0,0,0.68)',
+                        }}
                     >
-                        <svg viewBox='0 0 400 400' width='100%' height='100%' className='block w-full h-full'>
+                        {/* Layer 1A: Smooth Glossy Blue Rim (no studs, no bronze) */}
+                        <svg
+                            viewBox='0 0 480 480'
+                            width='100%'
+                            height='100%'
+                            className='absolute inset-0 block w-full h-full z-[1]'
+                            aria-hidden='true'
+                        >
                             <defs>
-                                <linearGradient id='vtxJackpotGold' x1='0%' y1='0%' x2='100%' y2='100%'>
-                                    <stop offset='0%' stopColor='#F8DF9D' />
-                                    <stop offset='45%' stopColor='#D9A844' />
-                                    <stop offset='100%' stopColor='#9E6E1E' />
+                                <linearGradient id='vtxBlueRim' x1='12%' y1='6%' x2='88%' y2='94%'>
+                                    <stop offset='0%' stopColor='#38BDF8' />
+                                    <stop offset='28%' stopColor='#0284C7' />
+                                    <stop offset='68%' stopColor='#0369A1' />
+                                    <stop offset='100%' stopColor='#0B2E5C' />
                                 </linearGradient>
-                                <linearGradient id='vtxGoldDivider' x1='0%' y1='0%' x2='100%' y2='100%'>
-                                    <stop offset='0%' stopColor='#E5BE66' stopOpacity='0.75' />
-                                    <stop offset='100%' stopColor='#8D6420' stopOpacity='0.6' />
+                                <linearGradient id='vtxRimHighlight' x1='0%' y1='0%' x2='100%' y2='100%'>
+                                    <stop offset='0%' stopColor='#BAE6FD' stopOpacity='0.75' />
+                                    <stop offset='40%' stopColor='#FFFFFF' stopOpacity='0.12' />
+                                    <stop offset='100%' stopColor='#0284C7' stopOpacity='0' />
                                 </linearGradient>
-                                <linearGradient id='vtxWinSweep' x1='0%' y1='0%' x2='100%' y2='100%'>
-                                    <stop offset='0%' stopColor='#F8DF9D' stopOpacity='0.34' />
-                                    <stop offset='50%' stopColor='#E5BE66' stopOpacity='0.14' />
-                                    <stop offset='100%' stopColor='#F8DF9D' stopOpacity='0.28' />
-                                </linearGradient>
-                                <radialGradient id='vtxPegGold' cx='32%' cy='28%' r='70%'>
-                                    <stop offset='0%' stopColor='#FFFBEB' />
-                                    <stop offset='45%' stopColor='#E5BE66' />
-                                    <stop offset='100%' stopColor='#6B4A14' />
-                                </radialGradient>
                             </defs>
 
-                            {safeSlices.map((slice, idx) => {
-                                // Index 0 starts centered at -90deg (12 o'clock)
-                                const midDeg = idx * sliceDeg - 90
-                                const startDeg = midDeg - sliceDeg / 2
-                                const endDeg = midDeg + sliceDeg / 2
-                                const normMid = ((midDeg % 360) + 360) % 360
-                                const flipText = normMid > 90 && normMid < 270
+                            {/* Thick smooth outer blue rim */}
+                            <circle cx='240' cy='240' r='237' fill='url(#vtxBlueRim)' />
+                            {/* Subtle top-left glossy highlight arc */}
+                            <path
+                                d='M 46 140 A 222 222 0 0 1 390 78'
+                                fill='none'
+                                stroke='url(#vtxRimHighlight)'
+                                strokeWidth='4'
+                                strokeLinecap='round'
+                            />
+                            {/* Clean inner recessed lip */}
+                            <circle cx='240' cy='240' r='211' fill='#071226' />
+                        </svg>
 
-                                const isMythic = slice.rarity === 'mythic'
-                                const isLegend = slice.rarity === 'legendary'
-                                const isWin = winSlice === idx
-                                const hasWin = winSlice !== null
-                                const isDimmed = hasWin && !isWin
+                        {/* Layer 1B: GPU-Composited Rotating Flat Segment Disc */}
+                        <div
+                            ref={wheelDiscRef}
+                            className='absolute inset-0 z-[2] will-change-transform'
+                            style={{ transformOrigin: '50% 50%', transform: 'rotate3d(0, 0, 1, 0deg)' }}
+                        >
+                            <svg viewBox='0 0 480 480' width='100%' height='100%' className='block w-full h-full'>
+                                {safeSlices.map((slice, idx) => {
+                                    // Index 0 (8K Jackpot) centered at 12 o'clock (-90deg)
+                                    const midDeg = idx * sliceDeg - 90
+                                    const startDeg = midDeg - sliceDeg / 2
+                                    const endDeg = midDeg + sliceDeg / 2
+                                    const normMid = ((midDeg % 360) + 360) % 360
+                                    const flipText = normMid > 90 && normMid < 270
 
-                                const pegRad = (startDeg * Math.PI) / 180
-                                const px = 200 + 172 * Math.cos(pegRad)
-                                const py = 200 + 172 * Math.sin(pegRad)
+                                    const isJackpot = slice.rarity === 'mythic'
+                                    const isAltBlue = idx % 2 === 0
+                                    const isWin = winSlice === idx
+                                    const hasWin = winSlice !== null
+                                    const isDimmed = hasWin && !isWin
 
-                                // Two alternating matte black/navy tones; polished gold only for Mythic Jackpot
-                                const wedgeFill = isMythic
-                                    ? 'url(#vtxJackpotGold)'
-                                    : idx % 2 === 0
-                                        ? '#0D1017'
-                                        : '#151C2B'
+                                    const sliceFill = isJackpot
+                                        ? SLICE_JACKPOT_GOLD
+                                        : isAltBlue
+                                            ? SLICE_BLUE
+                                            : SLICE_NAVY
 
-                                const labelLen = slice.short_label.length
-                                const fontSize = isMythic ? 17 : isLegend ? 15 : labelLen >= 5 ? 11.5 : 13.5
-                                const textRadius = 114
-                                const gemColor = getRarityGemColor(slice.rarity)
+                                    const labelLen = slice.short_label.length
+                                    const fontSize = isJackpot ? 24 : labelLen >= 6 ? 16.5 : labelLen >= 5 ? 17.5 : 20
+                                    const textRadius = 158
+                                    const iconRadius = 104
+                                    const rarityColor = getRarityIndicatorColor(slice.rarity)
 
-                                return (
-                                    <g
-                                        key={`${slice.key}-${idx}`}
-                                        style={{
-                                            opacity: isDimmed ? 0.42 : 1,
-                                            transition: prefersReducedMotion ? 'none' : 'opacity 280ms ease',
-                                        }}
-                                    >
-                                        {/* Base Segment */}
-                                        <path
-                                            d={wedgePath(200, 200, 177, startDeg, endDeg)}
-                                            fill={wedgeFill}
-                                            stroke='url(#vtxGoldDivider)'
-                                            strokeWidth={isMythic ? 1.5 : 1.0}
-                                        />
-
-                                        {/* Subtle inner-edge rarity arc */}
-                                        {!isMythic && (
+                                    return (
+                                        <g
+                                            key={`${slice.key}-${idx}`}
+                                            style={{
+                                                opacity: isDimmed ? 0.36 : 1,
+                                                transition: prefersReducedMotion ? 'none' : 'opacity 280ms ease',
+                                            }}
+                                        >
+                                            {/* Flat full-slice fill + crisp separator */}
                                             <path
-                                                d={arcBandPath(200, 200, 68, 64.5, startDeg + 1.4, endDeg - 1.4)}
-                                                fill={gemColor}
-                                                opacity={isWin ? 1 : 0.78}
-                                            />
-                                        )}
-
-                                        {/* Winning segment warm gold highlight */}
-                                        {isWin && (
-                                            <path
-                                                d={wedgePath(200, 200, 176.5, startDeg + 0.6, endDeg - 0.6)}
-                                                fill={isMythic ? 'rgba(255,255,255,0.22)' : 'url(#vtxWinSweep)'}
-                                                stroke='#F8DF9D'
+                                                d={wedgePath(240, 240, 209, startDeg, endDeg)}
+                                                fill={sliceFill}
+                                                stroke='#071226'
                                                 strokeWidth='1.8'
-                                                pointerEvents='none'
                                             />
-                                        )}
 
-                                        {/* Radial Typography (strictly outward/upright, never mirrored or upside-down) */}
-                                        <g transform={`translate(200, 200) rotate(${midDeg})`}>
-                                            <text
-                                                x={textRadius}
-                                                y='0.5'
-                                                transform={flipText ? `rotate(180 ${textRadius} 0)` : undefined}
-                                                textAnchor='middle'
-                                                dominantBaseline='central'
-                                                fill={isMythic ? '#090D16' : '#F5EFE0'}
-                                                stroke={isMythic ? 'none' : 'rgba(0,0,0,0.65)'}
-                                                strokeWidth={isMythic ? 0 : 2.2}
-                                                paintOrder='stroke'
-                                                fontSize={fontSize}
-                                                fontWeight={isMythic ? '700' : '600'}
-                                                letterSpacing={labelLen >= 5 ? '0.02em' : '0.05em'}
-                                                style={{
-                                                    fontFamily: '"Geist", "DM Sans", ui-sans-serif, system-ui, sans-serif',
-                                                    fontVariantNumeric: 'tabular-nums',
-                                                }}
-                                            >
-                                                {slice.short_label}
-                                            </text>
-
-                                            {/* Small colored gem near outer rim */}
-                                            {isMythic ? (
-                                                <polygon
-                                                    points='155,-4.5 159.5,0 155,4.5 150.5,0'
-                                                    fill='#090D16'
-                                                />
-                                            ) : isLegend ? (
-                                                <polygon
-                                                    points='155,-4.2 159.2,0 155,4.2 150.8,0'
-                                                    fill='#E5BE66'
-                                                    stroke='#090D16'
-                                                    strokeWidth='0.8'
-                                                />
-                                            ) : (
-                                                <circle
-                                                    cx='155'
-                                                    cy='0'
-                                                    r='2.6'
-                                                    fill={gemColor}
-                                                    stroke='rgba(9,13,22,0.85)'
-                                                    strokeWidth='0.75'
+                                            {/* Thin inner-edge rarity arc (no whole-slice recoloring) */}
+                                            {!isJackpot && (
+                                                <path
+                                                    d={arcBandPath(240, 240, 62, 56, startDeg + 1.2, endDeg - 1.2)}
+                                                    fill={rarityColor}
+                                                    opacity='0.95'
                                                 />
                                             )}
+
+                                            {/* Winning segment gentle highlight pulse */}
+                                            {isWin && (
+                                                <motion.path
+                                                    d={wedgePath(240, 240, 208.5, startDeg + 0.5, endDeg - 0.5)}
+                                                    fill='rgba(255,255,255,0.2)'
+                                                    stroke='#FFFFFF'
+                                                    strokeWidth='2'
+                                                    initial={{ opacity: 0.4 }}
+                                                    animate={
+                                                        prefersReducedMotion
+                                                            ? { opacity: 0.7 }
+                                                            : { opacity: [0.35, 0.95, 0.35] }
+                                                    }
+                                                    transition={{ repeat: Infinity, duration: 1.1, ease: 'easeInOut' }}
+                                                />
+                                            )}
+
+                                            {/* Radial Icon + Bold Outer Label (always upright, never mirrored/upside-down) */}
+                                            <g transform={`translate(240, 240) rotate(${midDeg})`}>
+                                                <SliceIcon
+                                                    slice={slice}
+                                                    x={iconRadius}
+                                                    y={0}
+                                                    isDarkText={isJackpot}
+                                                    isAltBlue={isAltBlue}
+                                                    rotateDeg={flipText ? 180 : 0}
+                                                />
+
+                                                <text
+                                                    x={textRadius}
+                                                    y='0.5'
+                                                    transform={flipText ? `rotate(180 ${textRadius} 0)` : undefined}
+                                                    textAnchor='middle'
+                                                    dominantBaseline='central'
+                                                    fill={isJackpot ? '#0B1220' : '#FFFFFF'}
+                                                    fontSize={fontSize}
+                                                    fontWeight='800'
+                                                    letterSpacing={labelLen >= 5 ? '-0.02em' : '0.02em'}
+                                                    style={{
+                                                        fontFamily: '"Geist", "DM Sans", ui-sans-serif, system-ui, sans-serif',
+                                                        fontVariantNumeric: 'tabular-nums',
+                                                        filter: isJackpot ? 'none' : 'drop-shadow(0 1px 1px rgba(0,0,0,0.35))',
+                                                    }}
+                                                >
+                                                    {slice.short_label}
+                                                </text>
+
+                                                {/* Small outer rarity dot */}
+                                                {!isJackpot && (
+                                                    <circle
+                                                        cx='196'
+                                                        cy='0'
+                                                        r='3.6'
+                                                        fill={rarityColor}
+                                                        stroke='#071226'
+                                                        strokeWidth='1'
+                                                    />
+                                                )}
+                                            </g>
                                         </g>
+                                    )
+                                })}
+                            </svg>
+                        </div>
 
-                                        {/* Metallic Gold Divider Peg */}
-                                        <circle cx={px + 0.6} cy={py + 0.8} r='3.6' fill='rgba(0,0,0,0.6)' />
-                                        <circle cx={px} cy={py} r='3.1' fill='url(#vtxPegGold)' stroke='#090D16' strokeWidth='0.9' />
-                                    </g>
-                                )
-                            })}
+                        {/* Layer 1C: Subtle inner rim shadow + clean top-left lens bevel (no neon) */}
+                        <svg
+                            viewBox='0 0 480 480'
+                            width='100%'
+                            height='100%'
+                            className='pointer-events-none absolute inset-0 block w-full h-full z-[3]'
+                            aria-hidden='true'
+                        >
+                            <defs>
+                                <radialGradient id='vtxWheelInnerShadow' cx='50%' cy='50%' r='50%'>
+                                    <stop offset='88%' stopColor='rgba(0,0,0,0)' />
+                                    <stop offset='100%' stopColor='rgba(4,9,20,0.42)' />
+                                </radialGradient>
+                            </defs>
+                            <circle cx='240' cy='240' r='210' fill='url(#vtxWheelInnerShadow)' />
                         </svg>
-                    </div>
 
-                    {/* Layer 1C: Soft Top-Down Spotlight, Gentle Vignette & Faint Glass Reflection */}
-                    <svg
-                        viewBox='0 0 400 400'
-                        width='100%'
-                        height='100%'
-                        className='pointer-events-none absolute inset-0 block w-full h-full z-[3]'
-                        aria-hidden='true'
-                    >
-                        <defs>
-                            <radialGradient id='vtxTopSpotlight' cx='50%' cy='16%' r='65%'>
-                                <stop offset='0%' stopColor='#FFFFFF' stopOpacity='0.11' />
-                                <stop offset='55%' stopColor='#FFFFFF' stopOpacity='0.02' />
-                                <stop offset='100%' stopColor='#FFFFFF' stopOpacity='0' />
-                            </radialGradient>
-                            <radialGradient id='vtxGentleVignette' cx='50%' cy='50%' r='50%'>
-                                <stop offset='28%' stopColor='rgba(0,0,0,0.38)' />
-                                <stop offset='42%' stopColor='rgba(0,0,0,0)' />
-                                <stop offset='86%' stopColor='rgba(0,0,0,0)' />
-                                <stop offset='100%' stopColor='rgba(0,0,0,0.38)' />
-                            </radialGradient>
-                            <linearGradient id='vtxGlassSweep' x1='15%' y1='0%' x2='75%' y2='65%'>
-                                <stop offset='0%' stopColor='#FFFFFF' stopOpacity='0.09' />
-                                <stop offset='42%' stopColor='#FFFFFF' stopOpacity='0.02' />
-                                <stop offset='100%' stopColor='#FFFFFF' stopOpacity='0' />
-                            </linearGradient>
-                        </defs>
-
-                        <circle cx='200' cy='200' r='177' fill='url(#vtxTopSpotlight)' />
-                        <circle cx='200' cy='200' r='177' fill='url(#vtxGentleVignette)' />
-                        <path d='M 44 134 A 174 174 0 0 1 356 134 Q 200 182 44 134 Z' fill='url(#vtxGlassSweep)' />
-                    </svg>
-
-                    {/* Layer 1D: Metallic Dark-Glass Center Hub with Gold Ring */}
-                    <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center'>
-                        <div className='rounded-full p-[3px] bg-gradient-to-b from-[#F8DF9D] via-[#C6963D] to-[#6B4A14] shadow-[0_10px_28px_rgba(0,0,0,0.85)]'>
+                        {/* Layer 1D: Round Gold Coin-Style Center Hub with Embossed Vertex "V" */}
+                        <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center'>
                             <motion.button
                                 type='button'
                                 onClick={onSpinClick}
                                 disabled={!canSpin || isSpinning}
-                                aria-label={isSpinning ? 'Wheel spinning' : canSpin ? 'Spin the Daily Wheel' : 'Daily Wheel locked'}
-                                whileTap={canSpin && !isSpinning && !prefersReducedMotion ? { scale: 0.96 } : undefined}
+                                aria-label={
+                                    isSpinning
+                                        ? 'Wheel spinning'
+                                        : canSpin
+                                            ? 'Spin the Daily Wheel'
+                                            : 'Daily Wheel locked'
+                                }
+                                whileTap={canSpin && !isSpinning && !prefersReducedMotion ? { scale: 0.95 } : undefined}
                                 animate={
                                     canSpin && !isSpinning && !prefersReducedMotion
-                                        ? { boxShadow: ['0 0 0 0 rgba(229,190,102,0)', '0 0 0 6px rgba(229,190,102,0.16)', '0 0 0 0 rgba(229,190,102,0)'] }
+                                        ? {
+                                              boxShadow: [
+                                                  '0 8px 22px rgba(0,0,0,0.55), 0 0 0 0 rgba(234,179,8,0)',
+                                                  '0 8px 22px rgba(0,0,0,0.55), 0 0 0 7px rgba(234,179,8,0.2)',
+                                                  '0 8px 22px rgba(0,0,0,0.55), 0 0 0 0 rgba(234,179,8,0)',
+                                              ],
+                                          }
                                         : undefined
                                 }
                                 transition={
                                     canSpin && !isSpinning && !prefersReducedMotion
-                                        ? { repeat: Infinity, duration: 1.8, repeatDelay: 2.6, ease: 'easeInOut' }
+                                        ? { repeat: Infinity, duration: 1.9, repeatDelay: 2.2, ease: 'easeInOut' }
                                         : { duration: 0.15 }
                                 }
-                                className={`pointer-events-auto relative w-[86px] h-[86px] sm:w-[104px] sm:h-[104px] rounded-full flex flex-col items-center justify-center border border-white/10 transition-[opacity,filter] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BE66] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090D16] ${
+                                className={`pointer-events-auto relative w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] lg:w-[112px] lg:h-[112px] rounded-full flex flex-col items-center justify-center border-2 border-[#FEF08A]/70 transition-[opacity,filter] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1B3A] ${
                                     canSpin && !isSpinning ? 'cursor-pointer' : 'cursor-not-allowed'
-                                } ${isCooldownLocked || isOffline ? 'opacity-70' : 'opacity-100'}`}
+                                } ${isCooldownLocked || isOffline ? 'grayscale-[0.35] brightness-[0.72]' : ''}`}
                                 style={{
                                     background:
-                                        'radial-gradient(circle at 34% 24%, rgba(38,46,64,0.96) 0%, rgba(14,18,28,0.98) 58%, rgba(7,9,15,1) 100%)',
-                                    boxShadow:
-                                        'inset 0 1px 4px rgba(255,255,255,0.16), inset 0 -6px 12px rgba(0,0,0,0.85)',
+                                        'linear-gradient(145deg, #FEF08A 0%, #E5B946 42%, #B5821A 82%, #8C6111 100%)',
+                                    boxShadow: '0 8px 22px rgba(0,0,0,0.55), inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -3px 6px rgba(92,58,6,0.5)',
                                 }}
                             >
-                                {/* Inner gold hairline bezel */}
+                                {/* Inner coin bevel ring */}
                                 <span
                                     aria-hidden='true'
-                                    className='pointer-events-none absolute inset-[6px] rounded-full border border-[#C6963D]/35'
+                                    className='pointer-events-none absolute inset-[6px] rounded-full border border-[#7A510A]/45'
                                 />
                                 {isCooldownLocked ? (
-                                    <div className='relative z-10 flex flex-col items-center gap-1'>
-                                        <Lock className='w-4 h-4 text-accent-600' aria-hidden='true' />
-                                        <span className='text-[10px] font-medium uppercase tracking-[0.22em] text-accent-600'>
-                                            SPIN
-                                        </span>
+                                    <div className='relative z-10 flex flex-col items-center gap-0.5 text-[#3B2604]'>
+                                        <Lock className='w-5 h-5' aria-hidden='true' />
+                                        <span className='text-[9px] font-bold uppercase tracking-[0.18em]'>LOCKED</span>
                                     </div>
                                 ) : (
-                                    <div className='relative z-10 flex flex-col items-center'>
-                                        <span
-                                            className={`text-xs sm:text-sm font-semibold uppercase tracking-[0.26em] pl-[0.26em] ${
-                                                isSpinning ? 'text-accent-600' : 'text-[#F5EFE0]'
-                                            }`}
+                                    <div className='relative z-10 flex flex-col items-center gap-0.5'>
+                                        <svg
+                                            viewBox='0 0 245.25 214.5'
+                                            className='w-6 h-5 sm:w-7 sm:h-6 text-[#3B2604]'
+                                            fill='currentColor'
+                                            aria-hidden='true'
                                         >
-                                            SPIN
+                                            <path d={VERTEX_LOGO_PATH} />
+                                        </svg>
+                                        <span className='text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.2em] pl-[0.2em] text-[#2A1A03]'>
+                                            {isSpinning ? '···' : twoXActive ? '2× SPIN' : 'SPIN'}
                                         </span>
-                                        {twoXActive && !isSpinning && (
-                                            <span className='text-[9px] font-medium uppercase tracking-[0.18em] text-[#E5BE66] mt-0.5'>
-                                                2&times;
-                                            </span>
-                                        )}
                                     </div>
                                 )}
                             </motion.button>
                         </div>
-                    </div>
 
-                    {/* Layer 1E: Slim, Sharp Gold Pointer Mounted at Top (12 o'clock) */}
-                    <div
-                        ref={pointerRef}
-                        aria-hidden='true'
-                        className='pointer-events-none absolute -top-[14px] left-1/2 z-30'
-                        style={{
-                            transform: 'translateX(-50%) rotate(0deg)',
-                            transformOrigin: '50% 24%',
-                        }}
-                    >
-                        <svg
-                            width='28'
-                            height='44'
-                            viewBox='0 0 28 44'
-                            className='block overflow-visible'
+                        {/* Layer 1E: Small Polished Gold Triangle Pointer at 12 o'clock */}
+                        <div
+                            ref={pointerRef}
+                            aria-hidden='true'
+                            className='pointer-events-none absolute -top-[12px] left-1/2 z-30'
                             style={{
-                                filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.75))',
+                                transform: 'translateX(-50%) rotate(0deg)',
+                                transformOrigin: '50% 20%',
                             }}
                         >
-                            <defs>
-                                <linearGradient id='vtxPointerLeft' x1='0%' y1='0%' x2='100%' y2='100%'>
-                                    <stop offset='0%' stopColor='#FFFBEB' />
-                                    <stop offset='50%' stopColor='#E5BE66' />
-                                    <stop offset='100%' stopColor='#9E6E1E' />
-                                </linearGradient>
-                                <linearGradient id='vtxPointerRight' x1='100%' y1='0%' x2='0%' y2='100%'>
-                                    <stop offset='0%' stopColor='#C6963D' />
-                                    <stop offset='100%' stopColor='#5C3D10' />
-                                </linearGradient>
-                                <radialGradient id='vtxPointerPivot' cx='35%' cy='30%' r='70%'>
-                                    <stop offset='0%' stopColor='#FFFBEB' />
-                                    <stop offset='50%' stopColor='#C6963D' />
-                                    <stop offset='100%' stopColor='#4A320C' />
-                                </radialGradient>
-                            </defs>
-                            {/* Slim faceted gold needle */}
-                            <polygon points='14,42 6,10 14,5' fill='url(#vtxPointerLeft)' />
-                            <polygon points='14,42 14,5 22,10' fill='url(#vtxPointerRight)' />
-                            <polygon
-                                points='14,42 6,10 14,5 22,10'
-                                fill='none'
-                                stroke='rgba(255,251,235,0.45)'
-                                strokeWidth='0.8'
-                                strokeLinejoin='round'
-                            />
-                            {/* Pivot cap */}
-                            <circle cx='14' cy='11' r='6' fill='#090D16' stroke='#C6963D' strokeWidth='1.3' />
-                            <circle cx='14' cy='11' r='3.2' fill='url(#vtxPointerPivot)' />
-                        </svg>
+                            <svg
+                                width='36'
+                                height='34'
+                                viewBox='0 0 36 34'
+                                className='block overflow-visible'
+                                style={{ filter: 'drop-shadow(0 5px 8px rgba(0,0,0,0.65))' }}
+                            >
+                                <defs>
+                                    <linearGradient id='vtxPointerGoldL' x1='0%' y1='0%' x2='100%' y2='100%'>
+                                        <stop offset='0%' stopColor='#FEF9C3' />
+                                        <stop offset='55%' stopColor='#EAB308' />
+                                        <stop offset='100%' stopColor='#9A6B12' />
+                                    </linearGradient>
+                                    <linearGradient id='vtxPointerGoldR' x1='100%' y1='0%' x2='0%' y2='100%'>
+                                        <stop offset='0%' stopColor='#D9A126' />
+                                        <stop offset='100%' stopColor='#6B4608' />
+                                    </linearGradient>
+                                </defs>
+                                {/* Flat polished triangle arrowhead */}
+                                <polygon points='18,32 3,4 18,4' fill='url(#vtxPointerGoldL)' />
+                                <polygon points='18,32 18,4 33,4' fill='url(#vtxPointerGoldR)' />
+                                <polygon
+                                    points='18,32 3,4 33,4'
+                                    fill='none'
+                                    stroke='rgba(255,251,235,0.55)'
+                                    strokeWidth='1'
+                                    strokeLinejoin='round'
+                                />
+                            </svg>
+                        </div>
                     </div>
+
+                    {/* Physical Wheel Stand / Base */}
+                    <svg
+                        viewBox='0 0 260 36'
+                        className='relative z-[5] -mt-5 w-[200px] sm:w-[250px] h-auto block'
+                        aria-hidden='true'
+                    >
+                        <defs>
+                            <linearGradient id='vtxStandBlue' x1='0%' y1='0%' x2='0%' y2='100%'>
+                                <stop offset='0%' stopColor='#0369A1' />
+                                <stop offset='100%' stopColor='#071633' />
+                            </linearGradient>
+                        </defs>
+                        <path d='M 44 0 L 216 0 L 232 22 L 28 22 Z' fill='url(#vtxStandBlue)' />
+                        <rect x='14' y='20' width='232' height='10' rx='5' fill='#0B2A59' />
+                        <rect x='18' y='21' width='224' height='2' rx='1' fill='rgba(56,189,248,0.35)' />
+                    </svg>
                 </div>
+
+                {/* Faint Floor Reflection & Ground Shadow */}
+                <div
+                    aria-hidden='true'
+                    className='pointer-events-none relative z-0 -mt-1 w-[260px] sm:w-[340px] h-6 rounded-full'
+                    style={{
+                        background:
+                            'radial-gradient(ellipse at center, rgba(2,132,199,0.22) 0%, rgba(0,0,0,0.55) 55%, transparent 100%)',
+                        filter: 'blur(6px)',
+                    }}
+                />
             </div>
         )
     }
