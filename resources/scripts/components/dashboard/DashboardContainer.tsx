@@ -8,6 +8,7 @@ import PromoBannersRow from '@/components/dashboard/PromoBannersRow'
 import QuickServicesGrid from '@/components/dashboard/QuickServicesGrid'
 import DashboardRewardsStrip from '@/components/rewards/DashboardRewardsStrip'
 import PageMaintenanceGuard from '@/components/elements/PageMaintenanceGuard'
+import { usePageVisibility } from '@/util/usePageVisibility'
 import { RocketLaunchIcon, EnvelopeIcon } from '@heroicons/react/24/outline'
 import { AlertTriangle, RotateCw } from 'lucide-react'
 import { Modal } from '@mantine/core'
@@ -142,6 +143,7 @@ const extractPrimaryIp = (srv: any): { ip: string; ipType: 'ipv4' | 'ipv6' | nul
 
 export const DashboardContainer: React.FC = () => {
     const user = useStoreState(state => state.user.data)
+    const { isHiddenFromCurrentUser } = usePageVisibility()
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
     const [deployModalOpen, setDeployModalOpen] = useState(false)
     const [servers, setServers] = useState<ServerItem[]>([])
@@ -507,9 +509,9 @@ export const DashboardContainer: React.FC = () => {
                     </div>
                 )}
 
-                <PromoBannersRow />
+                {!isHiddenFromCurrentUser('promo_banners') && <PromoBannersRow />}
 
-                <DashboardRewardsStrip />
+                {!isHiddenFromCurrentUser('rewards_strip') && <DashboardRewardsStrip />}
 
                 {urgentPreDeleteServer ? (
                     <div className='mb-6 p-4 rounded-2xl bg-rose-950/40 border border-rose-500/50 shadow-[0px_0px_50px_-10px_rgba(244,63,94,0.3)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-pulse'>

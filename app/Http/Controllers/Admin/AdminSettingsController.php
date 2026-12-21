@@ -3,6 +3,7 @@
 namespace Convoy\Http\Controllers\Admin;
 
 use Convoy\Http\Controllers\ApiController;
+use Convoy\Support\PageVisibility;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -174,6 +175,45 @@ class AdminSettingsController extends ApiController
         return response()->json([
             'success' => true,
             'message' => 'Page maintenance settings updated successfully.',
+            'data' => $updated,
+        ]);
+    }
+
+    public function getPageVisibilitySettings()
+    {
+        return response()->json([
+            'success' => true,
+            'data' => PageVisibility::all(),
+        ]);
+    }
+
+    public function updatePageVisibilitySettings(Request $request)
+    {
+        $payload = $request->validate([
+            'rewards' => 'nullable|boolean',
+            'event_2027' => 'nullable|boolean',
+            'earn' => 'nullable|boolean',
+            'billing' => 'nullable|boolean',
+            'sites' => 'nullable|boolean',
+            'reseller' => 'nullable|boolean',
+            'promo_banners' => 'nullable|boolean',
+            'rewards_strip' => 'nullable|boolean',
+        ]);
+
+        $updated = PageVisibility::update($payload);
+
+        try {
+            \Convoy\Facades\Activity::event('admin:page-visibility-update')
+                ->actor($request->user())
+                ->description("Admin updated page visibility settings")
+                ->property(['settings' => $updated])
+                ->withRequestMetadata()
+                ->log();
+        } catch (\Throwable $e) {}
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Page visibility settings updated successfully.',
             'data' => $updated,
         ]);
     }

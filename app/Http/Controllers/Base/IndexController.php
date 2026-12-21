@@ -4,6 +4,7 @@ namespace Convoy\Http\Controllers\Base;
 
 use Illuminate\View\View;
 use Convoy\Http\Controllers\Controller;
+use Convoy\Support\PageVisibility;
 use Illuminate\View\Factory as ViewFactory;
 
 class IndexController extends Controller
@@ -24,6 +25,7 @@ class IndexController extends Controller
         return $this->view->make('app', [
             'siteConfiguration' => [
                 'version' => config('app.version'),
+                'pageVisibility' => PageVisibility::all(),
             ],
         ]);
     }

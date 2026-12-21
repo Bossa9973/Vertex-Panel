@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom'
 import { CpuChipIcon, ServerIcon, CircleStackIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline'
 import { DiscordSvgIcon } from '@/components/elements/DiscordSvgIcon'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
+import { usePageVisibility } from '@/util/usePageVisibility'
 
 interface Props {
     onDeploy: () => void
 }
 
 const QuickServicesGrid = ({ onDeploy }: Props) => {
+    const { isHiddenFromCurrentUser } = usePageVisibility()
+    const hideEarn = isHiddenFromCurrentUser('earn')
     const cardClassName = 'bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 border border-white/[0.06] rounded-2xl p-5 shadow-[0px_0px_60px_-20px_rgba(9,0,255,0.2)] flex flex-col justify-between font-sans'
 
     return (
@@ -40,18 +43,20 @@ const QuickServicesGrid = ({ onDeploy }: Props) => {
                         <span>Join Discord Support</span>
                         <ArrowTopRightOnSquareIcon className='w-3.5 h-3.5 text-white/80' />
                     </a>
-                    <Link
-                        to='/earn'
-                        className='w-full py-1.5 px-3 rounded-xl bg-neutral-950/70 hover:bg-neutral-800/80 border border-neutral-800 text-gray-300 hover:text-white text-xs font-semibold flex items-center justify-between transition group/btn font-sans'
-                    >
-                        <span className='flex items-center gap-1.5'>
-                            <BoltSvgIcon className='w-3.5 h-3.5 text-amber-400' />
-                            <span>Earn Free Credits</span>
-                        </span>
-                        <span className='text-[10px] text-blue-400 group-hover/btn:translate-x-0.5 transition-transform font-mono font-bold'>
-                            Quests &rarr;
-                        </span>
-                    </Link>
+                    {!hideEarn && (
+                        <Link
+                            to='/earn'
+                            className='w-full py-1.5 px-3 rounded-xl bg-neutral-950/70 hover:bg-neutral-800/80 border border-neutral-800 text-gray-300 hover:text-white text-xs font-semibold flex items-center justify-between transition group/btn font-sans'
+                        >
+                            <span className='flex items-center gap-1.5'>
+                                <BoltSvgIcon className='w-3.5 h-3.5 text-amber-400' />
+                                <span>Earn Free Credits</span>
+                            </span>
+                            <span className='text-[10px] text-blue-400 group-hover/btn:translate-x-0.5 transition-transform font-mono font-bold'>
+                                Quests &rarr;
+                            </span>
+                        </Link>
+                    )}
                 </div>
             </div>
 

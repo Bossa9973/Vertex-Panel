@@ -8,16 +8,17 @@ use Illuminate\Support\Facades\Route;
 Route::get('/servers', [Client\IndexController::class, 'index']);
 Route::get('/announcement-status', [Client\IndexController::class, 'announcementStatus']);
 Route::get('/maintenance-status', [Client\IndexController::class, 'maintenanceStatus']);
+Route::get('/page-visibility', [Client\IndexController::class, 'pageVisibilityStatus']);
 Route::get('/terminal-mode', [Client\IndexController::class, 'terminalMode']);
 Route::get('/app-install-status', [Client\IndexController::class, 'appInstallStatus']);
 
 
-Route::prefix('/credits')->group(function () {
+Route::prefix('/credits')->middleware('page.visible:billing')->group(function () {
     Route::get('/', [Client\CreditsController::class, 'index']);
     Route::post('/topup', [Client\CreditsController::class, 'topup']);
 });
 
-Route::prefix('/earn')->group(function () {
+Route::prefix('/earn')->middleware('page.visible:earn')->group(function () {
     Route::get('/status', [Client\EarnBoltsController::class, 'status']);
     Route::post('/claim', [Client\EarnBoltsController::class, 'claimReward']);
     Route::post('/connect-discord', [Client\EarnBoltsController::class, 'connectDiscord']);
@@ -29,14 +30,14 @@ Route::prefix('/earn')->group(function () {
 |--------------------------------------------------------------------------
 */
 Route::prefix('/rewards')->group(function () {
-    Route::get('/wheel/status', [Client\RewardsController::class, 'wheelStatus']);
-    Route::post('/wheel/spin', [Client\RewardsController::class, 'spinWheel'])->middleware('throttle:12,1');
-    Route::get('/inventory', [Client\RewardsController::class, 'inventory']);
-    Route::post('/inventory/{id}/redeem', [Client\RewardsController::class, 'redeemItem'])->middleware('throttle:20,1');
-    Route::post('/admin/preview', [Client\RewardsController::class, 'adminPreview']);
+    Route::get('/wheel/status', [Client\RewardsController::class, 'wheelStatus'])->middleware('page.visible:rewards');
+    Route::post('/wheel/spin', [Client\RewardsController::class, 'spinWheel'])->middleware(['page.visible:rewards', 'throttle:12,1']);
+    Route::get('/inventory', [Client\RewardsController::class, 'inventory'])->middleware('page.visible:rewards,event_2027');
+    Route::post('/inventory/{id}/redeem', [Client\RewardsController::class, 'redeemItem'])->middleware(['page.visible:rewards,event_2027', 'throttle:20,1']);
+    Route::post('/admin/preview', [Client\RewardsController::class, 'adminPreview'])->middleware('page.visible:rewards,event_2027');
 });
 
-Route::prefix('/events/2027')->group(function () {
+Route::prefix('/events/2027')->middleware('page.visible:event_2027')->group(function () {
     Route::get('/status', [Client\RewardsController::class, 'adventStatus']);
     Route::post('/open/{day}', [Client\RewardsController::class, 'openAdventDay'])->middleware('throttle:15,1');
 });
@@ -46,7 +47,7 @@ Route::prefix('/events/2027')->group(function () {
 | Vertex Sites Addon (JSON-Editable Websites Hosted on Cloudflare)
 |--------------------------------------------------------------------------
 */
-Route::prefix('/sites')->group(function () {
+Route::prefix('/sites')->middleware('page.visible:sites')->group(function () {
     Route::get('/', [Client\SiteBuilderController::class, 'index']);
     Route::get('/check-slug', [Client\SiteBuilderController::class, 'checkSlug']);
     Route::post('/unlock-slot', [Client\SiteBuilderController::class, 'unlockSlot']);
@@ -169,7 +170,7 @@ Route::prefix('/servers/{server}')->middleware(
 | Reseller Portal & Payment Links Routes
 |--------------------------------------------------------------------------
 */
-Route::prefix('/reseller')->middleware(\Convoy\Http\Middleware\AuthenticateReseller::class)->group(function () {
+Route::prefix('/reseller')->middleware(['page.visible:reseller', \Convoy\Http\Middleware\AuthenticateReseller::class])->group(function () {
     Route::get('/overview', [Client\Reseller\ResellerController::class, 'overview']);
     Route::get('/plans', [Client\Reseller\ResellerController::class, 'getPlans']);
     Route::post('/plans', [Client\Reseller\ResellerController::class, 'savePlanMarkup']);

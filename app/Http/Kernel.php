@@ -5,6 +5,7 @@ namespace Convoy\Http;
 use Convoy\Http\Middleware\Authenticate;
 use Convoy\Http\Middleware\AdminRolePermission;
 use Convoy\Http\Middleware\EncryptCookies;
+use Convoy\Http\Middleware\EnsurePageVisible;
 use Convoy\Http\Middleware\PreventRequestsDuringMaintenance;
 use Convoy\Http\Middleware\RedirectIfAuthenticated;
 use Convoy\Http\Middleware\TrimStrings;
@@ -87,5 +88,6 @@ class Kernel extends HttpKernel
         'throttle' => ThrottleRequests::class,
         'verified' => EnsureEmailIsVerified::class,
         'admin.perm' => AdminRolePermission::class,
+        'page.visible' => EnsurePageVisible::class,
     ];
 }

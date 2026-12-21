@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 
 import Menu from '@/components/elements/Menu'
+import { usePageVisibility } from '@/util/usePageVisibility'
 
 interface Props {
     logout: () => void
@@ -14,6 +15,8 @@ interface Props {
 
 const UserDropdown = ({ logout }: Props) => {
     const user = useStoreState(state => state.user.data)
+    const { isHiddenFromCurrentUser } = usePageVisibility()
+    const hideBilling = isHiddenFromCurrentUser('billing')
     const isDark = useStoreState(state => state.settings.data?.theme !== 'light')
     const navigate = useNavigate()
     const { t: tAuth } = useTranslation('auth')
@@ -27,15 +30,23 @@ const UserDropdown = ({ logout }: Props) => {
     return (
         <div className='hidden sm:flex items-center space-x-3.5'>
             {/* BOLT Balance Badge — Blue Liquid Glass */}
-            <Link
-                to='/credits'
-                className='flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-950/80 via-blue-900/40 to-neutral-950/90 hover:from-blue-900/90 hover:to-indigo-950/90 text-white font-bold text-xs transition-all border border-blue-500/40 hover:border-blue-400 shadow-md shadow-blue-950/50 backdrop-blur-md cursor-pointer active:scale-95 group font-sans'
-                title='Click to top up account BOLTs'
-            >
-                <BoltSvgIcon className='w-4 h-4 text-blue-400 shrink-0 group-hover:scale-110 transition-transform' />
-                <span className='font-sans font-extrabold tracking-tight text-white'>{(user.credits ?? 0).toFixed(2)}</span>
-                <span className='text-[10px] font-extrabold text-blue-400 font-sans tracking-wide uppercase'>BOLTs</span>
-            </Link>
+            {hideBilling ? (
+                <div className='flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-950/80 via-blue-900/40 to-neutral-950/90 text-white font-bold text-xs border border-blue-500/40 shadow-md shadow-blue-950/50 backdrop-blur-md font-sans'>
+                    <BoltSvgIcon className='w-4 h-4 text-blue-400 shrink-0' />
+                    <span className='font-sans font-extrabold tracking-tight text-white'>{(user.credits ?? 0).toFixed(2)}</span>
+                    <span className='text-[10px] font-extrabold text-blue-400 font-sans tracking-wide uppercase'>BOLTs</span>
+                </div>
+            ) : (
+                <Link
+                    to='/credits'
+                    className='flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-950/80 via-blue-900/40 to-neutral-950/90 hover:from-blue-900/90 hover:to-indigo-950/90 text-white font-bold text-xs transition-all border border-blue-500/40 hover:border-blue-400 shadow-md shadow-blue-950/50 backdrop-blur-md cursor-pointer active:scale-95 group font-sans'
+                    title='Click to top up account BOLTs'
+                >
+                    <BoltSvgIcon className='w-4 h-4 text-blue-400 shrink-0 group-hover:scale-110 transition-transform' />
+                    <span className='font-sans font-extrabold tracking-tight text-white'>{(user.credits ?? 0).toFixed(2)}</span>
+                    <span className='text-[10px] font-extrabold text-blue-400 font-sans tracking-wide uppercase'>BOLTs</span>
+                </Link>
+            )}
 
             {/* User Dropdown */}
             <Menu width={240} position='bottom-end' withinPortal zIndex={9999} shadow='xl'>
@@ -73,17 +84,19 @@ const UserDropdown = ({ logout }: Props) => {
                         </div>
                     </Menu.Item>
 
-                    <Menu.Item
-                        icon={<BoltSvgIcon className='w-4 h-4 text-blue-400 shrink-0' />}
-                        onClick={() => navigate('/credits')}
-                    >
-                        <div className='flex items-center justify-between w-full font-sans'>
-                            <span className={`font-semibold ${isDark ? 'text-stone-200' : 'text-slate-800'}`}>Billing & BOLTs</span>
-                            <span className='text-[11px] font-sans font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20'>
-                                {(user.credits ?? 0).toFixed(2)} BOLTs
-                            </span>
-                        </div>
-                    </Menu.Item>
+                    {!hideBilling && (
+                        <Menu.Item
+                            icon={<BoltSvgIcon className='w-4 h-4 text-blue-400 shrink-0' />}
+                            onClick={() => navigate('/credits')}
+                        >
+                            <div className='flex items-center justify-between w-full font-sans'>
+                                <span className={`font-semibold ${isDark ? 'text-stone-200' : 'text-slate-800'}`}>Billing & BOLTs</span>
+                                <span className='text-[11px] font-sans font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20'>
+                                    {(user.credits ?? 0).toFixed(2)} BOLTs
+                                </span>
+                            </div>
+                        </Menu.Item>
+                    )}
 
                     {user.rootAdmin && (
                         <>

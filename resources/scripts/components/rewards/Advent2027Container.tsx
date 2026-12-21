@@ -27,6 +27,7 @@ import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
 import http from '@/api/http'
 import { useStoreActions } from '@/state'
 import useNotify from '@/util/useNotify'
+import { usePageVisibility } from '@/util/usePageVisibility'
 import {
     AdventDay,
     AdventOpenResult,
@@ -63,6 +64,8 @@ function formatRelativeUnlock(unlockAtIso: string, nowMs: number): string {
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
     const navigate = useNavigate()
+    const { isHiddenFromCurrentUser } = usePageVisibility()
+    const hideRewardsLink = isHiddenFromCurrentUser('rewards')
     const prefersReducedMotion = Boolean(useReducedMotion())
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
@@ -290,13 +293,23 @@ export const Advent2027Container: React.FC = () => {
             <div className='font-sans space-y-6 pb-8'>
                 {/* Top Navigation Row */}
                 <div className='flex items-center justify-between gap-4'>
-                    <Link
-                        to='/rewards'
-                        className={`inline-flex items-center gap-2 text-xs font-medium leading-4 text-accent-600 hover:text-foreground transition-colors rounded ${FOCUS_RING}`}
-                    >
-                        <ArrowLeft className='w-4 h-4' aria-hidden='true' />
-                        <span>Back to Daily Wheel</span>
-                    </Link>
+                    {!hideRewardsLink ? (
+                        <Link
+                            to='/rewards'
+                            className={`inline-flex items-center gap-2 text-xs font-medium leading-4 text-accent-600 hover:text-foreground transition-colors rounded ${FOCUS_RING}`}
+                        >
+                            <ArrowLeft className='w-4 h-4' aria-hidden='true' />
+                            <span>Back to Daily Wheel</span>
+                        </Link>
+                    ) : (
+                        <Link
+                            to='/'
+                            className={`inline-flex items-center gap-2 text-xs font-medium leading-4 text-accent-600 hover:text-foreground transition-colors rounded ${FOCUS_RING}`}
+                        >
+                            <ArrowLeft className='w-4 h-4' aria-hidden='true' />
+                            <span>Back to Dashboard</span>
+                        </Link>
+                    )}
                     <button
                         type='button'
                         onClick={toggleMute}
@@ -1054,7 +1067,7 @@ export const Advent2027Container: React.FC = () => {
                 servers={ownedServers}
                 onClose={(didBurnRecharge) => {
                     setUnboxOpen(false)
-                    if (didBurnRecharge) navigate('/rewards')
+                    if (didBurnRecharge && !hideRewardsLink) navigate('/rewards')
                 }}
                 onBurnRecharge={handleBurnRecharge}
                 onActivateFreeVps={handleActivateFreeVps}

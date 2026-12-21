@@ -28,6 +28,7 @@ interface ExtendedWindow extends Window {
     }
     SiteConfiguration?: {
         version: string
+        pageVisibility?: Record<string, boolean>
     }
 }
 

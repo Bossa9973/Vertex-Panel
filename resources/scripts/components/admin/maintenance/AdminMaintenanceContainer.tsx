@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react'
-import { WrenchScrewdriverIcon, CheckCircleIcon, ExclamationTriangleIcon, ShieldCheckIcon, SparklesIcon } from '@heroicons/react/24/outline'
+import { WrenchScrewdriverIcon, CheckCircleIcon, ExclamationTriangleIcon, ShieldCheckIcon, SparklesIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import { Button, Switch, Textarea, TextInput } from '@mantine/core'
 import http from '@/api/http'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import useNotify from '@/util/useNotify'
+import {
+    DEFAULT_PAGE_VISIBILITY,
+    PageVisibilityKey,
+    PageVisibilitySettings,
+    updatePageVisibilityCache,
+} from '@/util/usePageVisibility'
 
 export interface MaintenanceSettings {
     global: boolean
@@ -38,17 +44,32 @@ export const AdminMaintenanceContainer: React.FC = () => {
     const [saving, setSaving] = useState<boolean>(false)
     const [savedNotice, setSavedNotice] = useState<boolean>(false)
 
+    const [visibility, setVisibility] = useState<PageVisibilitySettings>(DEFAULT_PAGE_VISIBILITY)
+    const [visibilityLoading, setVisibilityLoading] = useState<boolean>(true)
+    const [visibilitySaving, setVisibilitySaving] = useState<boolean>(false)
+    const [visibilitySavedNotice, setVisibilitySavedNotice] = useState<boolean>(false)
+
     const fetchSettings = async () => {
         setLoading(true)
+        setVisibilityLoading(true)
         try {
-            const res = await http.get('/api/admin/settings/maintenance')
-            if (res.data?.data) {
-                setSettings({ ...DEFAULT_SETTINGS, ...res.data.data })
+            const [maintRes, visRes] = await Promise.allSettled([
+                http.get('/api/admin/settings/maintenance'),
+                http.get('/api/admin/settings/page-visibility'),
+            ])
+            if (maintRes.status === 'fulfilled' && maintRes.value.data?.data) {
+                setSettings({ ...DEFAULT_SETTINGS, ...maintRes.value.data.data })
+            }
+            if (visRes.status === 'fulfilled' && visRes.value.data?.data) {
+                const nextVis = { ...DEFAULT_PAGE_VISIBILITY, ...visRes.value.data.data }
+                setVisibility(nextVis)
+                updatePageVisibilityCache(nextVis)
             }
         } catch (err) {
-            console.error('Failed to fetch maintenance settings:', err)
+            console.error('Failed to fetch maintenance/visibility settings:', err)
         } finally {
             setLoading(false)
+            setVisibilityLoading(false)
         }
     }
 
@@ -58,6 +79,32 @@ export const AdminMaintenanceContainer: React.FC = () => {
 
     const handleToggle = (key: keyof MaintenanceSettings, value: boolean) => {
         setSettings(prev => ({ ...prev, [key]: value }))
+    }
+
+    const handleVisibilityToggle = (key: PageVisibilityKey, value: boolean) => {
+        setVisibility(prev => ({ ...prev, [key]: value }))
+    }
+
+    const handleSaveVisibility = async () => {
+        setVisibilitySaving(true)
+        try {
+            const res = await http.post('/api/admin/settings/page-visibility', visibility)
+            if (res.data?.success && res.data?.data) {
+                const nextVis = { ...DEFAULT_PAGE_VISIBILITY, ...res.data.data }
+                setVisibility(nextVis)
+                updatePageVisibilityCache(nextVis)
+                setVisibilitySavedNotice(true)
+                setTimeout(() => setVisibilitySavedNotice(false), 3000)
+            }
+        } catch (err: any) {
+            notify({
+                title: 'Error',
+                message: err?.response?.data?.message || 'Failed to save page visibility settings.',
+                color: 'red',
+            })
+        } finally {
+            setVisibilitySaving(false)
+        }
     }
 
     const handleSave = async () => {
@@ -89,6 +136,22 @@ export const AdminMaintenanceContainer: React.FC = () => {
         { key: 'store', label: 'VPS Store & Deployments', desc: 'New VPS instance creation and plan checkout pages', icon: '🛍️' },
         { key: 'tickets', label: 'Support & Help Desk', desc: 'Support ticket submission and customer service chats', icon: '🎫' },
     ]
+
+    const visibilityPages: { key: PageVisibilityKey; label: string; route: string; desc: string }[] = [
+        { key: 'rewards', label: 'Daily Wheel & Rewards', route: '/rewards', desc: 'Hides the Rewards tab, wheel CTA, and returns 404 on /rewards & wheel API.' },
+        { key: 'event_2027', label: '11 Days to 2027 Event', route: '/events/2027', desc: 'Hides the 2027 Event tab, dashboard CTA, and returns 404 on /events/2027 & event API.' },
+        { key: 'earn', label: 'Earn BOLTs', route: '/earn', desc: 'Hides the Earn BOLTs tab, quick-service quest link, and returns 404 on /earn & earn API.' },
+        { key: 'billing', label: 'Billing & BOLTs', route: '/credits', desc: 'Hides the Billing tab, dropdown link, and returns 404 on /credits & credits API.' },
+        { key: 'sites', label: 'Websites (Vertex Sites)', route: '/sites', desc: 'Hides the Websites tab and returns 404 on /sites & sites API.' },
+        { key: 'reseller', label: 'Reseller Hub', route: '/reseller', desc: 'Hides the Reseller Hub tab for non-admins and returns 404 on /reseller & reseller API.' },
+    ]
+
+    const visibilityWidgets: { key: PageVisibilityKey; label: string; desc: string }[] = [
+        { key: 'promo_banners', label: 'Dashboard Promo Banners', desc: 'Hides the promotional banners row on the main dashboard for normal users.' },
+        { key: 'rewards_strip', label: 'Dashboard Rewards & Event Strip', desc: 'Hides the Daily Wheel & 2027 Event cards row on the main dashboard for normal users.' },
+    ]
+
+    const hiddenCount = Object.values(visibility).filter(Boolean).length
 
     return (
         <PageContentBlock title='Page Maintenance Control'>
@@ -251,6 +314,136 @@ export const AdminMaintenanceContainer: React.FC = () => {
                             <p className='text-[11px] text-gray-500 mt-1'>
                                 Displayed as "Estimated back online: &#123;value&#125;" on per-page maintenance mode. Leave blank to hide.
                             </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Page Visibility (Admin-Only / 404) Section */}
+                <div className='bg-neutral-900/80 border border-white/10 rounded-2xl p-6 space-y-6'>
+                    <div className='flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5'>
+                        <div className='flex items-start gap-3.5'>
+                            <div className='w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0'>
+                                <EyeSlashIcon className='w-5 h-5' />
+                            </div>
+                            <div>
+                                <div className='flex items-center gap-2.5 flex-wrap'>
+                                    <h3 className='text-base font-bold text-white tracking-tight'>
+                                        Page Visibility (Admin-Only / 404)
+                                    </h3>
+                                    {hiddenCount > 0 ? (
+                                        <span className='px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                            {hiddenCount} Hidden from Normal Users
+                                        </span>
+                                    ) : (
+                                        <span className='px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'>
+                                            All Public
+                                        </span>
+                                    )}
+                                </div>
+                                <p className='text-xs text-gray-400 mt-1 leading-relaxed max-w-2xl'>
+                                    Hide pages or dashboard widgets from non-admin users. Hidden pages are removed from navigation and return HTTP 404 on both direct URLs and client API routes. Admins retain full access with a subtle indicator banner.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className='flex items-center gap-3 shrink-0'>
+                            {visibilitySavedNotice && (
+                                <span className='text-emerald-400 text-xs font-bold flex items-center gap-1 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/30'>
+                                    <CheckCircleIcon className='w-4 h-4' /> Saved!
+                                </span>
+                            )}
+                            <Button
+                                className='bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30 px-5 font-bold cursor-pointer'
+                                loading={visibilitySaving}
+                                onClick={handleSaveVisibility}
+                            >
+                                Save Visibility
+                            </Button>
+                        </div>
+                    </div>
+
+                    {/* Hideable Pages */}
+                    <div className='space-y-3'>
+                        <h4 className='text-xs font-bold uppercase tracking-wider text-gray-400'>
+                            Client Pages (Omitted from Navigation + 404)
+                        </h4>
+                        <div className='grid md:grid-cols-2 gap-3.5'>
+                            {visibilityPages.map(item => {
+                                const isHidden = visibility[item.key] === true
+                                return (
+                                    <div
+                                        key={item.key}
+                                        className={`p-4 rounded-xl border transition-all flex items-start justify-between gap-4 ${
+                                            isHidden
+                                                ? 'bg-amber-950/20 border-amber-500/35'
+                                                : 'bg-neutral-950/60 border-white/10 hover:border-white/20'
+                                        }`}
+                                    >
+                                        <div className='min-w-0'>
+                                            <div className='flex items-center gap-2 flex-wrap'>
+                                                <h5 className='text-sm font-bold text-white'>{item.label}</h5>
+                                                <span className='px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-mono text-gray-400'>
+                                                    {item.route}
+                                                </span>
+                                                {isHidden && (
+                                                    <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                                        Admin-Only (404)
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className='text-xs text-gray-400 mt-1 leading-relaxed'>{item.desc}</p>
+                                        </div>
+                                        <Switch
+                                            checked={isHidden}
+                                            onChange={e => handleVisibilityToggle(item.key, e.currentTarget.checked)}
+                                            disabled={visibilityLoading}
+                                            color='yellow'
+                                            size='md'
+                                        />
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Hideable Dashboard Widgets */}
+                    <div className='space-y-3 pt-2 border-t border-white/10'>
+                        <h4 className='text-xs font-bold uppercase tracking-wider text-gray-400'>
+                            Dashboard Widgets (Hidden from Normal Users)
+                        </h4>
+                        <div className='grid md:grid-cols-2 gap-3.5'>
+                            {visibilityWidgets.map(item => {
+                                const isHidden = visibility[item.key] === true
+                                return (
+                                    <div
+                                        key={item.key}
+                                        className={`p-4 rounded-xl border transition-all flex items-start justify-between gap-4 ${
+                                            isHidden
+                                                ? 'bg-amber-950/20 border-amber-500/35'
+                                                : 'bg-neutral-950/60 border-white/10 hover:border-white/20'
+                                        }`}
+                                    >
+                                        <div className='min-w-0'>
+                                            <div className='flex items-center gap-2 flex-wrap'>
+                                                <h5 className='text-sm font-bold text-white'>{item.label}</h5>
+                                                {isHidden && (
+                                                    <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                                        Hidden
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className='text-xs text-gray-400 mt-1 leading-relaxed'>{item.desc}</p>
+                                        </div>
+                                        <Switch
+                                            checked={isHidden}
+                                            onChange={e => handleVisibilityToggle(item.key, e.currentTarget.checked)}
+                                            disabled={visibilityLoading}
+                                            color='yellow'
+                                            size='md'
+                                        />
+                                    </div>
+                                )
+                            })}
                         </div>
                     </div>
                 </div>

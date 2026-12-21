@@ -5,6 +5,7 @@ namespace Convoy\Http\Controllers\Client;
 use Convoy\Http\Controllers\ApiController;
 use Convoy\Models\Server;
 use Convoy\Services\Servers\ServerDetailService;
+use Convoy\Support\PageVisibility;
 use Convoy\Transformers\Client\ServerTransformer;
 use Illuminate\Http\Request;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -110,6 +111,14 @@ class IndexController extends ApiController
             'data' => [
                 'enabled' => $enabled,
             ],
+        ]);
+    }
+
+    public function pageVisibilityStatus()
+    {
+        return response()->json([
+            'success' => true,
+            'data' => PageVisibility::all(),
         ]);
     }
 }

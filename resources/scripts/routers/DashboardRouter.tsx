@@ -7,7 +7,9 @@ import { useTranslation } from 'react-i18next'
 
 import { NavigationBarContext } from '@/components/elements/navigation/NavigationBar'
 import DashboardContainer from '@/components/dashboard/DashboardContainer'
+import PageVisibilityGuard from '@/components/elements/PageVisibilityGuard'
 import { useStoreState } from '@/state'
+import { PageVisibilityKey, usePageVisibility } from '@/util/usePageVisibility'
 
 export const routes: Route[] = [
     {
@@ -20,19 +22,35 @@ export const routes: Route[] = [
     },
     {
         path: 'credits',
-        element: lazyLoad(lazy(() => import('@/components/dashboard/CreditsContainer'))),
+        element: (
+            <PageVisibilityGuard pageKey='billing'>
+                {lazyLoad(lazy(() => import('@/components/dashboard/CreditsContainer')))}
+            </PageVisibilityGuard>
+        ),
     },
     {
         path: 'earn',
-        element: lazyLoad(lazy(() => import('@/components/dashboard/EarnBoltsContainer'))),
+        element: (
+            <PageVisibilityGuard pageKey='earn'>
+                {lazyLoad(lazy(() => import('@/components/dashboard/EarnBoltsContainer')))}
+            </PageVisibilityGuard>
+        ),
     },
     {
         path: 'rewards',
-        element: lazyLoad(lazy(() => import('@/components/rewards/RewardsContainer'))),
+        element: (
+            <PageVisibilityGuard pageKey='rewards'>
+                {lazyLoad(lazy(() => import('@/components/rewards/RewardsContainer')))}
+            </PageVisibilityGuard>
+        ),
     },
     {
         path: 'events/2027',
-        element: lazyLoad(lazy(() => import('@/components/rewards/Advent2027Container'))),
+        element: (
+            <PageVisibilityGuard pageKey='event_2027'>
+                {lazyLoad(lazy(() => import('@/components/rewards/Advent2027Container')))}
+            </PageVisibilityGuard>
+        ),
     },
     {
         path: 'account',
@@ -40,11 +58,19 @@ export const routes: Route[] = [
     },
     {
         path: 'reseller',
-        element: lazyLoad(lazy(() => import('@/components/reseller/ResellerHubContainer'))),
+        element: (
+            <PageVisibilityGuard pageKey='reseller'>
+                {lazyLoad(lazy(() => import('@/components/reseller/ResellerHubContainer')))}
+            </PageVisibilityGuard>
+        ),
     },
     {
         path: 'sites',
-        element: lazyLoad(lazy(() => import('@/components/sites/SitesHubContainer'))),
+        element: (
+            <PageVisibilityGuard pageKey='sites'>
+                {lazyLoad(lazy(() => import('@/components/sites/SitesHubContainer')))}
+            </PageVisibilityGuard>
+        ),
     },
     {
         path: 'pay/:uuid',
@@ -74,9 +100,10 @@ const DashboardRouter = () => {
     const { t: tStrings } = useTranslation('strings')
     const user = useStoreState(s => s.user.data)
     const isReseller = Boolean(user?.is_reseller || user?.rootAdmin || user?.root_admin)
+    const { visibility, isAdmin } = usePageVisibility()
 
     useEffect(() => {
-        const navRoutes = [
+        const allNavItems: Array<{ name: string; path: string; end?: boolean; visibilityKey?: PageVisibilityKey }> = [
             {
                 name: 'Dashboard',
                 path: '/',
@@ -85,33 +112,43 @@ const DashboardRouter = () => {
             {
                 name: 'Billing & BOLTs',
                 path: '/credits',
+                visibilityKey: 'billing',
             },
             {
                 name: 'Earn BOLTs',
                 path: '/earn',
+                visibilityKey: 'earn',
             },
             {
                 name: 'Rewards',
                 path: '/rewards',
+                visibilityKey: 'rewards',
             },
             {
                 name: '2027 Event',
                 path: '/events/2027',
+                visibilityKey: 'event_2027',
             },
             {
                 name: 'Websites',
                 path: '/sites',
+                visibilityKey: 'sites',
             },
             ...(isReseller ? [
                 {
                     name: 'Reseller Hub',
                     path: '/reseller',
+                    visibilityKey: 'reseller' as PageVisibilityKey,
                 },
             ] : []),
         ]
 
+        const navRoutes = allNavItems
+            .filter(item => !item.visibilityKey || isAdmin || !visibility[item.visibilityKey])
+            .map(({ name, path, end }) => ({ name, path, end }))
+
         setRoutes(navRoutes)
-    }, [isReseller])
+    }, [isReseller, isAdmin, visibility, setRoutes])
 
     return (
         <>

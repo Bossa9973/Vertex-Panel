@@ -21,6 +21,7 @@ import ConnectDiscordModal from '@/components/dashboard/ConnectDiscordModal'
 import http from '@/api/http'
 import { useStoreActions } from '@/state'
 import useNotify from '@/util/useNotify'
+import { usePageVisibility } from '@/util/usePageVisibility'
 import {
     formatCountdown,
     InventoryResponse,
@@ -41,6 +42,8 @@ const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'
 
 export const RewardsContainer: React.FC = () => {
     const notify = useNotify()
+    const { isHiddenFromCurrentUser } = usePageVisibility()
+    const hideEventLink = isHiddenFromCurrentUser('event_2027')
     const prefersReducedMotion = useReducedMotion()
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
     const wheelRef = useRef<WheelCanvas3DHandle | null>(null)
@@ -383,14 +386,16 @@ export const RewardsContainer: React.FC = () => {
                                 <Flame className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' /> {booster.tier_label}
                             </span>
                         )}
-                        <Link
-                            to='/events/2027'
-                            className='px-4 py-2 rounded-xl bg-neutral-900/70 hover:bg-neutral-800 border border-white/10 hover:border-white/20 text-foreground text-xs font-medium flex items-center gap-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
-                        >
-                            <Snowflake className='w-4 h-4 text-blue-400' aria-hidden='true' />
-                            <span>11 Days to 2027</span>
-                            <ArrowRight className='w-3.5 h-3.5 text-accent-600' aria-hidden='true' />
-                        </Link>
+                        {!hideEventLink && (
+                            <Link
+                                to='/events/2027'
+                                className='px-4 py-2 rounded-xl bg-neutral-900/70 hover:bg-neutral-800 border border-white/10 hover:border-white/20 text-foreground text-xs font-medium flex items-center gap-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
+                            >
+                                <Snowflake className='w-4 h-4 text-blue-400' aria-hidden='true' />
+                                <span>11 Days to 2027</span>
+                                <ArrowRight className='w-3.5 h-3.5 text-accent-600' aria-hidden='true' />
+                            </Link>
+                        )}
                         <button
                             type='button'
                             onClick={toggleMute}
