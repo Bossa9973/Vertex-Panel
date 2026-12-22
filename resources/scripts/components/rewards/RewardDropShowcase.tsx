@@ -1,6 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import NumberFlow from '@number-flow/react'
 import {
     Award,
     Check,
@@ -1037,7 +1036,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                         className='text-3xl font-bold tabular-nums tracking-tight'
                                         style={{ color: isMythic ? RARITY_META.mythic.text : meta.text }}
                                     >
-                                        +<NumberFlow value={displayBolts} />
+                                        +{displayBolts.toLocaleString()}
                                     </span>
                                     <span className='text-xs font-semibold uppercase tracking-wider text-accent-600'>
                                         BOLTs

@@ -80,10 +80,11 @@ export function getPrizeIcon(
     if (kind === 'bolts') {
         return (
             <span
-                className={`inline-flex items-center justify-center rounded-full border border-current/30 bg-current/10 p-[18%] shrink-0 ${className}`}
+                className={`inline-flex items-center justify-center rounded-full border border-current shrink-0 ${className}`}
+                style={{ backgroundColor: 'rgba(255, 255, 255, 0.08)' }}
                 aria-hidden='true'
             >
-                <Zap className='w-full h-full fill-current' strokeWidth={2.2} />
+                <Zap className='w-[62%] h-[62%] fill-current' strokeWidth={2.2} />
             </span>
         )
     }
