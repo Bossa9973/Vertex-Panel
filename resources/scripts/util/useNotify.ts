@@ -8,15 +8,28 @@ const useNotify = () => {
 
         return showNotification({
             ...props,
-            style: {
-                transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
-                background: 'rgba(10, 12, 20, 0.85)',
-                backdropFilter: 'blur(12px)',
-                border: '1px solid rgba(255, 255, 255, 0.10)',
-                borderLeft: `3px solid ${leftAccent}`,
-                borderRadius: '12px',
-                boxShadow: '0 8px 24px -8px rgba(0, 0, 0, 0.6)',
-                fontSize: '13px',
+            styles: {
+                root: {
+                    transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+                    background: 'rgba(10, 12, 20, 0.72)',
+                    backdropFilter: 'blur(12px)',
+                    border: '1px solid rgba(255, 255, 255, 0.10)',
+                    borderLeft: `3px solid ${leftAccent}`,
+                    borderRadius: '12px',
+                    boxShadow: '0 8px 24px -8px rgba(0, 0, 0, 0.6)',
+                    fontFamily: '"Geist", -apple-system, BlinkMacSystemFont, sans-serif',
+                    '&::before': { display: 'none' },
+                },
+                title: {
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: 'rgba(255, 255, 255, 0.94)',
+                },
+                description: {
+                    fontSize: '13px',
+                    fontWeight: 500,
+                    color: 'rgba(255, 255, 255, 0.64)',
+                },
             },
         })
     }

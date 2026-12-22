@@ -1,4 +1,5 @@
 /* Quiet Luxury Reveal & Loot Bag Tokens */
+:root,
 .rewards-reveal-root {
     --ink-1: rgba(255, 255, 255, 0.94);
     --ink-2: rgba(255, 255, 255, 0.64);
@@ -10,6 +11,7 @@
     --radius-l: 16px;
 }
 
+/* Per-rarity accent tokens (--accent-ink >= 7:1 contrast on --accent) */
 .r-common {
     --accent: #D5DAE5;
     --accent-ink: #0B0E16;
@@ -40,13 +42,42 @@
     --accent-ink: #1A1100;
 }
 
+.rr-btn-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 420px;
+}
+
+@media (max-width: 480px) {
+    .rr-btn-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .rr-btn-row > .rr-btn-primary,
+    .rr-btn-row > .rr-btn-secondary {
+        width: 100%;
+    }
+}
+
 .rr-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     height: 48px;
     min-width: 168px;
     padding: 0 24px;
+    border: 0;
     border-radius: var(--radius-m);
     background: var(--accent);
     color: var(--accent-ink);
+    font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 0.01em;
@@ -55,12 +86,20 @@
         0 1px 2px rgba(0, 0, 0, 0.4),
         0 8px 24px -8px rgba(0, 0, 0, 0.6);
     transition: filter 150ms ease, transform 150ms ease, opacity 150ms ease;
+    cursor: pointer;
 }
 
 .rr-btn-primary--sm {
     height: 40px;
     min-width: 0;
     padding: 0 16px;
+}
+
+@media (pointer: coarse) {
+    .rr-btn-primary--sm,
+    .rr-btn-secondary--sm {
+        min-height: 44px;
+    }
 }
 
 .rr-btn-primary:hover:not(:disabled) {
@@ -75,7 +114,8 @@
 
 .rr-btn-primary:focus-visible,
 .rr-btn-secondary:focus-visible,
-.rr-btn-tertiary:focus-visible {
+.rr-btn-tertiary:focus-visible,
+.rr-focusable:focus-visible {
     outline: 2px solid var(--ink-1);
     outline-offset: 3px;
 }
@@ -87,6 +127,10 @@
 }
 
 .rr-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     height: 48px;
     min-width: 168px;
     padding: 0 24px;
@@ -94,33 +138,63 @@
     background: transparent;
     border: 1px solid var(--line);
     color: var(--ink-1);
+    font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 0.01em;
-    transition: background-color 150ms ease, border-color 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    cursor: pointer;
 }
 
 .rr-btn-secondary--sm {
     height: 40px;
-    min-width: 0;
-    padding: 0 16px;
+    min-width: 44px;
+    padding: 0 14px;
 }
 
 .rr-btn-secondary:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.06);
 }
 
+.rr-btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .rr-btn-tertiary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 16px;
+    font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 13px;
     font-weight: 500;
     color: var(--ink-2);
     background: transparent;
     border: 0;
-    padding: 8px 12px;
-    min-height: 44px;
+    border-radius: var(--radius-s);
+    cursor: pointer;
+    transition: color 150ms ease;
 }
 
 .rr-btn-tertiary:hover {
     text-decoration: underline;
     color: var(--ink-1);
+}
+
+.rr-spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    display: inline-block;
+    animation: rr-spin 650ms linear infinite;
+}
+
+@keyframes rr-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }

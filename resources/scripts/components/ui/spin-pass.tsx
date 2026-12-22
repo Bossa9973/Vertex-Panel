@@ -69,16 +69,6 @@ export interface SpinPassProps {
   markViewBox?: string;
   /** Turn slowly by itself; after a flick the pass eases back into this turn. When off it settles face on. Defaults to true. */
   autoSpin?: boolean;
-  /** Gentle front-facing idle tilt (max ±6 deg) instead of full 360° tumbling. */
-  gentleIdle?: boolean;
-  /** Maximum idle oscillation angle in degrees when gentleIdle is true (defaults to 5.5). */
-  maxIdleTilt?: number;
-  /** Enable subtle pointer-tracking tilt on fine-pointer desktop devices (max ±6 deg). */
-  pointerTilt?: boolean;
-  /** Play one diagonal specular shine pass across the front face after landing. */
-  shineOnce?: boolean;
-  /** Fraction of stage height occupied by the card (defaults to 0.66). */
-  cardFill?: number;
   /** Speed of the slow turn in degrees per second. */
   spinSpeed?: number;
   /** How quickly a flick slows down: 1 is the measured feel, 2 stops twice as fast. */
@@ -560,9 +550,6 @@ const css = `
 .lsp-face{position:absolute;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
 .lsp-face *{box-sizing:border-box}
 .lsp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@keyframes lsp-shine-pass{0%{transform:translate3d(-140%,0,0) skewX(-24deg);opacity:0}18%{opacity:.85}82%{opacity:.75}100%{transform:translate3d(240%,0,0) skewX(-24deg);opacity:0}}
-.lsp-shine-sweep{position:absolute;inset:-10%;width:48%;background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,0.68) 50%,transparent 100%);pointer-events:none;opacity:0;animation:lsp-shine-pass 0.78s cubic-bezier(0.22,1,0.36,1) 0.42s 1 forwards}
-@media (prefers-reduced-motion: reduce){.lsp-shine-sweep{display:none}}
 `;
 
 export function SpinPass({
@@ -574,11 +561,6 @@ export function SpinPass({
   markPath = LS_MARK,
   markViewBox = LS_VIEWBOX,
   autoSpin = true,
-  gentleIdle = false,
-  maxIdleTilt = 5.5,
-  pointerTilt = false,
-  shineOnce = false,
-  cardFill = 0.66,
   spinSpeed = 42,
   friction = 1,
   defaultAngle = 20,
@@ -617,14 +599,6 @@ export function SpinPass({
   const sim = React.useRef<Sim>(newSim(startTh, autoSpin ? spinSpeed : 0));
   const live = React.useRef({
     params: { idle: spinSpeed, k1: K1 * friction, k0: K0 * friction, autoSpin, side: side ?? null } as Params,
-    gentleIdle,
-    maxIdleTilt: Math.min(6, Math.max(0, maxIdleTilt)),
-    pointerTilt,
-    hovering: false,
-    hoverTargetX: 0,
-    hoverTargetY: 0,
-    hoverX: 0,
-    hoverY: 0,
     demo,
     script: demoScript || null,
     demoN: 0,
@@ -639,17 +613,14 @@ export function SpinPass({
     samples: [] as { t: number; th: number }[],
   });
   const L = live.current;
-  L.params = { idle: spinSpeed, k1: K1 * Math.max(0.05, friction), k0: K0 * Math.max(0.050, friction), autoSpin: autoSpin && !gentleIdle && !reduced, side: side ?? null };
-  L.gentleIdle = gentleIdle && !reduced;
-  L.maxIdleTilt = Math.min(6, Math.max(0, maxIdleTilt));
-  L.pointerTilt = pointerTilt && !reduced;
+  L.params = { idle: spinSpeed, k1: K1 * Math.max(0.05, friction), k0: K0 * Math.max(0.050, friction), autoSpin: autoSpin && !reduced, side: side ?? null };
   L.demo = demo && !reduced;
   L.script = demoScript || null;
   L.onSideChange = onSideChange;
   L.onFlick = onFlick;
   L.reduced = reduced;
 
-  // Size: the card is cardFill of the stage height, or 86% of its width, whichever is smaller.
+  // Size: the card is 66% of the stage height, or 78% of its width, whichever is smaller.
   React.useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -669,19 +640,16 @@ export function SpinPass({
     return () => mq.removeEventListener?.('change', on);
   }, []);
 
-  const H = Math.max(0, Math.min(box.h * cardFill, box.w * 0.86 * RATIO));
+  const H = Math.max(0, Math.min(box.h * 0.660, box.w * 0.78 * RATIO));
   const W = H / RATIO;
   const thick = Math.max(1.5, W * 0.0060);
 
   // Paint one frame from the sim: card transform, then light, foil and shade on the face toward the viewer.
   const paint = React.useCallback(
-    (th: number, tiltX = 0) => {
+    (th: number) => {
       const scene = sceneRef.current;
       if (!scene || !W) return;
-      scene.style.transform =
-        Math.abs(tiltX) > 0.01
-          ? `rotateX(${tiltX.toFixed(3)}deg) rotateY(${th.toFixed(3)}deg)`
-          : `rotateY(${th.toFixed(3)}deg)`;
+      scene.style.transform = `rotateY(${th.toFixed(3)}deg)`;
       const rad = (th * Math.PI) / 180;
       const sn = Math.sin(rad);
       const front = Math.cos(rad) >= 0;
@@ -749,40 +717,8 @@ export function SpinPass({
         s.holdTh -= k;
         if (s.target !== null) s.target -= k;
       }
-      const baseTh = s.th + (s.held ? 0 : s.w * acc);
-      let displayTh = baseTh;
-      let displayTiltX = 0;
-
-      if (!s.held && s.target === null && Math.abs(s.w) < 0.05) {
-        if (L.pointerTilt) {
-          const targetY = L.hovering ? L.hoverTargetY : 0;
-          const targetX = L.hovering ? L.hoverTargetX : 0;
-          L.hoverY += (targetY - L.hoverY) * 0.14;
-          L.hoverX += (targetX - L.hoverX) * 0.14;
-          displayTiltX = L.hoverX;
-        } else {
-          L.hoverX = 0;
-          L.hoverY = 0;
-        }
-        const idleOffset =
-          L.gentleIdle && !L.hovering
-            ? Math.sin(s.t * 0.98) * L.maxIdleTilt
-            : 0;
-        displayTh = baseTh + idleOffset + L.hoverY;
-      }
-
-      paint(displayTh, displayTiltX);
-      const hoverMoving =
-        L.pointerTilt &&
-        (L.hovering || Math.abs(L.hoverX) > 0.02 || Math.abs(L.hoverY) > 0.02);
-      const moving =
-        s.held ||
-        s.target !== null ||
-        Math.abs(s.w) > 0.001 ||
-        L.params.autoSpin ||
-        L.gentleIdle ||
-        hoverMoving ||
-        L.demo;
+      paint(s.th + (s.held ? 0 : s.w * acc));
+      const moving = s.held || s.target !== null || Math.abs(s.w) > 0.001 || L.params.autoSpin || L.demo;
       if (visible && moving && !document.hidden) raf = requestAnimationFrame(frame);
       else running = false;
     };
@@ -871,20 +807,7 @@ export function SpinPass({
     L.wake();
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerId !== L.pid) {
-      if (L.pointerTilt && e.pointerType === 'mouse' && L.pid === -1 && rootRef.current) {
-        const rect = rootRef.current.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-          const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-          L.hovering = true;
-          L.hoverTargetY = Math.max(-6, Math.min(6, nx * 6));
-          L.hoverTargetX = Math.max(-4.5, Math.min(4.5, -ny * 4.5));
-          L.wake();
-        }
-      }
-      return;
-    }
+    if (e.pointerId !== L.pid) return;
     const s = sim.current;
     const gain = 200 / Math.max(120, W);
     s.holdTh = s.grabTh + (e.clientX - L.grabX) * gain;
@@ -892,13 +815,6 @@ export function SpinPass({
     L.samples.push({ t: now, th: s.holdTh });
     while (L.samples.length > 2 && now - L.samples[0].t > 100) L.samples.shift();
     L.userAt = s.t;
-  };
-  const onPointerLeave = () => {
-    if (!L.pointerTilt) return;
-    L.hovering = false;
-    L.hoverTargetX = 0;
-    L.hoverTargetY = 0;
-    L.wake();
   };
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== L.pid) return;
@@ -971,14 +887,14 @@ export function SpinPass({
   const ramp = [...pal, ...pal.slice(0, -1).reverse()];
   const rain = `repeating-linear-gradient(120deg, ${ramp.map((c, i) => `${c} ${((i / (ramp.length - 1)) * per).toFixed(1)}px`).join(", ")})`;
   const rb = rainBox(W, H);
-  const fsL = Math.max(11, W * 0.041);
-  const fsV = Math.max(16, W * 0.090);
-  const fsF = Math.max(12, W * 0.043);
+  const fsL = Math.max(11, W * 0.038);
+  const fsV = Math.max(14, W * 0.0725);
+  const fsF = Math.max(11, W * 0.040);
   const capTop = (y: number, fs: number) => y - 0.1450 * fs;
   const rowsY = [
-    [0.098, 0.150],
-    [0.270, 0.322],
-    [0.444, 0.496],
+    [0.105, 0.15350],
+    [0.27260, 0.3207],
+    [0.442, 0.4925],
   ];
 
   const faceBase = (i: number): React.CSSProperties => ({
@@ -996,7 +912,10 @@ export function SpinPass({
       <div
         style={{
           position: "absolute",
-          inset: 0,
+          left: 0,
+          right: 0,
+          top: i === 0 ? PAD + 0.785 * H : 0,
+          bottom: 0,
           WebkitMaskImage: tile,
           maskImage: tile,
           WebkitMaskSize: `${(W * 0.04550).toFixed(2)}px`,
@@ -1006,7 +925,7 @@ export function SpinPass({
           overflow: "hidden",
         }}
       >
-        <div ref={rainRefs[i]} style={{ position: 'absolute', left: PAD + rb.left, top: PAD + rb.top, width: rb.width, height: rb.height, background: rain }} />
+        <div ref={rainRefs[i]} style={{ position: 'absolute', left: PAD + rb.left, top: (i === 0 ? -(PAD + 0.785 * H) : 0) + PAD + rb.top, width: rb.width, height: rb.height, background: rain }} />
       </div>
       <div
         ref={glowRefs[i]}
@@ -1026,22 +945,9 @@ export function SpinPass({
           position: "absolute",
           inset: 0,
           opacity: 0,
-          background: `linear-gradient(90deg, ${rgba(inkColor, 0)} 0%, ${rgba(inkColor, 0)} 30%, ${rgba(inkColor, 0.24)} 100%)`,
+          background: `linear-gradient(90deg, ${rgba(inkColor, 0)} 0%, ${rgba(inkColor, 0)} 30%, ${rgba(inkColor, 0.34)} 100%)`,
         }}
       />
-      {/* High-contrast readability veil over the dotted/logo foil pattern on the front face (stronger on right half) */}
-      {i === 0 && (
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: 0,
-            pointerEvents: "none",
-            background: `linear-gradient(90deg, ${rgba(cardColor, 0.42)} 0%, ${rgba(cardColor, 0.68)} 52%, ${rgba(cardColor, 0.80)} 100%)`,
-          }}
-        />
-      )}
-      {i === 0 && shineOnce && <div aria-hidden="true" className="lsp-shine-sweep" />}
       <div
         style={{
           position: "absolute",
@@ -1089,7 +995,6 @@ export function SpinPass({
       tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerLeave={onPointerLeave}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onLostPointerCapture={onPointerUp}
@@ -1130,53 +1035,60 @@ export function SpinPass({
           {/* front */}
           <div ref={faceRefs[0]} className="lsp-face" style={faceBase(0)}>
             {layer(0)}
-            {fields.slice(0, 3).map((f, i) => (
-              <React.Fragment key={i}>
-                <div
-                  style={{
-                    position: "absolute",
-                    left: PAD + 0.0780 * W,
-                    top: PAD + capTop(rowsY[i][0] * H, fsL),
-                    fontFamily: monoFont,
-                    fontSize: fsL,
-                    fontWeight: 700,
-                    letterSpacing: W * 0.0024,
-                    lineHeight: 1,
-                    whiteSpace: "nowrap",
-                    color: rgba(inkColor, 0.78),
-                  }}
-                >
-                  {f.label}
+            <div
+              style={{
+                position: "absolute",
+                left: Math.round((PAD + 0.08 * W) / 4) * 4,
+                top: Math.round((PAD + 0.1 * H) / 4) * 4,
+                display: "flex",
+                flexDirection: "column",
+                gap: 16,
+              }}
+            >
+              {fields.slice(0, 3).map((f, i) => (
+                <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div
+                    style={{
+                      fontFamily: monoFont,
+                      fontSize: 9,
+                      fontWeight: 500,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.12em",
+                      lineHeight: 1,
+                      whiteSpace: "nowrap",
+                      color: rgba(inkColor, 0.55),
+                    }}
+                  >
+                    {f.label}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: monoFont,
+                      fontSize: 15,
+                      fontWeight: 600,
+                      lineHeight: 1.15,
+                      whiteSpace: "nowrap",
+                      color: inkColor,
+                    }}
+                  >
+                    {f.value}
+                  </div>
                 </div>
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: PAD + 0.07650 * W,
-                    top: PAD + capTop(rowsY[i][1] * H, fsV),
-                    maxWidth: i === 0 ? W * 0.68 : W * 0.84,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    fontFamily: monoFont,
-                    fontSize: f.value.length > 15 ? Math.max(14, fsV * 0.82) : fsV,
-                    fontWeight: 600,
-                    letterSpacing: '-0.02em',
-                    lineHeight: 1.05,
-                    whiteSpace: 'nowrap',
-                    color: inkColor,
-                  }}
-                >
-                  {f.value}
-                </div>
-              </React.Fragment>
-            ))}
+              ))}
+            </div>
             {mark(0.130 * W, 0.861 * W, 0.160 * H)}
             {qr && (
               <svg
                 viewBox={`0 0 ${qr.length} ${qr.length}`}
-                width={0.1410 * W}
-                height={0.141 * W}
+                width={Math.round((0.141 * W) / 4) * 4}
+                height={Math.round((0.141 * W) / 4) * 4}
                 shapeRendering="crispEdges"
-                style={{ position: "absolute", left: PAD + 0.0815 * W, top: PAD + 0.6050 * H }}
+                style={{
+                  position: "absolute",
+                  left: Math.round((PAD + 0.08 * W) / 4) * 4,
+                  top: Math.round((PAD + 0.61 * H) / 4) * 4,
+                  opacity: 0.5,
+                }}
                 role='img'
                 aria-label={`QR code: ${link}`}
               >
@@ -1186,10 +1098,10 @@ export function SpinPass({
             <div
               style={{
                 position: 'absolute',
-                left: PAD + 0.122 * W - 0.0455 * W,
-                top: PAD + 0.8710 * H - 0.0455 * W,
-                width: 0.0910 * W,
-                height: 0.091 * W,
+                left: Math.round((PAD + 0.08 * W) / 4) * 4,
+                top: Math.round((PAD + 0.871 * H - 14) / 4) * 4,
+                width: 28,
+                height: 28,
                 borderRadius: '50%',
                 background: inkColor,
                 color: badgeTextColor,
@@ -1197,9 +1109,9 @@ export function SpinPass({
                 alignItems: "center",
                 justifyContent: "center",
                 fontFamily: font,
-                fontWeight: 800,
-                fontSize: Math.max(11, W * 0.050),
-                letterSpacing: -0.04 * W * 0.05,
+                fontWeight: 600,
+                fontSize: 11,
+                letterSpacing: "-0.02em",
               }}
             >
               {badge}
@@ -1207,19 +1119,19 @@ export function SpinPass({
             <div
               style={{
                 position: "absolute",
-                left: PAD + 0.213 * W,
-                top: PAD + 0.871 * H,
+                left: Math.round((PAD + 0.08 * W) / 4) * 4 + 36,
+                top: Math.round((PAD + 0.871 * H) / 4) * 4,
                 transform: "translateY(-50%)",
-                maxWidth: Math.max(0, W * (1 - 0.072 - 0.2130 - 0.0350) - serial.length * 0.62 * fsL),
+                maxWidth: Math.max(0, W * (1 - 0.08 - 0.22) - serial.length * 6),
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 padding: "0.2em 0",
-                fontFamily: font,
-                fontWeight: 600,
-                fontSize: fsF,
+                fontFamily: monoFont,
+                fontWeight: 500,
+                fontSize: 9,
                 lineHeight: 1,
                 whiteSpace: "nowrap",
-                color: inkColor,
+                color: rgba(inkColor, 0.5),
               }}
             >
               {footer}
@@ -1227,15 +1139,15 @@ export function SpinPass({
             <div
               style={{
                 position: "absolute",
-                right: PAD + 0.0720 * W,
-                top: PAD + 0.8660 * H,
+                right: Math.round((PAD + 0.08 * W) / 4) * 4,
+                top: Math.round((PAD + 0.871 * H) / 4) * 4,
                 transform: "translateY(-50%)",
                 fontFamily: monoFont,
                 fontWeight: 500,
-                fontSize: fsL,
+                fontSize: 9,
                 lineHeight: 1,
                 whiteSpace: "nowrap",
-                color: inkColor,
+                color: rgba(inkColor, 0.5),
               }}
             >
               {serial}

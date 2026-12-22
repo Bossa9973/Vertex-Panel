@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Modal } from '@mantine/core'
-import { Copy, Check, Award, Package, Sparkles, Flame, Ticket, Eye } from 'lucide-react'
+import { Copy, Check, Package, Sparkles, Flame, Ticket, Eye } from 'lucide-react'
 import http from '@/api/http'
 import useNotify from '@/util/useNotify'
 import { InventoryItem, OwnedServer, RARITY_META, UserBadge } from './types'
@@ -76,21 +76,40 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
         )
     }
 
+    const getItemDetail = (item: InventoryItem): string => {
+        if (item.item_type === 'vps_voucher') {
+            return item.value?.percent ? `${item.value.percent}% off your next VPS order` : 'VPS discount code'
+        }
+        if (item.item_type === 'wheel_recharge') return 'Clears active Daily Wheel cooldown'
+        if (item.item_type === 'vps_days') {
+            return item.value?.days ? `Extends any VPS by +${item.value.days} days` : 'Extends VPS expiry date'
+        }
+        if (item.item_type === 'vps_nano_pass') return '1 month Free VPS Nano (0 BOLTs)'
+        if (item.item_type === 'two_x_token') return 'Doubles next eligible BOLT spin (up to 1,000)'
+        return 'Account reward'
+    }
+
     return (
         <div className='rewards-reveal-root space-y-6 font-sans'>
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
-                <div className='rounded-2xl bg-neutral-900/60 border border-white/10 border-l-2 border-l-blue-500 p-4 flex items-center justify-between gap-4'>
-                    <div className='flex items-center gap-3'>
-                        <div className='w-10 h-10 rounded-xl bg-neutral-950/60 border border-white/10 flex items-center justify-center text-blue-400 shrink-0'>
-                            <Sparkles className='w-5 h-5' aria-hidden='true' />
+                <div
+                    className='rounded-[16px] bg-neutral-900/60 border p-5 flex items-center justify-between gap-4'
+                    style={{ borderColor: 'var(--line)' }}
+                >
+                    <div className='flex items-center gap-3.5'>
+                        <div
+                            className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
+                            style={{ backgroundColor: 'rgba(255,255,255,0.04)', color: 'var(--ink-1)' }}
+                        >
+                            <Sparkles className='w-4 h-4' strokeWidth={1.5} aria-hidden='true' />
                         </div>
                         <div>
-                            <div className='text-sm font-semibold text-foreground'>
-                                {twoXTokens}&times; Active Double-Spin Token{twoXTokens > 1 ? 's' : ''} Primed
+                            <div className='text-[15px] font-semibold' style={{ color: 'var(--ink-1)' }}>
+                                {twoXTokens}&times; Double-Spin Token{twoXTokens > 1 ? 's' : ''} primed
                             </div>
-                            <div className='text-xs text-accent-600 mt-0.5'>
-                                Auto-applies on your next eligible BOLT spin (&le; 1,000 BOLTs). Automatically saved if you hit an item or the capped 8,000 BOLTs Jackpot.
+                            <div className='text-[13px] font-medium mt-0.5' style={{ color: 'var(--ink-2)' }}>
+                                Auto-applies on your next eligible BOLT spin (&le; 1,000 BOLTs). Saved automatically on item or jackpot drops.
                             </div>
                         </div>
                     </div>
@@ -100,32 +119,37 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
             {/* Earned Badges */}
             {badges.length > 0 && (
                 <div>
-                    <h3 className='text-xs font-medium uppercase tracking-[0.16em] text-accent-600 mb-3 flex items-center gap-2'>
-                        <Award className='w-4 h-4 text-blue-400' aria-hidden='true' /> Limited Badges
+                    <h3
+                        className='text-[11px] font-semibold uppercase tracking-[0.14em] mb-3'
+                        style={{ color: 'var(--ink-3)' }}
+                    >
+                        Limited badges
                     </h3>
-                    <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3'>
+                    <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
                         {badges.map(b => {
                             const meta = RARITY_META[b.rarity] || RARITY_META.legendary
                             return (
                                 <div
                                     key={b.badge_key}
-                                    className='rounded-2xl p-4 border border-white/10 bg-neutral-900/60 flex items-center gap-3'
+                                    className={`r-${b.rarity} rounded-[16px] p-5 border border-white/10 hover:border-white/20 bg-neutral-900/60 flex items-center gap-3.5 transition-colors`}
                                 >
                                     <div
-                                        className='w-11 h-11 rounded-xl flex items-center justify-center border bg-neutral-950/60 shrink-0'
-                                        style={{ borderColor: meta.border, color: meta.color }}
+                                        className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
+                                        style={{ backgroundColor: 'rgba(255,255,255,0.04)', color: 'var(--ink-1)' }}
                                     >
-                                        {getPrizeIcon('badge', 'w-5 h-5')}
+                                        {getPrizeIcon('badge', 'w-4 h-4')}
                                     </div>
                                     <div className='min-w-0'>
-                                        <div className='text-sm font-semibold text-foreground truncate'>{b.label}</div>
-                                        <div className='flex items-center gap-1.5 text-[11px] font-medium text-accent-600 mt-0.5'>
+                                        <div className='flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em]' style={{ color: 'var(--ink-2)' }}>
                                             <span
                                                 className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                style={{ backgroundColor: meta.color }}
+                                                style={{ backgroundColor: 'var(--accent)' }}
                                                 aria-hidden='true'
                                             />
-                                            <span>{meta.label} &middot; Exclusive</span>
+                                            <span>{meta.label}</span>
+                                        </div>
+                                        <div className='text-[15px] font-semibold truncate mt-0.5' style={{ color: 'var(--ink-1)' }}>
+                                            {b.label}
                                         </div>
                                     </div>
                                 </div>
@@ -137,14 +161,20 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
 
             {/* Loot Bag Items */}
             <div>
-                <h3 className='text-xs font-medium uppercase tracking-[0.16em] text-accent-600 mb-3 flex items-center gap-2'>
-                    <Package className='w-4 h-4 text-blue-400' aria-hidden='true' /> Loot Bag Items ({items.length})
+                <h3
+                    className='text-[11px] font-semibold uppercase tracking-[0.14em] mb-3'
+                    style={{ color: 'var(--ink-3)' }}
+                >
+                    Loot bag items ({items.length})
                 </h3>
                 {items.length === 0 ? (
-                    <div className='rounded-2xl bg-neutral-900/60 border border-white/10 p-10 text-center'>
-                        <Package className='w-10 h-10 text-accent-600 mx-auto mb-3' aria-hidden='true' />
-                        <div className='text-sm font-medium text-foreground'>Your Loot Bag is empty</div>
-                        <p className='text-xs text-accent-600 mt-1'>
+                    <div
+                        className='rounded-[16px] bg-neutral-900/60 border p-10 text-center'
+                        style={{ borderColor: 'var(--line)' }}
+                    >
+                        <Package className='w-6 h-6 mx-auto mb-3' strokeWidth={1.5} style={{ color: 'var(--ink-3)' }} aria-hidden='true' />
+                        <div className='text-[15px] font-semibold' style={{ color: 'var(--ink-1)' }}>Your Loot Bag is empty</div>
+                        <p className='text-[13px] font-medium mt-1' style={{ color: 'var(--ink-2)' }}>
                             Spin the Daily Wheel or open vaults in 11 Days to 2027 to collect vouchers, +VPS days, recharges, and 2&times; tokens.
                         </p>
                     </div>
@@ -195,9 +225,15 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                             >
                                                 {item.label}
                                             </h4>
+                                            <p
+                                                className='text-[13px] font-medium mt-0.5 truncate'
+                                                style={{ color: 'var(--ink-2)' }}
+                                            >
+                                                {getItemDetail(item)}
+                                            </p>
                                             {item.expires_at && isAvailable && (
                                                 <div
-                                                    className={`text-[12px] mt-0.5 tabular-nums ${
+                                                    className={`text-[12px] font-medium mt-1 tabular-nums ${
                                                         expiringSoon ? 'text-amber-300' : ''
                                                     }`}
                                                     style={expiringSoon ? undefined : { color: 'var(--ink-3)' }}
