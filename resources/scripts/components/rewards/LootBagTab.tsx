@@ -7,6 +7,7 @@ import useNotify from '@/util/useNotify'
 import { InventoryItem, OwnedServer, RARITY_META, UserBadge } from './types'
 import { getPrizeIcon } from './prizeIcons'
 import { RewardDropShowcase } from './RewardDropShowcase'
+import './rewards-reveal.css'
 
 interface LootBagTabProps {
     items: InventoryItem[]
@@ -76,7 +77,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     }
 
     return (
-        <div className='space-y-6 font-sans'>
+        <div className='rewards-reveal-root space-y-6 font-sans'>
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
                 <div className='rounded-2xl bg-neutral-900/60 border border-white/10 border-l-2 border-l-blue-500 p-4 flex items-center justify-between gap-4'>
@@ -153,46 +154,59 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                             const meta = RARITY_META[item.rarity] || RARITY_META.rare
                             const isAvailable = item.status === 'available'
                             const code = item.value?.code as string | undefined
+                            const msLeft = item.expires_at ? new Date(item.expires_at).getTime() - Date.now() : null
+                            const expiringSoon = msLeft !== null && msLeft > 0 && msLeft < 48 * 3600 * 1000
                             return (
                                 <motion.div
                                     key={item.id}
                                     initial={{ opacity: 0, y: 12 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className={`rounded-2xl border border-white/10 p-4 bg-neutral-900/60 flex flex-col justify-between gap-4 ${
+                                    className={`r-${item.rarity} rounded-[16px] border border-white/10 hover:border-white/20 p-5 bg-neutral-900/60 flex flex-col justify-between gap-4 transition-colors ${
                                         isAvailable ? '' : 'opacity-55'
                                     }`}
                                 >
-                                    <div className='flex items-start gap-3'>
+                                    <div className='flex items-start gap-3.5'>
                                         <div
-                                            className='w-11 h-11 rounded-xl flex items-center justify-center border bg-neutral-950/60 shrink-0'
-                                            style={{ borderColor: meta.border, color: meta.color }}
+                                            className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
+                                            style={{ backgroundColor: 'rgba(255,255,255,0.04)', color: 'var(--ink-1)' }}
                                         >
-                                            {getPrizeIcon(item.item_type, 'w-5 h-5')}
+                                            {getPrizeIcon(item.item_type, 'w-4 h-4')}
                                         </div>
                                         <div className='min-w-0 flex-1'>
                                             <div className='flex items-center gap-2 flex-wrap'>
-                                                <span className='inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-neutral-950/60 border border-white/10 text-accent-700'>
+                                                <span
+                                                    className='inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em]'
+                                                    style={{ color: 'var(--ink-2)' }}
+                                                >
                                                     <span
                                                         className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                        style={{ backgroundColor: meta.color }}
+                                                        style={{ backgroundColor: 'var(--accent)' }}
                                                         aria-hidden='true'
                                                     />
                                                     {meta.label}
                                                 </span>
-                                                <span className='text-[10px] text-accent-600 uppercase font-medium'>
+                                                <span className='text-[11px] font-medium' style={{ color: 'var(--ink-3)' }}>
                                                     {item.source === 'advent_2027' ? '2027 Event' : 'Wheel'}
                                                 </span>
                                             </div>
-                                            <h4 className='text-sm font-semibold text-foreground mt-1.5 truncate'>
+                                            <h4
+                                                className='text-[15px] font-semibold mt-1 truncate'
+                                                style={{ color: 'var(--ink-1)' }}
+                                            >
                                                 {item.label}
                                             </h4>
                                             {item.expires_at && isAvailable && (
-                                                <div className='text-[11px] text-accent-600 mt-0.5 tabular-nums'>
+                                                <div
+                                                    className={`text-[12px] mt-0.5 tabular-nums ${
+                                                        expiringSoon ? 'text-amber-300' : ''
+                                                    }`}
+                                                    style={expiringSoon ? undefined : { color: 'var(--ink-3)' }}
+                                                >
                                                     Expires {new Date(item.expires_at).toLocaleDateString()}
                                                 </div>
                                             )}
                                             {!isAvailable && (
-                                                <div className='text-[11px] font-medium uppercase text-accent-600 mt-0.5'>
+                                                <div className='text-[12px] font-medium mt-0.5' style={{ color: 'var(--ink-3)' }}>
                                                     {item.status}
                                                 </div>
                                             )}
@@ -206,46 +220,49 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                                     <button
                                                         type='button'
                                                         onClick={() => copyVoucher(code)}
-                                                        className='flex-1 py-2 px-3 rounded-xl bg-neutral-950/60 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-foreground flex items-center justify-center gap-1.5 cursor-pointer transition-colors'
+                                                        className='rr-btn-secondary rr-btn-secondary--sm flex-1 flex items-center justify-center gap-1.5 cursor-pointer'
                                                     >
                                                         {copiedCode === code ? (
-                                                            <Check className='w-3.5 h-3.5 text-emerald-400' />
+                                                            <Check className='w-3.5 h-3.5 text-emerald-400' strokeWidth={1.5} />
                                                         ) : (
-                                                            <Copy className='w-3.5 h-3.5 text-blue-400' />
+                                                            <Copy className='w-3.5 h-3.5' strokeWidth={1.5} style={{ color: 'var(--ink-2)' }} />
                                                         )}
-                                                        <span className='font-mono'>{code}</span>
+                                                        <span className='font-mono text-[13px]'>{code}</span>
                                                     </button>
                                                     <button
                                                         type='button'
                                                         onClick={() => setActiveItem(item)}
-                                                        title='Inspect Interactive Voucher Ticket'
-                                                        aria-label='Inspect interactive voucher ticket'
-                                                        className='py-2 px-3 rounded-xl bg-neutral-950/60 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-blue-400 flex items-center gap-1 cursor-pointer transition-colors'
+                                                        title='Inspect voucher ticket'
+                                                        aria-label='Inspect voucher ticket'
+                                                        className='rr-btn-secondary rr-btn-secondary--sm flex items-center justify-center cursor-pointer'
                                                     >
-                                                        <Eye className='w-3.5 h-3.5' />
+                                                        <Eye className='w-4 h-4' strokeWidth={1.5} />
                                                     </button>
                                                 </>
                                             ) : item.item_type === 'two_x_token' ? (
-                                                <div className='flex-1 py-2 px-3 rounded-xl bg-neutral-950/60 border border-white/10 text-center text-[11px] font-medium text-accent-700'>
+                                                <div
+                                                    className='flex-1 h-10 px-3 rounded-[12px] border border-white/10 flex items-center justify-center text-[13px] font-medium'
+                                                    style={{ backgroundColor: 'var(--glass)', color: 'var(--ink-2)' }}
+                                                >
                                                     Auto-applies on next eligible spin
                                                 </div>
                                             ) : (
                                                 <button
                                                     type='button'
                                                     onClick={() => setActiveItem(item)}
-                                                    className='flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-500 text-xs font-medium text-white transition-colors active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5'
+                                                    className='rr-btn-primary rr-btn-primary--sm flex-1 cursor-pointer flex items-center justify-center gap-1.5'
                                                 >
                                                     {item.item_type === 'wheel_recharge' ? (
                                                         <>
-                                                            <Flame className='w-3.5 h-3.5' /> Reset Wheel Cooldown
+                                                            <Flame className='w-4 h-4' strokeWidth={1.5} /> Reset cooldown
                                                         </>
                                                     ) : item.item_type === 'vps_days' ? (
                                                         <>
-                                                            <Ticket className='w-3.5 h-3.5' /> Tear &amp; Apply to Server
+                                                            <Ticket className='w-4 h-4' strokeWidth={1.5} /> Apply to server
                                                         </>
                                                     ) : item.item_type === 'vps_nano_pass' ? (
                                                         <>
-                                                            <Ticket className='w-3.5 h-3.5' /> Activate Free VPS Nano
+                                                            <Ticket className='w-4 h-4' strokeWidth={1.5} /> Activate Nano Pass
                                                         </>
                                                     ) : (
                                                         'Activate'

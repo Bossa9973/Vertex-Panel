@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import NumberFlow from '@number-flow/react'
 import {
     CheckCircleIcon,
     CheckIcon,
@@ -27,6 +28,7 @@ import { BurnConfirm } from '@/components/ui/burn-confirm'
 import { TearableShaderTicket, type TearableShaderTicketTheme } from './TearableShaderTicket'
 import { OwnedServer, PrizeDeliveryInfo, RARITY_META, RewardRarity } from './types'
 import { soundEngine } from './soundEngine'
+import './rewards-reveal.css'
 
 export const VERTEX_LOGO_PATH =
     'm9.164 19.504 41.027-.035c5.563-.008 16.586-.36 21.66.191 2.993 4.883 8.012 16.746 10.778 22.567l25.086 53.34 8.629 18.25c1.562 3.351 4.015 9.035 5.773 12.07 8.57.164 18.934.62 27.29-.508 4.398-.598 9.769-15.317 11.566-19.258l13.425-29.246c1.942-4.184 3.895-9.008 6.036-13.023 6.039-.473 15.566-.145 21.918-.137l36.91.027c-7.653 16.188-14.82 32.664-22.446 48.785-1.152 2.778-4.566 10.387-6.207 12.653-4.093.492-11.168.261-15.445.246l-26.574-.114c-5.285-.019-14.778-1.41-17.598 3.782-2.734 5.031-5.066 10.754-7.36 16.054l-15.058 34.008c-1.765 3.95-5.816 13.711-7.887 17.035-1.425.133-2.878.18-4.308.172-9.137-.05-18.363.153-27.488-.074-3.106-5.809-5.79-12.16-8.48-18.2l-11.122-24.683-43.676-95.96c-1.547-3.368-16.988-37.067-16.968-37.65Zm0 0'
@@ -434,8 +436,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const isHigh = rarity === 'epic' || rarity === 'legendary' || rarity === 'mythic'
     const isMythic = rarity === 'mythic'
 
-    const [displayBolts, setDisplayBolts] = useState(() => (reduced ? Math.round(finalBolts) : 0))
-    const [countDonePulse, setCountDonePulse] = useState(false)
+    const [displayBolts, setDisplayBolts] = useState(0)
     const [copiedCode, setCopiedCode] = useState(false)
     const [burnedDone, setBurnedDone] = useState(false)
     const [burningBusy, setBurningBusy] = useState(false)
@@ -451,39 +452,9 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     }, [servers, selectedServerId])
 
     useEffect(() => {
-        const target = Math.max(0, Math.round(finalBolts))
-        setCountDonePulse(false)
-        if (target <= 0 || reduced) {
-            setDisplayBolts(target)
-            return
-        }
-
-        let raf = 0
-        const durationMs = 900
-        const startAt = performance.now()
-        setDisplayBolts(0)
-
-        const step = (now: number) => {
-            if (document.hidden) {
-                setDisplayBolts(target)
-                return
-            }
-            const progress = Math.min(1, (now - startAt) / durationMs)
-            const eased = 1 - Math.pow(1 - progress, 3)
-            setDisplayBolts(Math.round(target * eased))
-            if (progress < 1) {
-                raf = requestAnimationFrame(step)
-            } else {
-                setDisplayBolts(target)
-                setCountDonePulse(true)
-            }
-        }
-
-        raf = requestAnimationFrame(step)
-        return () => {
-            if (raf) cancelAnimationFrame(raf)
-        }
-    }, [finalBolts, reduced])
+        const t = setTimeout(() => setDisplayBolts(Math.round(finalBolts)), 140)
+        return () => clearTimeout(t)
+    }, [finalBolts])
 
     useEffect(() => {
         const el = stageHostRef.current
@@ -586,95 +557,99 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const ticketRenderWidth = Math.max(310, Math.min(700, stageWidth))
     const tearTicketRenderWidth = Math.max(310, Math.min(670, stageWidth))
 
-    // Quiet meta footer rendered below the CTA (12px notes + badge chip only when truly awarded)
-    const hasBadge = Boolean(badgeAwarded && badgeAwarded.label)
+    // Quiet glass detail notes container (12px radius, 1px hairline, sentence case)
+    const normalizedNotice = notice
+        ? notice.includes('cap-protected') || notice.includes('maximum economy cap')
+            ? 'Jackpot payout is capped at 8,000 BOLTs.'
+            : notice
+        : null
+
     const quietMetaFooter =
-        notice || hasBadge ? (
-            <div className='mt-4 flex flex-col items-center gap-2 text-center max-w-md'>
-                {notice && (
-                    <p className='inline-flex items-center gap-1.5 text-xs font-medium text-cyan-200/90 leading-relaxed'>
-                        <ShieldCheckIcon className='w-4 h-4 text-cyan-300 shrink-0' />
-                        <span>{notice}</span>
-                    </p>
+        normalizedNotice || badgeAwarded || isPreview ? (
+            <div
+                className='mt-6 w-full max-w-[420px] rounded-[12px] border divide-y divide-white/10 text-left backdrop-blur-[12px]'
+                style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--line)' }}
+            >
+                {normalizedNotice && (
+                    <div className='px-4 py-3 flex items-center gap-2.5 text-[13px]' style={{ color: 'var(--ink-2)' }}>
+                        <ShieldCheckIcon className='w-3.5 h-3.5 shrink-0' strokeWidth={1.5} style={{ color: 'var(--ink-3)' }} />
+                        <span>{normalizedNotice}</span>
+                    </div>
                 )}
-                {hasBadge && badgeAwarded && (
-                    <span className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/[0.12] px-3 py-1 text-xs font-semibold text-amber-200 shadow-[0_6px_18px_rgba(0,0,0,0.45)]'>
-                        <TrophyIcon className='w-3.5 h-3.5 text-amber-300 shrink-0' />
-                        <span>Commemorative Badge Unlocked · {badgeAwarded.label}</span>
-                    </span>
+                {badgeAwarded && (
+                    <div className='px-4 py-3 flex items-center justify-between gap-2.5 text-[13px]'>
+                        <span className='inline-flex items-center gap-2.5' style={{ color: 'var(--ink-2)' }}>
+                            <TrophyIcon className='w-3.5 h-3.5 shrink-0' strokeWidth={1.5} style={{ color: 'var(--ink-3)' }} />
+                            <span>Badge unlocked: {badgeAwarded.label}</span>
+                        </span>
+                    </div>
+                )}
+                {isPreview && (
+                    <div className='px-4 py-3 flex items-center justify-between gap-2.5 text-[13px]' style={{ color: 'var(--ink-3)' }}>
+                        <span>Preview mode</span>
+                        <span className='tabular-nums'>No credits modified</span>
+                    </div>
                 )}
             </div>
         ) : null
+
+    const formatSourceContext = (raw: string) => {
+        const lower = raw.trim().toLowerCase()
+        return lower.charAt(0).toUpperCase() + lower.slice(1)
+    }
 
     return (
         <motion.div
             ref={stageHostRef}
             initial={
                 reduced
-                    ? { opacity: 1 }
+                    ? { opacity: 0 }
                     : {
                           opacity: 0,
-                          y: fromGiftBox ? 48 : 22,
-                          scale: fromGiftBox ? 0.88 : 0.94,
+                          y: fromGiftBox ? 64 : 26,
+                          scale: fromGiftBox ? 0.82 : 0.92,
+                          rotateY: isHigh && isBoltsFamily ? -72 : 0,
                       }
             }
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 14, scale: 0.96 }}
-            transition={
-                reduced
-                    ? { duration: 0 }
-                    : { duration: 0.25, ease: [0.23, 1, 0.32, 1] }
-            }
+            animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
+            exit={{ opacity: 0, y: 16, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 240, damping: 23, mass: 0.9 }}
             style={{ perspective: '1200px' }}
-            className='relative w-full max-w-[720px] mx-auto flex flex-col items-center'
+            className={`rewards-reveal-root r-${rarity} font-sans relative w-full max-w-[720px] mx-auto px-4 sm:px-0 flex flex-col items-center`}
         >
-            {/* Rarity Ambient Glow Behind Ticket (pulses once on entry; static on reduced motion) */}
-            <motion.div
+            {/* Soft Directional Ambient Halo */}
+            <div
                 aria-hidden='true'
-                initial={reduced ? { opacity: 0.48, scale: 1 } : { opacity: 0.22, scale: 0.86 }}
-                animate={
-                    reduced
-                        ? { opacity: 0.48, scale: 1 }
-                        : { opacity: [0.22, 0.72, 0.48], scale: [0.86, 1.12, 1] }
-                }
-                transition={reduced ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-                className='pointer-events-none absolute -inset-12 rounded-full blur-3xl'
+                className='pointer-events-none absolute -inset-12 rounded-full blur-3xl opacity-45'
                 style={{
                     background: `radial-gradient(circle, ${meta.glow} 0%, transparent 66%)`,
                 }}
             />
 
-            {/* Single Clean Status Pill (slides down & fades in 150ms after burst; PREVIEW hidden for real drops) */}
-            <motion.div
-                initial={reduced ? { opacity: 1, y: 0 } : { opacity: 0, y: -12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                    reduced
-                        ? { duration: 0 }
-                        : { delay: 0.15, duration: 0.28, ease: [0.23, 1, 0.32, 1] }
-                }
-                className='relative z-10 mb-3 flex items-center justify-center'
-            >
+            {/* 1) Quiet Luxury Eyebrow */}
+            <div className='relative z-10 mb-6 sm:mb-8 flex items-center justify-center gap-2 flex-wrap'>
                 <div
-                    className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.18em] border bg-[#080c16]/[0.85] backdrop-blur-md'
-                    style={{
-                        color: meta.text,
-                        borderColor: meta.border,
-                        boxShadow: `0 8px 24px -6px rgba(0,0,0,0.7), 0 0 18px ${meta.glow}`,
-                    }}
+                    className='h-7 px-3 rounded-full border backdrop-blur-[12px] inline-flex items-center gap-2'
+                    style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--line)' }}
                 >
-                    <SparklesIcon className='w-3.5 h-3.5 shrink-0' />
-                    <span>{formatRarityHeadline(rarity)}</span>
-                    <span className='opacity-40'>·</span>
-                    <span className='text-[10px] font-mono tracking-wider text-slate-200'>{sourceTag}</span>
-                    {isPreview && (
-                        <>
-                            <span className='opacity-40'>·</span>
-                            <span className='text-[10px] font-bold text-amber-300'>PREVIEW</span>
-                        </>
-                    )}
+                    <span className='w-1.5 h-1.5 rounded-full shrink-0' style={{ backgroundColor: 'var(--accent)' }} aria-hidden='true' />
+                    <span className='text-[11px] leading-none font-semibold uppercase tracking-[0.14em]' style={{ color: 'var(--ink-1)' }}>
+                        {meta.label}
+                    </span>
+                    <span className='w-px h-2.5 bg-white/10 shrink-0' aria-hidden='true' />
+                    <span className='text-[11px] font-medium' style={{ color: 'var(--ink-2)' }}>
+                        {formatSourceContext(sourceTag)}
+                    </span>
                 </div>
-            </motion.div>
+                {isPreview && (
+                    <span
+                        className='h-7 px-3 rounded-full border backdrop-blur-[12px] inline-flex items-center text-[11px] font-medium'
+                        style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--line)', color: 'var(--ink-3)' }}
+                    >
+                        Preview
+                    </span>
+                )}
+            </div>
 
             {/* ── CENTER HERO 3D / WEBGL ARTIFACT ── */}
             <div className='relative z-10 w-full flex flex-col items-center'>
@@ -792,7 +767,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             <button
                                 type='button'
                                 onClick={() => onClose(false)}
-                                className='mt-4 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer px-4 py-1.5 rounded-full hover:bg-white/[0.06]'
+                                className='rr-btn-tertiary mt-4 cursor-pointer'
                             >
                                 Save to Loot Bag for later
                             </button>
@@ -905,24 +880,10 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                     </div>
                 )}
 
-                {/* 5. BOLTS / MYTHIC 8,000 / 2× TOKEN / SITE SLOT → Enlarged 320px 3D SpinPass with gentle tilt & shine */}
+                {/* 5. BOLTS / MYTHIC 8,000 / 2× TOKEN / SITE SLOT → Permanent Full-Scale 3D SpinPass */}
                 {isBoltsFamily && (
                     <div className='w-full flex flex-col items-center'>
-                        <motion.div
-                            initial={
-                                reduced
-                                    ? { opacity: 1, rotateY: 0, scale: 1 }
-                                    : { opacity: 0, rotateY: 90, scale: 0.9 }
-                            }
-                            animate={{ opacity: 1, rotateY: 0, scale: 1 }}
-                            transition={
-                                reduced
-                                    ? { duration: 0 }
-                                    : { type: 'spring', stiffness: 195, damping: 16, mass: 0.9 }
-                            }
-                            style={{ transformStyle: 'preserve-3d' }}
-                            className='relative w-full max-w-[420px] h-[475px] sm:h-[500px] -my-2 flex flex-col items-center justify-center'
-                        >
+                        <div className='w-full max-w-[460px] h-[495px] -my-4'>
                             <SpinPass
                                 fields={passFields}
                                 link='https://vertexnodes.top'
@@ -931,13 +892,9 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 serial={shortSerial}
                                 markPath={VERTEX_LOGO_PATH}
                                 markViewBox={VERTEX_LOGO_VIEWBOX}
-                                autoSpin={false}
-                                gentleIdle={true}
-                                maxIdleTilt={5.5}
-                                pointerTilt={true}
-                                shineOnce={true}
-                                cardFill={0.86}
-                                defaultAngle={0}
+                                autoSpin={true}
+                                spinSpeed={28}
+                                defaultAngle={16}
                                 background='transparent'
                                 cardColor={spinTheme.cardColor}
                                 groundColor={spinTheme.groundColor}
@@ -948,67 +905,59 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 style={{ width: '100%', height: '100%' }}
                                 ariaLabel={`Vertex ${prizeLabel} Pass`}
                             />
-                            {/* Soft grounded floor shadow beneath the ticket */}
-                            <div
-                                aria-hidden='true'
-                                className='pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 w-[260px] sm:w-[300px] h-7 rounded-full blur-xl opacity-70'
-                                style={{
-                                    background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.32) 55%, transparent 78%)',
-                                }}
-                            />
-                        </motion.div>
+                        </div>
 
-                        {/* Borderless Payout (900ms count-up + end glow pulse) + High-Contrast CTA Row */}
-                        <div className='mt-3 flex flex-wrap items-center justify-center gap-4'>
+                        {/* 2) Quiet Luxury Reward Summary */}
+                        <div className='mt-6 sm:mt-8 flex flex-col items-center text-center gap-1 max-w-[420px]'>
+                            <span className='text-[12px] font-medium' style={{ color: 'var(--ink-3)' }}>
+                                You received
+                            </span>
                             {finalBolts > 0 ? (
-                                <motion.div
-                                    animate={
-                                        countDonePulse && !reduced
-                                            ? { scale: [1, 1.06, 1] }
-                                            : { scale: 1 }
-                                    }
-                                    transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                                    className='inline-flex items-center gap-2'
-                                >
-                                    <BoltSvgIcon className='w-6 h-6 text-amber-400 shrink-0' />
+                                <div className='inline-flex items-baseline justify-center gap-1.5'>
+                                    <BoltSvgIcon
+                                        className='w-[22px] h-[22px] self-center shrink-0'
+                                        style={{ color: 'var(--accent)' }}
+                                        aria-hidden='true'
+                                    />
                                     <span
-                                        className='text-3xl font-black tabular-nums tracking-tight transition-[text-shadow] duration-300'
-                                        style={{
-                                            color: isMythic ? '#FEF08A' : meta.text,
-                                            textShadow: countDonePulse
-                                                ? `0 0 22px ${meta.glow}, 0 0 8px rgba(254,240,138,0.55)`
-                                                : 'none',
-                                        }}
+                                        className='text-[36px] sm:text-[44px] leading-none font-semibold tracking-[-0.03em] tabular-nums'
+                                        style={{ color: 'var(--ink-1)' }}
                                     >
-                                        +{displayBolts.toLocaleString()}
+                                        <NumberFlow value={displayBolts} />
                                     </span>
-                                    <span className='text-xs font-extrabold uppercase tracking-wider text-amber-300'>
+                                    <span className='text-[14px] font-medium' style={{ color: 'var(--ink-2)' }}>
                                         BOLTs
                                     </span>
-                                </motion.div>
+                                </div>
                             ) : (
-                                <span className='text-lg font-black text-white'>{prizeLabel}</span>
+                                <div
+                                    className='text-[28px] leading-tight font-semibold tracking-[-0.02em]'
+                                    style={{ color: 'var(--ink-1)' }}
+                                >
+                                    {prizeLabel}
+                                </div>
                             )}
+                            <span className='text-[13px]' style={{ color: 'var(--ink-2)' }}>
+                                {bonusBolts > 0
+                                    ? `Includes +${Math.round(bonusBolts).toLocaleString()} booster bonus (${multiplierApplied}×)`
+                                    : finalBolts > 0
+                                        ? 'Added to your wallet'
+                                        : prizeType === 'two_x_token'
+                                            ? 'Saved in your Loot Bag for your next eligible spin'
+                                            : 'Activated on your account'}
+                            </span>
+                        </div>
 
+                        {/* 3) Primary Button */}
+                        <div className='mt-6 flex flex-col min-[481px]:flex-row items-stretch min-[481px]:items-center justify-center gap-3 w-full max-w-[420px]'>
                             <button
                                 type='button'
                                 onClick={() => onClose(false)}
-                                className='rounded-full px-8 py-3 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_14px_34px_rgba(0,0,0,0.65)] hover:-translate-y-0.5 hover:brightness-105 hover:shadow-[0_18px_38px_rgba(0,0,0,0.72)] active:translate-y-0 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080c16] transition-all duration-150 cursor-pointer'
-                                style={{
-                                    background: isMythic
-                                        ? 'linear-gradient(135deg, #FEF08A, #F59E0B, #FB7185)'
-                                        : `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
-                                }}
+                                className='rr-btn-primary cursor-pointer'
                             >
-                                {isPreview ? 'Close preview' : 'Claim'}
+                                {isPreview ? 'Close preview' : 'Claim reward'}
                             </button>
                         </div>
-
-                        {bonusBolts > 0 && (
-                            <p className='mt-2 text-xs font-semibold text-cyan-200'>
-                                Includes +{Math.round(bonusBolts).toLocaleString()} Booster Bonus ({multiplierApplied}×)
-                            </p>
-                        )}
 
                         {quietMetaFooter}
                     </div>

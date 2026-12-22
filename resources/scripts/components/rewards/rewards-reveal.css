@@ -1,0 +1,126 @@
+/* Quiet Luxury Reveal & Loot Bag Tokens */
+.rewards-reveal-root {
+    --ink-1: rgba(255, 255, 255, 0.94);
+    --ink-2: rgba(255, 255, 255, 0.64);
+    --ink-3: rgba(255, 255, 255, 0.42);
+    --line: rgba(255, 255, 255, 0.10);
+    --glass: rgba(10, 12, 20, 0.55);
+    --radius-s: 8px;
+    --radius-m: 12px;
+    --radius-l: 16px;
+}
+
+.r-common {
+    --accent: #D5DAE5;
+    --accent-ink: #0B0E16;
+}
+
+.r-uncommon {
+    --accent: #6EE7B7;
+    --accent-ink: #06130E;
+}
+
+.r-rare {
+    --accent: #60A5FA;
+    --accent-ink: #06101F;
+}
+
+.r-epic {
+    --accent: #C084FC;
+    --accent-ink: #120720;
+}
+
+.r-legendary {
+    --accent: #F5B544;
+    --accent-ink: #1A1000;
+}
+
+.r-mythic {
+    --accent: #EBCB6F;
+    --accent-ink: #1A1100;
+}
+
+.rr-btn-primary {
+    height: 48px;
+    min-width: 168px;
+    padding: 0 24px;
+    border-radius: var(--radius-m);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.35),
+        0 1px 2px rgba(0, 0, 0, 0.4),
+        0 8px 24px -8px rgba(0, 0, 0, 0.6);
+    transition: filter 150ms ease, transform 150ms ease, opacity 150ms ease;
+}
+
+.rr-btn-primary--sm {
+    height: 40px;
+    min-width: 0;
+    padding: 0 16px;
+}
+
+.rr-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+.rr-btn-primary:active:not(:disabled) {
+    filter: brightness(0.96);
+    transform: translateY(0);
+}
+
+.rr-btn-primary:focus-visible,
+.rr-btn-secondary:focus-visible,
+.rr-btn-tertiary:focus-visible {
+    outline: 2px solid var(--ink-1);
+    outline-offset: 3px;
+}
+
+.rr-btn-primary:disabled {
+    opacity: 0.45;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.rr-btn-secondary {
+    height: 48px;
+    min-width: 168px;
+    padding: 0 24px;
+    border-radius: var(--radius-m);
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-1);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.rr-btn-secondary--sm {
+    height: 40px;
+    min-width: 0;
+    padding: 0 16px;
+}
+
+.rr-btn-secondary:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.rr-btn-tertiary {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-2);
+    background: transparent;
+    border: 0;
+    padding: 8px 12px;
+    min-height: 44px;
+}
+
+.rr-btn-tertiary:hover {
+    text-decoration: underline;
+    color: var(--ink-1);
+}
