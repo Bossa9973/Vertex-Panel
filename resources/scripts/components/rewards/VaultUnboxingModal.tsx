@@ -112,6 +112,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     const chargeRafRef = useRef<number>(0)
     const chargeValueRef = useRef(0)
     const lastChargeBucketRef = useRef(-1)
+    const mythicRiserFiredRef = useRef(false)
     const holdingRef = useRef(false)
     const autoChargingRef = useRef(false)
     const pressDownAtRef = useRef(0)
@@ -128,6 +129,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
             cancelAnimationFrame(chargeRafRef.current)
             chargeRafRef.current = 0
         }
+        soundEngine.stopChargeHum()
         holdingRef.current = false
         autoChargingRef.current = false
     }, [])
@@ -192,6 +194,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         }
 
         // Exact 80ms freeze frame at 100% charge before burst
+        soundEngine.stopChargeHum()
         setPhase('unwrapping')
         unwrapTimersRef.current.push(
             window.setTimeout(() => {
@@ -259,6 +262,13 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                 const rate = autoChargingRef.current ? 1 / 0.48 : 1 / 0.62
                 chargeValueRef.current = Math.min(1, chargeValueRef.current + dt * rate)
                 setCharge(chargeValueRef.current)
+                soundEngine.updateChargeHum(chargeValueRef.current)
+
+                // Mythic riser starts ~600ms before burst
+                if (result?.rarity === 'mythic' && !mythicRiserFiredRef.current && chargeValueRef.current >= 0.05) {
+                    mythicRiserFiredRef.current = true
+                    soundEngine.playRiser()
+                }
 
                 // Fire charge tick & haptic pulse at every 10% bucket
                 const bucket = Math.floor(chargeValueRef.current * 10)
@@ -279,12 +289,14 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                 chargeValueRef.current = Math.max(0, chargeValueRef.current - dt * 2.6)
                 lastChargeBucketRef.current = Math.floor(chargeValueRef.current * 10)
                 setCharge(chargeValueRef.current)
+                soundEngine.updateChargeHum(chargeValueRef.current)
                 if (chargeValueRef.current > 0.001) {
                     chargeRafRef.current = requestAnimationFrame(tick)
                 } else {
                     chargeValueRef.current = 0
                     lastChargeBucketRef.current = -1
                     setCharge(0)
+                    soundEngine.stopChargeHum()
                     chargeRafRef.current = 0
                 }
             }
@@ -296,6 +308,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         (e: React.PointerEvent) => {
             if (e.button !== 0 || phaseRef.current !== 'ready' || autoChargingRef.current) return
             preloadRewardShowcaseChunks(result?.prize_type)
+            soundEngine.startChargeHum()
             pressDownAtRef.current = performance.now()
             holdingRef.current = true
             startChargeLoop()
@@ -323,6 +336,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         clearAllAsync()
         chargeValueRef.current = 0
         lastChargeBucketRef.current = -1
+        mythicRiserFiredRef.current = false
         chipLaunchedRef.current = false
         setCharge(0)
         setCanSkip(false)
@@ -337,6 +351,8 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
             setBurstActive(false)
             return
         }
+
+        soundEngine.ensureDefaultPreload()
 
         const reduced =
             typeof window !== 'undefined' &&
@@ -634,6 +650,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                                 if (e.key === 'Enter' || e.key === ' ') {
                                                     e.preventDefault()
                                                     preloadRewardShowcaseChunks(result?.prize_type)
+                                                    soundEngine.startChargeHum()
                                                     autoChargingRef.current = true
                                                     startChargeLoop()
                                                 }

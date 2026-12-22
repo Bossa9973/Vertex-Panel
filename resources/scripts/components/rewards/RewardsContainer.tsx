@@ -141,6 +141,7 @@ export const RewardsContainer: React.FC = () => {
     }, [])
 
     useEffect(() => {
+        soundEngine.ensureDefaultPreload()
         fetchWheelStatus()
         fetchInventory()
     }, [fetchWheelStatus, fetchInventory])
@@ -219,6 +220,7 @@ export const RewardsContainer: React.FC = () => {
             fetchWheelStatus()
             fetchInventory()
         } catch (err: any) {
+            soundEngine.playError()
             const msg = err?.response?.data?.message || 'Unable to spin right now.'
             notify({ title: 'Spin Unavailable', message: msg, color: 'red' })
         } finally {

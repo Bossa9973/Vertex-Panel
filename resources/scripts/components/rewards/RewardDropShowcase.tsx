@@ -492,6 +492,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
         }
     }, [servers, selectedServerId])
 
+    // Ticket settle impact cue
+    useEffect(() => {
+        const t = window.setTimeout(() => {
+            soundEngine.playLand()
+        }, reduced ? 40 : 240)
+        return () => window.clearTimeout(t)
+    }, [reduced])
+
     // 900ms tabular-nums BOLT count-up (extended 2.2s dramatic counter for Mythic 8,000)
     useEffect(() => {
         const target = Math.round(finalBolts)
@@ -510,10 +518,12 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
             const p = Math.min(1, (now - t0) / duration)
             const eased = 1 - Math.pow(1 - p, 3)
             setDisplayBolts(Math.round(target * eased))
+            soundEngine.playCountTick(p)
             if (p < 1) {
                 raf = requestAnimationFrame(step)
             } else {
                 setDisplayBolts(target)
+                soundEngine.playCountDone()
             }
         }
         raf = requestAnimationFrame(step)
@@ -616,6 +626,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
         if (burningBusy) return
         setBurningBusy(true)
         try {
+            soundEngine.playStamp()
             soundEngine.playVaultBurst('epic')
             await onBurnRecharge?.(delivery?.inventory_id ?? null, isPreview)
             setBurnedDone(true)
@@ -625,6 +636,8 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     }
 
     const handleTearFreeVps = () => {
+        soundEngine.stopRipLoop()
+        soundEngine.playStamp()
         soundEngine.playVaultBurst('legendary')
         setTimeout(() => {
             onActivateFreeVps?.(delivery?.inventory_id ?? null, isPreview)
@@ -632,6 +645,8 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     }
 
     const handleTearVpsDays = async () => {
+        soundEngine.stopRipLoop()
+        soundEngine.playStamp()
         soundEngine.playVaultBurst(rarity)
         if (!selectedServerId && !isPreview) return
         await onRedeemVpsDays?.(delivery?.inventory_id ?? null, selectedServerId, isPreview)
@@ -1037,7 +1052,10 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
 
                             <button
                                 type='button'
-                                onClick={() => onClose(false)}
+                                onClick={() => {
+                                    soundEngine.playStamp()
+                                    onClose(false)
+                                }}
                                 className='rounded-full bg-blue-600 hover:bg-blue-500 border border-blue-500 px-8 py-3 text-xs font-semibold uppercase tracking-wider text-white shadow-lg active:scale-[0.98] transition-colors cursor-pointer'
                             >
                                 {isPreview ? 'Close Preview' : 'Collect & Continue'}

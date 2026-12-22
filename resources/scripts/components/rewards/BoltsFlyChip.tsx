@@ -58,7 +58,7 @@ export function launchBoltsFlyChip(label: string, accentColor = '#3b82f6'): void
         if (raf) cancelAnimationFrame(raf)
         chip.remove()
         window.dispatchEvent(new CustomEvent(BOLTS_PULSE_EVENT))
-        soundEngine.playTick(0.95)
+        soundEngine.playCoin()
     }
 
     const tick = (now: number) => {

@@ -119,6 +119,7 @@ export const Advent2027Container: React.FC = () => {
     }, [])
 
     useEffect(() => {
+        soundEngine.ensureDefaultPreload()
         fetchStatus()
     }, [fetchStatus])
 
