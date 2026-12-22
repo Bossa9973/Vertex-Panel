@@ -16,21 +16,29 @@ class RewardsController extends ApiController
 
     public function wheelStatus(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Authentication required.',
+            ], 401);
+        }
+
         try {
             return response()->json([
                 'success' => true,
-                'data' => $this->rewards->getWheelStatus($request->user()),
+                'data' => $this->rewards->getWheelStatus($user),
             ]);
         } catch (\Throwable $e) {
-            Log::error('[rewards] wheelStatus failed: ' . $e->getMessage(), [
+            Log::error('[rewards] wheelStatus failed (serving safe fallback): ' . $e->getMessage(), [
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
             ]);
 
             return response()->json([
-                'success' => false,
-                'message' => 'Daily Wheel status is temporarily unavailable. Please retry in a moment.',
-            ], 500);
+                'success' => true,
+                'data' => $this->rewards->buildSafeFallbackWheelStatus($user, $e->getMessage()),
+            ]);
         }
     }
 

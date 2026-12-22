@@ -26,6 +26,12 @@
         </script>
     @endif
 
+    @if(!empty($initialWheelStatus))
+        <script>
+            window.__INITIAL_WHEEL_STATUS__ = {!! json_encode($initialWheelStatus) !!};
+        </script>
+    @endif
+
     <!-- Scripts -->
     @viteReactRefresh
     @vite('resources/scripts/main.tsx')

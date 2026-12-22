@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo } from 'react'
 import { useReducedMotion } from 'framer-motion'
 import { Dithering, TICKET_GEOMETRY, TICKET_LAYOUT, type TicketTexture } from '@/components/ui/admit-one-ticket'
 import { TearTicket } from '@/components/ui/tear-ticket'
+import { soundEngine } from './soundEngine'
 
 export interface TearableShaderTicketTheme {
     colorBack: string
@@ -136,6 +137,19 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
         />
     )
 
+    const handleDragState = useCallback((dragging: boolean, speedNorm: number) => {
+        if (dragging) {
+            soundEngine.startRipLoop()
+            soundEngine.updateRipSpeed(speedNorm)
+        } else {
+            soundEngine.stopRipLoop()
+        }
+    }, [])
+
+    useEffect(() => {
+        return () => soundEngine.stopRipLoop()
+    }, [])
+
     return (
         <div className='w-full flex justify-center drop-shadow-[0_26px_54px_rgba(0,0,0,0.68)]'>
             <TearTicket
@@ -165,7 +179,12 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
                 recenter={true}
                 disabled={disabled}
                 torn={torn}
-                onTear={onTear}
+                onTear={() => {
+                    soundEngine.stopRipLoop()
+                    soundEngine.playStamp()
+                    onTear()
+                }}
+                onDragStateChange={handleDragState}
                 ariaLabel={ariaLabel}
                 bodyBackgroundLayer={renderShaderLayer()}
                 stubBackgroundLayer={renderShaderLayer()}

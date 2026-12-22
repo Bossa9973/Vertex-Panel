@@ -214,7 +214,7 @@ class RewardService
         }
 
         $nextSpinAt = $spunAt->copy()->addHours($cooldownHours);
-        $secondsRemaining = max(0, $now->diffInSeconds($nextSpinAt, false));
+        $secondsRemaining = (int) max(0, ceil($now->diffInSeconds($nextSpinAt, false)));
 
         return [
             'can_spin' => !empty($user->discord_id) && $secondsRemaining === 0,
@@ -222,6 +222,31 @@ class RewardService
             'next_spin_at' => $secondsRemaining > 0 ? $nextSpinAt->toIso8601String() : $now->toIso8601String(),
             'seconds_remaining' => $secondsRemaining,
             'recharged' => false,
+        ];
+    }
+
+    /**
+     * Canonical 16-wedge fallback slice metadata if config/rewards.php is unavailable.
+     */
+    protected function defaultWheelSlices(): array
+    {
+        return [
+            ['index' => 0, 'key' => 'bolts_8000', 'label' => '8,000', 'short_label' => '8K', 'type' => 'bolts', 'rarity' => 'mythic'],
+            ['index' => 1, 'key' => 'bolts_25', 'label' => '25 BOLTs', 'short_label' => '25', 'type' => 'bolts', 'rarity' => 'common'],
+            ['index' => 2, 'key' => 'two_x_token', 'label' => '2× Spin', 'short_label' => '2×', 'type' => 'two_x_token', 'rarity' => 'rare'],
+            ['index' => 3, 'key' => 'bolts_150', 'label' => '150 BOLTs', 'short_label' => '150', 'type' => 'bolts', 'rarity' => 'uncommon'],
+            ['index' => 4, 'key' => 'vps_voucher_15', 'label' => '-15% VPS', 'short_label' => '-15%', 'type' => 'vps_voucher', 'rarity' => 'epic'],
+            ['index' => 5, 'key' => 'bolts_50', 'label' => '50 BOLTs', 'short_label' => '50', 'type' => 'bolts', 'rarity' => 'common'],
+            ['index' => 6, 'key' => 'vps_nano_pass', 'label' => 'Free VPS Nano Pass', 'short_label' => 'NANO', 'type' => 'vps_nano_pass', 'rarity' => 'legendary'],
+            ['index' => 7, 'key' => 'wheel_recharge', 'label' => 'Recharge', 'short_label' => 'RESET', 'type' => 'wheel_recharge', 'rarity' => 'rare'],
+            ['index' => 8, 'key' => 'lucky_crate_small', 'label' => 'Crate', 'short_label' => '50-300', 'type' => 'lucky_crate', 'rarity' => 'uncommon'],
+            ['index' => 9, 'key' => 'bolts_75', 'label' => '75 BOLTs', 'short_label' => '75', 'type' => 'bolts', 'rarity' => 'common'],
+            ['index' => 10, 'key' => 'site_slot_1', 'label' => '+1 Extra Site Slot', 'short_label' => '+1 SLOT', 'type' => 'site_slot', 'rarity' => 'epic'],
+            ['index' => 11, 'key' => 'bolts_250', 'label' => '250 BOLTs', 'short_label' => '250', 'type' => 'bolts', 'rarity' => 'uncommon'],
+            ['index' => 12, 'key' => 'bolts_1000', 'label' => '1,000 BOLTs', 'short_label' => '1K', 'type' => 'bolts', 'rarity' => 'legendary'],
+            ['index' => 13, 'key' => 'bolts_100', 'label' => '100 BOLTs', 'short_label' => '100', 'type' => 'bolts', 'rarity' => 'common'],
+            ['index' => 14, 'key' => 'vps_voucher_20', 'label' => '-20% VPS Voucher', 'short_label' => '-20%', 'type' => 'vps_voucher', 'rarity' => 'epic'],
+            ['index' => 15, 'key' => 'vps_days_3', 'label' => '+3 Days', 'short_label' => '+3D', 'type' => 'vps_days', 'rarity' => 'rare'],
         ];
     }
 
@@ -256,19 +281,46 @@ class RewardService
                 'legendary' => 100,
                 'mythic' => 5,
             ],
-            'slices' => [],
+            'slices' => $this->defaultWheelSlices(),
         ];
     }
 
     /**
-     * Public status payload for the Daily Wheel tab.
+     * Load advent_2027 config resiliently even if config:cache is stale.
      */
-    public function getWheelStatus(User $user): array
+    protected function resolveAdventConfig(): array
     {
-        $booster = $this->getBoosterContext($user);
-        $cooldown = $this->getWheelCooldownState($user, $booster);
+        $cfg = config('rewards.advent_2027');
+        if (is_array($cfg) && !empty($cfg['event_key'])) {
+            return $cfg;
+        }
+
+        try {
+            $cfgFile = config_path('rewards.php');
+            if (is_file($cfgFile)) {
+                $loaded = require $cfgFile;
+                if (is_array($loaded) && isset($loaded['advent_2027']) && is_array($loaded['advent_2027'])) {
+                    return $loaded['advent_2027'];
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] fallback config/rewards.php advent load failed: ' . $e->getMessage());
+        }
+
+        throw new HttpException(503, 'Event configuration is unavailable.');
+    }
+
+    /**
+     * Guaranteed-valid wheel status payload used if an unexpected exception occurs
+     * inside getWheelStatus(), ensuring the wheel UI stays online in production.
+     */
+    public function buildSafeFallbackWheelStatus(?User $user, ?string $debugError = null): array
+    {
+        $now = Carbon::now('UTC');
         $wheelCfg = $this->resolveWheelConfig();
-        $rawSlices = is_array($wheelCfg['slices'] ?? null) ? $wheelCfg['slices'] : [];
+        $rawSlices = is_array($wheelCfg['slices'] ?? null) && !empty($wheelCfg['slices'])
+            ? $wheelCfg['slices']
+            : $this->defaultWheelSlices();
 
         $slices = array_values(array_map(function ($s, $idx) {
             return [
@@ -281,7 +333,106 @@ class RewardService
             ];
         }, $rawSlices, array_keys($rawSlices)));
 
-        $recentWins = collect();
+        $discordLinked = $user ? !empty($user->discord_id) : false;
+        $isAdmin = $user ? (bool) ($user->root_admin ?? false) : false;
+
+        $payload = [
+            'booster' => [
+                'discord_linked' => $discordLinked,
+                'active_boosts' => 0,
+                'effective_boosts' => 0,
+                'is_blacklisted' => false,
+                'synced_at' => null,
+                'tier_key' => 'standard',
+                'tier_label' => 'STANDARD TIER',
+                'cooldown_hours' => 24,
+                'advent_multiplier' => 1.0,
+            ],
+            'cooldown' => [
+                'can_spin' => $discordLinked,
+                'last_spin_at' => null,
+                'next_spin_at' => $now->toIso8601String(),
+                'seconds_remaining' => 0,
+                'recharged' => false,
+            ],
+            'two_x_tokens' => 0,
+            'credits' => $user ? (float) ($user->credits ?? 0) : 0.0,
+            'slices' => $slices,
+            'odds_bps' => $wheelCfg['tier_weights_bps'] ?? [
+                'common' => 6500,
+                'uncommon' => 2150,
+                'rare' => 920,
+                'epic' => 325,
+                'legendary' => 100,
+                'mythic' => 5,
+            ],
+            'max_doublable_bolts' => (int) (config('rewards.max_doublable_bolts') ?: 1000),
+            'mythic_bolts_cap' => (int) (config('rewards.mythic_bolts_cap') ?: 8000),
+            'recent_wins' => [],
+            'is_admin' => $isAdmin,
+            'degraded' => true,
+        ];
+
+        if ($isAdmin && $debugError !== null) {
+            $payload['debug_error'] = $debugError;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Public status payload for the Daily Wheel tab.
+     */
+    public function getWheelStatus(User $user): array
+    {
+        try {
+            $booster = $this->getBoosterContext($user);
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] getBoosterContext failed in getWheelStatus: ' . $e->getMessage());
+            $booster = [
+                'discord_linked' => !empty($user->discord_id),
+                'active_boosts' => 0,
+                'effective_boosts' => 0,
+                'is_blacklisted' => false,
+                'synced_at' => null,
+                'tier_key' => 'standard',
+                'tier_label' => 'STANDARD TIER',
+                'cooldown_hours' => 24,
+                'advent_multiplier' => 1.0,
+            ];
+        }
+
+        try {
+            $cooldown = $this->getWheelCooldownState($user, $booster);
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] getWheelCooldownState failed in getWheelStatus: ' . $e->getMessage());
+            $now = Carbon::now('UTC');
+            $cooldown = [
+                'can_spin' => !empty($user->discord_id),
+                'last_spin_at' => null,
+                'next_spin_at' => $now->toIso8601String(),
+                'seconds_remaining' => 0,
+                'recharged' => false,
+            ];
+        }
+
+        $wheelCfg = $this->resolveWheelConfig();
+        $rawSlices = is_array($wheelCfg['slices'] ?? null) && !empty($wheelCfg['slices'])
+            ? $wheelCfg['slices']
+            : $this->defaultWheelSlices();
+
+        $slices = array_values(array_map(function ($s, $idx) {
+            return [
+                'index' => isset($s['index']) ? (int) $s['index'] : (int) $idx,
+                'key' => (string) ($s['key'] ?? 'slice_' . $idx),
+                'label' => (string) ($s['label'] ?? 'Prize'),
+                'short_label' => (string) ($s['short_label'] ?? $s['label'] ?? '?'),
+                'type' => (string) ($s['type'] ?? 'bolts'),
+                'rarity' => (string) ($s['rarity'] ?? 'common'),
+            ];
+        }, $rawSlices, array_keys($rawSlices)));
+
+        $recentWins = [];
         try {
             if (Schema::hasTable('wheel_spins')) {
                 $recentWins = WheelSpin::query()
@@ -312,11 +463,12 @@ class RewardService
                             'spun_at' => $spunAtIso,
                         ];
                     })
-                    ->values();
+                    ->values()
+                    ->all();
             }
         } catch (\Throwable $e) {
             Log::warning('[rewards] recent_wins query failed: ' . $e->getMessage());
-            $recentWins = collect();
+            $recentWins = [];
         }
 
         $twoXTokens = 0;
@@ -524,7 +676,7 @@ class RewardService
      */
     public function getAdventProfileForDay(int $dayNumber): array
     {
-        $cfg = config('rewards.advent_2027');
+        $cfg = $this->resolveAdventConfig();
         if ($dayNumber === (int) $cfg['peak_day']) {
             $key = 'peak';
         } elseif (in_array($dayNumber, $cfg['surge_days'], true)) {
@@ -541,7 +693,7 @@ class RewardService
      */
     public function getAdventStatus(User $user): array
     {
-        $cfg = config('rewards.advent_2027');
+        $cfg = $this->resolveAdventConfig();
         $eventKey = $cfg['event_key'];
         $startAt = Carbon::parse($cfg['start_at'])->utc();
         $endAt = Carbon::parse($cfg['end_at'])->utc();

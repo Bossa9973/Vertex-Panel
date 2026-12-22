@@ -41,6 +41,40 @@ import { REWARDS_Z, useModalA11y } from './modalA11y'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
+function normalizeWheelStatusPayload(payload: any): WheelStatusResponse | null {
+    if (!payload || typeof payload !== 'object') return null
+    return {
+        ...payload,
+        slices: Array.isArray(payload.slices) && payload.slices.length > 0 ? payload.slices : DEFAULT_WHEEL_SLICES,
+        recent_wins: Array.isArray(payload.recent_wins) ? payload.recent_wins : [],
+        cooldown: payload.cooldown ?? {
+            can_spin: false,
+            last_spin_at: null,
+            next_spin_at: new Date().toISOString(),
+            seconds_remaining: 0,
+            recharged: false,
+        },
+        booster: payload.booster ?? {
+            discord_linked: false,
+            active_boosts: 0,
+            effective_boosts: 0,
+            is_blacklisted: false,
+            synced_at: null,
+            tier_key: 'standard',
+            tier_label: 'STANDARD TIER',
+            cooldown_hours: 24,
+            advent_multiplier: 1,
+        },
+    }
+}
+
+function readHydratedWheelStatus(): WheelStatusResponse | null {
+    if (typeof window === 'undefined') return null
+    const raw = (window as any).__INITIAL_WHEEL_STATUS__
+    if (!raw || typeof raw !== 'object') return null
+    return normalizeWheelStatusPayload(raw)
+}
+
 export const RewardsContainer: React.FC = () => {
     const notify = useNotify()
     const { isHiddenFromCurrentUser } = usePageVisibility()
@@ -51,17 +85,22 @@ export const RewardsContainer: React.FC = () => {
     const backdropPointerDownRef = useRef(false)
     const revealDialogRef = useRef<HTMLDivElement | null>(null)
     const spinInFlightRef = useRef(false)
+    const statusRef = useRef<WheelStatusResponse | null>(null)
     const revealTitleId = useId()
 
     const [activeTab, setActiveTab] = useState<'wheel' | 'bag'>('wheel')
-    const [status, setStatus] = useState<WheelStatusResponse | null>(null)
+    const [status, setStatus] = useState<WheelStatusResponse | null>(() => readHydratedWheelStatus())
+    statusRef.current = status
     const [statusError, setStatusError] = useState<string | null>(null)
     const [inventory, setInventory] = useState<InventoryResponse | null>(null)
-    const [loadingStatus, setLoadingStatus] = useState(true)
+    const [loadingStatus, setLoadingStatus] = useState(() => !readHydratedWheelStatus())
     const [loadingBag, setLoadingBag] = useState(false)
     const [isSpinning, setIsSpinning] = useState(false)
     const [pointerSlice, setPointerSlice] = useState<WheelSlice | null>(null)
-    const [secondsLeft, setSecondsLeft] = useState(0)
+    const [secondsLeft, setSecondsLeft] = useState(() => {
+        const initial = readHydratedWheelStatus()
+        return Math.max(0, Number(initial?.cooldown?.seconds_remaining ?? 0))
+    })
     const [muted, setMuted] = useState(soundEngine.isMuted())
     const [connectModalOpen, setConnectModalOpen] = useState(false)
 
@@ -79,50 +118,52 @@ export const RewardsContainer: React.FC = () => {
 
     const fetchWheelStatus = useCallback(async () => {
         setStatusError(null)
-        try {
-            const res = await http.get('/api/client/rewards/wheel/status')
-            const payload: WheelStatusResponse | undefined = res.data?.data ?? (res.data?.slices ? res.data : undefined)
-            if (payload && typeof payload === 'object') {
-                const normalized: WheelStatusResponse = {
-                    ...payload,
-                    slices: Array.isArray(payload.slices) && payload.slices.length > 0 ? payload.slices : DEFAULT_WHEEL_SLICES,
-                    recent_wins: Array.isArray(payload.recent_wins) ? payload.recent_wins : [],
-                    cooldown: payload.cooldown ?? {
-                        can_spin: false,
-                        last_spin_at: null,
-                        next_spin_at: new Date().toISOString(),
-                        seconds_remaining: 0,
-                        recharged: false,
-                    },
-                    booster: payload.booster ?? {
-                        discord_linked: false,
-                        active_boosts: 0,
-                        effective_boosts: 0,
-                        is_blacklisted: false,
-                        synced_at: null,
-                        tier_key: 'standard',
-                        tier_label: 'STANDARD TIER',
-                        cooldown_hours: 24,
-                        advent_multiplier: 1,
-                    },
-                }
-                setStatus(normalized)
-                setSecondsLeft(Math.max(0, Number(normalized.cooldown?.seconds_remaining ?? 0)))
-                if (typeof normalized.credits === 'number') {
-                    updateCredits(normalized.credits)
-                }
-            } else {
-                setStatusError('Wheel status returned an unexpected response. Retry to sync.')
+        const retryDelays = [0, 700, 1800]
+        let lastError: any = null
+
+        for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+            if (retryDelays[attempt] > 0) {
+                await new Promise(resolve => window.setTimeout(resolve, retryDelays[attempt]))
             }
-        } catch (err: any) {
-            console.error('Failed to load wheel status:', err)
-            const msg =
-                err?.response?.data?.message ||
-                (err?.response?.status ? `Server returned HTTP ${err.response.status} while loading wheel status.` : 'Unable to reach the rewards server.')
-            setStatusError(msg)
-        } finally {
-            setLoadingStatus(false)
+            try {
+                const res = await http.get('/api/client/rewards/wheel/status')
+                const rawPayload = res.data?.data ?? (res.data?.slices ? res.data : undefined)
+                const normalized = normalizeWheelStatusPayload(rawPayload)
+                if (normalized) {
+                    if ((normalized as any).degraded && (normalized as any).debug_error) {
+                        console.warn('[rewards] wheel status served via safe fallback:', (normalized as any).debug_error)
+                    }
+                    setStatus(normalized)
+                    setStatusError(null)
+                    setSecondsLeft(Math.max(0, Number(normalized.cooldown?.seconds_remaining ?? 0)))
+                    if (typeof normalized.credits === 'number') {
+                        updateCredits(normalized.credits)
+                    }
+                    setLoadingStatus(false)
+                    return
+                }
+                lastError = new Error('Wheel status returned an unexpected response.')
+            } catch (err: any) {
+                lastError = err
+                const httpStatus = err?.response?.status
+                // Do not spin retries on explicit 401/403/404 responses
+                if (httpStatus === 401 || httpStatus === 403 || httpStatus === 404) {
+                    break
+                }
+            }
         }
+
+        console.error('Failed to load wheel status:', lastError)
+        // If we already have a hydrated/cached status, keep the wheel online rather than kicking it offline
+        if (!statusRef.current) {
+            const msg =
+                lastError?.response?.data?.message ||
+                (lastError?.response?.status
+                    ? `Server returned HTTP ${lastError.response.status} while loading wheel status.`
+                    : 'Unable to reach the rewards server.')
+            setStatusError(msg)
+        }
+        setLoadingStatus(false)
     }, [updateCredits])
 
     const fetchInventory = useCallback(async () => {
@@ -144,6 +185,22 @@ export const RewardsContainer: React.FC = () => {
         fetchWheelStatus()
         fetchInventory()
     }, [fetchWheelStatus, fetchInventory])
+
+    // Auto-recover if the browser comes back online or tab refocuses while offline
+    useEffect(() => {
+        if (!statusError) return
+        const recover = () => {
+            if (!document.hidden) {
+                fetchWheelStatus()
+            }
+        }
+        window.addEventListener('online', recover)
+        document.addEventListener('visibilitychange', recover)
+        return () => {
+            window.removeEventListener('online', recover)
+            document.removeEventListener('visibilitychange', recover)
+        }
+    }, [statusError, fetchWheelStatus])
 
     // Live 1-second cooldown ticker
     useEffect(() => {
@@ -170,10 +227,9 @@ export const RewardsContainer: React.FC = () => {
         setBurstRarity(res.rarity)
         setBurstKey(k => k + 1)
         setBurstActive(isHighTier && !prefersReducedMotion)
-        if (isHighTier) {
-            soundEngine.playVaultBurst(res.rarity)
-        }
+        soundEngine.playVaultBurst(res.rarity)
         soundEngine.playWinFanfare(res.rarity)
+        window.setTimeout(() => soundEngine.playLand(), 240)
 
         if (!prefersReducedMotion && isHighTier) {
             setScreenShake(true)

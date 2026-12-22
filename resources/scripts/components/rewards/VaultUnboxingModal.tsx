@@ -95,6 +95,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     const [boxOpen, setBoxOpen] = useState(false)
     const [cardMounted, setCardMounted] = useState(false)
     const [flashVisible, setFlashVisible] = useState(false)
+    const [popFlashVisible, setPopFlashVisible] = useState(false)
     const [shakeScreen, setShakeScreen] = useState(false)
     const [burstActive, setBurstActive] = useState(false)
     const [burstKey, setBurstKey] = useState(0)
@@ -104,6 +105,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     const chargeValueRef = useRef(0)
     const holdingRef = useRef(false)
     const autoChargingRef = useRef(false)
+    const riserPlayedRef = useRef(false)
     const pressDownAtRef = useRef(0)
     const lastSoundTickRef = useRef(0)
     const phaseRef = useRef<UnboxPhase>('tension')
@@ -118,6 +120,8 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         }
         holdingRef.current = false
         autoChargingRef.current = false
+        riserPlayedRef.current = false
+        soundEngine.stopChargeHum()
     }, [])
 
     const popGiftOpen = useCallback(() => {
@@ -128,43 +132,57 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
             cancelAnimationFrame(chargeRafRef.current)
             chargeRafRef.current = 0
         }
+        soundEngine.stopChargeHum()
 
-        // Peak pressure micro-beat (85ms) before elastic release
+        const isHigh = result.rarity === 'epic' || result.rarity === 'legendary' || result.rarity === 'mythic'
+        if (isHigh && !riserPlayedRef.current) {
+            riserPlayedRef.current = true
+            soundEngine.playRiser()
+        }
+
+        // Peak pressure hit-stop (95ms) before explosive elastic lid release
         setPhase('unwrapping')
         unwrapTimersRef.current.push(
             window.setTimeout(() => {
                 chargeValueRef.current = 0
                 setCharge(0)
                 setBoxOpen(true)
+                setPopFlashVisible(true)
                 setBurstKey((k) => k + 1)
                 setBurstActive(true)
                 soundEngine.playVaultBurst(result.rarity)
                 soundEngine.playWinFanfare(result.rarity)
 
-                if (result.rarity === 'legendary' || result.rarity === 'mythic') {
+                unwrapTimersRef.current.push(window.setTimeout(() => setPopFlashVisible(false), 380))
+
+                if (result.rarity === 'epic' || result.rarity === 'legendary' || result.rarity === 'mythic') {
                     setShakeScreen(true)
-                    unwrapTimersRef.current.push(window.setTimeout(() => setShakeScreen(false), 460))
+                    unwrapTimersRef.current.push(
+                        window.setTimeout(() => setShakeScreen(false), result.rarity === 'mythic' ? 540 : 420)
+                    )
                 }
 
-                // Full ~980ms to savor bow untying, lid swinging open, and volumetric light column swelling
+                // Full ~920ms to savor bow untying, shockwave ring, lid swinging open, and volumetric light column swelling
                 unwrapTimersRef.current.push(
                     window.setTimeout(() => {
                         setCardMounted(true)
-                    }, 980)
+                        soundEngine.playLand()
+                    }, 920)
                 )
 
                 // Cleanly unmount sunken box once the hero artifact has landed
                 unwrapTimersRef.current.push(
                     window.setTimeout(() => {
                         setPhase('revealed')
-                    }, 1520)
+                    }, 1460)
                 )
-            }, 85)
+            }, 95)
         )
     }, [result])
 
     const startChargeLoop = useCallback(() => {
         if (chargeRafRef.current) return
+        soundEngine.startChargeHum()
         let last = performance.now()
         const tick = (now: number) => {
             const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
@@ -172,15 +190,27 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
 
             if (phaseRef.current !== 'ready') {
                 chargeRafRef.current = 0
+                soundEngine.stopChargeHum()
                 return
             }
 
             if (holdingRef.current || autoChargingRef.current) {
-                const rate = autoChargingRef.current ? 1 / 0.48 : 1 / 0.62
+                const rate = autoChargingRef.current ? 1 / 0.56 : 1 / 0.72
                 chargeValueRef.current = Math.min(1, chargeValueRef.current + dt * rate)
                 setCharge(chargeValueRef.current)
+                soundEngine.updateChargeHum(chargeValueRef.current)
 
-                if (now - lastSoundTickRef.current > 85) {
+                if (
+                    result &&
+                    (result.rarity === 'epic' || result.rarity === 'legendary' || result.rarity === 'mythic') &&
+                    chargeValueRef.current >= 0.42 &&
+                    !riserPlayedRef.current
+                ) {
+                    riserPlayedRef.current = true
+                    soundEngine.playRiser()
+                }
+
+                if (now - lastSoundTickRef.current > 82) {
                     lastSoundTickRef.current = now
                     soundEngine.playChargeTick(chargeValueRef.current)
                     soundEngine.vibrate(8 + Math.round(chargeValueRef.current * 14))
@@ -196,17 +226,20 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                 // Elastic pressure release if released early
                 chargeValueRef.current = Math.max(0, chargeValueRef.current - dt * 2.8)
                 setCharge(chargeValueRef.current)
+                soundEngine.updateChargeHum(chargeValueRef.current)
                 if (chargeValueRef.current > 0.001) {
                     chargeRafRef.current = requestAnimationFrame(tick)
                 } else {
                     chargeValueRef.current = 0
                     setCharge(0)
                     chargeRafRef.current = 0
+                    riserPlayedRef.current = false
+                    soundEngine.stopChargeHum()
                 }
             }
         }
         chargeRafRef.current = requestAnimationFrame(tick)
-    }, [popGiftOpen])
+    }, [popGiftOpen, result])
 
     const handlePressStart = useCallback(
         (e: React.PointerEvent) => {
@@ -244,10 +277,13 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
             setBoxOpen(false)
             setCardMounted(false)
             setFlashVisible(false)
+            setPopFlashVisible(false)
             setShakeScreen(false)
             setBurstActive(false)
             return
         }
+
+        soundEngine.ensureDefaultPreload()
 
         const reduced =
             typeof window !== 'undefined' &&
@@ -265,30 +301,31 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         setBoxOpen(false)
         setCardMounted(false)
         setFlashVisible(false)
+        setPopFlashVisible(false)
         setShakeScreen(false)
         setBurstActive(false)
 
-        // Stage 1: Smooth Tension Calibration (800ms)
+        // Stage 1: Smooth Tension Calibration (760ms)
         const timers: number[] = []
         for (let i = 0; i < 5; i++) {
             timers.push(
                 window.setTimeout(() => {
                     soundEngine.playChargeTick(i / 8)
-                }, i * 145)
+                }, i * 135)
             )
         }
 
         // Stage 2: Impact Flash + Rarity Slam + Rarity-Tinted 3D Box
         const slamTimer = window.setTimeout(() => {
-            soundEngine.playVaultBurst(result.rarity)
+            soundEngine.playRarityLock(result.rarity)
             setFlashVisible(true)
             setPhase('ready')
             if (result.rarity === 'epic' || result.rarity === 'legendary' || result.rarity === 'mythic') {
                 setShakeScreen(true)
-                timers.push(window.setTimeout(() => setShakeScreen(false), 360))
+                timers.push(window.setTimeout(() => setShakeScreen(false), 320))
             }
-            timers.push(window.setTimeout(() => setFlashVisible(false), 420))
-        }, 800)
+            timers.push(window.setTimeout(() => setFlashVisible(false), 400))
+        }, 760)
 
         return () => {
             timers.forEach((t) => window.clearTimeout(t))
@@ -296,6 +333,19 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
             clearAllAsync()
         }
     }, [open, result, clearAllAsync])
+
+    // Allow Escape close cleanly ONLY once fully revealed (never mid-unwrap)
+    useEffect(() => {
+        if (!open || phase !== 'revealed') return
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                soundEngine.playUiClick()
+                onClose(false)
+            }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [open, phase, onClose])
 
     if (!open || !result) return null
     const meta = RARITY_META[result.rarity]
@@ -327,15 +377,16 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                         transition={{ duration: 0.35 }}
                     />
 
-                    {/* Stage 2 Impact Flash */}
+                    {/* Stage 2 & Stage 3 Impact Flashes */}
                     <AnimatePresence>
-                        {flashVisible && (
+                        {(flashVisible || popFlashVisible) && (
                             <motion.div
+                                key={popFlashVisible ? 'pop-flash' : 'slam-flash'}
                                 aria-hidden='true'
-                                initial={{ opacity: 0.9 }}
+                                initial={{ opacity: popFlashVisible ? 0.95 : 0.85 }}
                                 animate={{ opacity: 0 }}
                                 exit={{ opacity: 0 }}
-                                transition={{ duration: 0.42, ease: 'easeOut' }}
+                                transition={{ duration: popFlashVisible ? 0.38 : 0.4, ease: 'easeOut' }}
                                 className='pointer-events-none fixed inset-0 z-[98]'
                                 style={{
                                     background: `radial-gradient(circle at center, #ffffff 0%, ${rarityPalette.flash} 45%, transparent 78%)`,
@@ -396,7 +447,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                             className='flex flex-col items-center'
                                         >
                                             <span
-                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em] border bg-[#080c16]/88'
+                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em] border bg-[#080c16]/[0.88]'
                                                 style={{
                                                     color: meta.text,
                                                     borderColor: meta.border,
@@ -416,25 +467,102 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                     )}
                                 </div>
 
-                                {/* Optically Centered 3D CSS GiftReveal Box */}
+                                {/* Optically Centered 3D CSS GiftReveal Box + Energy Charge Rings + Pop Shockwave */}
                                 <div className='relative flex items-center justify-center -my-3'>
-                                    <GiftReveal
-                                        open={boxOpen}
-                                        trigger='manual'
-                                        once={true}
-                                        shaking={phase === 'tension'}
-                                        charge={charge}
-                                        color={boxPalette.color}
-                                        ribbonColor={boxPalette.ribbonColor}
-                                        glowColor={boxPalette.glowColor}
-                                        size={172}
-                                        speed={0.92}
-                                        label={`Hold or tap to open Day ${dayNumber} ${meta.label} Gift`}
-                                        onPointerDown={phase === 'ready' ? handlePressStart : undefined}
-                                        onPointerUp={phase === 'ready' ? handlePressEnd : undefined}
-                                        onPointerLeave={phase === 'ready' ? handlePressCancel : undefined}
-                                        onPointerCancel={phase === 'ready' ? handlePressCancel : undefined}
-                                    />
+                                    {/* Concentric energy pulse ring during calibration / hold charge */}
+                                    {!boxOpen && (
+                                        <motion.div
+                                            aria-hidden='true'
+                                            className='pointer-events-none absolute w-[240px] h-[240px] rounded-full border'
+                                            style={{
+                                                borderColor: boxPalette.glowColor,
+                                                boxShadow: `0 0 36px ${boxPalette.glowColor}`,
+                                            }}
+                                            animate={{
+                                                scale: [0.82 + charge * 0.14, 1.16 + charge * 0.32],
+                                                opacity: [0.42 + charge * 0.45, 0],
+                                            }}
+                                            transition={{
+                                                duration: Math.max(0.42, 1.45 - charge * 0.95),
+                                                repeat: Infinity,
+                                                ease: 'easeOut',
+                                            }}
+                                        />
+                                    )}
+
+                                    {/* Volumetric conic light rays + expanding shockwave ring on box pop */}
+                                    <AnimatePresence>
+                                        {boxOpen && (
+                                            <>
+                                                <motion.div
+                                                    key='pop-rays'
+                                                    aria-hidden='true'
+                                                    initial={{ opacity: 0, scale: 0.4, rotate: 0 }}
+                                                    animate={{ opacity: 0.55, scale: 1.45, rotate: 42 }}
+                                                    exit={{ opacity: 0 }}
+                                                    transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+                                                    className='pointer-events-none absolute w-[420px] h-[420px] rounded-full blur-md'
+                                                    style={{
+                                                        background: `repeating-conic-gradient(from 0deg, ${rarityPalette.glowColor}33 0deg 14deg, transparent 14deg 36deg)`,
+                                                        maskImage: 'radial-gradient(circle, rgba(0,0,0,0.9) 10%, transparent 72%)',
+                                                        WebkitMaskImage: 'radial-gradient(circle, rgba(0,0,0,0.9) 10%, transparent 72%)',
+                                                    }}
+                                                />
+                                                <motion.div
+                                                    key='pop-shockwave'
+                                                    aria-hidden='true'
+                                                    initial={{ opacity: 0.95, scale: 0.35 }}
+                                                    animate={{ opacity: 0, scale: 2.35 }}
+                                                    exit={{ opacity: 0 }}
+                                                    transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
+                                                    className='pointer-events-none absolute w-[220px] h-[220px] rounded-full border-2'
+                                                    style={{
+                                                        borderColor: rarityPalette.glowColor,
+                                                        boxShadow: `0 0 28px ${rarityPalette.glowColor}`,
+                                                    }}
+                                                />
+                                            </>
+                                        )}
+                                    </AnimatePresence>
+
+                                    <motion.div
+                                        animate={
+                                            !boxOpen && charge > 0.35
+                                                ? {
+                                                      x: [
+                                                          -charge * 2.4,
+                                                          charge * 2.4,
+                                                          -charge * 1.8,
+                                                          charge * 1.8,
+                                                          0,
+                                                      ],
+                                                      y: [charge * 1.2, -charge * 1.2, 0],
+                                                  }
+                                                : { x: 0, y: 0 }
+                                        }
+                                        transition={{
+                                            duration: 0.14,
+                                            repeat: !boxOpen && charge > 0.35 ? Infinity : 0,
+                                        }}
+                                    >
+                                        <GiftReveal
+                                            open={boxOpen}
+                                            trigger='manual'
+                                            once={true}
+                                            shaking={phase === 'tension'}
+                                            charge={charge}
+                                            color={boxPalette.color}
+                                            ribbonColor={boxPalette.ribbonColor}
+                                            glowColor={boxPalette.glowColor}
+                                            size={176}
+                                            speed={0.92}
+                                            label={`Hold or tap to open Day ${dayNumber} ${meta.label} Gift`}
+                                            onPointerDown={phase === 'ready' ? handlePressStart : undefined}
+                                            onPointerUp={phase === 'ready' ? handlePressEnd : undefined}
+                                            onPointerLeave={phase === 'ready' ? handlePressCancel : undefined}
+                                            onPointerCancel={phase === 'ready' ? handlePressCancel : undefined}
+                                        />
+                                    </motion.div>
                                 </div>
 
                                 {/* High-Contrast Hold-to-Charge Button (explicit dark ink #080c16) */}
@@ -443,8 +571,12 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                         <motion.button
                                             type='button'
                                             initial={{ opacity: 0, y: 10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                                            animate={{
+                                                opacity: 1,
+                                                y: 0,
+                                                scale: charge > 0.05 ? 0.98 + charge * 0.04 : 1,
+                                            }}
+                                            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                                             onPointerDown={handlePressStart}
                                             onPointerUp={handlePressEnd}
                                             onPointerLeave={handlePressCancel}
@@ -459,12 +591,13 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                             className='relative overflow-hidden inline-flex items-center gap-2 rounded-full px-8 py-3.5 text-xs font-black uppercase tracking-[0.16em] text-[#080c16] shadow-[0_14px_36px_rgba(0,0,0,0.7)] hover:brightness-105 active:scale-[0.97] transition-transform cursor-pointer select-none touch-none'
                                             style={{
                                                 background: rarityPalette.ctaBg,
+                                                boxShadow: `0 14px 36px rgba(0,0,0,0.7), 0 0 ${Math.round(18 + charge * 26)}px ${rarityPalette.glowColor}66`,
                                             }}
                                         >
                                             {/* Live tactile pressure fill overlay */}
                                             <span
                                                 aria-hidden='true'
-                                                className='pointer-events-none absolute inset-y-0 left-0 bg-white/45 transition-none'
+                                                className='pointer-events-none absolute inset-y-0 left-0 bg-white/[0.45] transition-none'
                                                 style={{ width: `${Math.round(charge * 100)}%` }}
                                             />
                                             <Sparkles className='relative z-10 w-4 h-4 text-[#080c16]' />

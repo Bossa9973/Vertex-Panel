@@ -235,7 +235,7 @@ class RewardSoundEngine {
         const ext = this.pickPreferredExt()
         const map: Record<string, string> = {}
         for (const name of DEFAULT_SFX_NAMES) {
-            map[name] = `/sfx/${name}.${ext}`
+            map[name] = `/sfx/${name}.${ext}?v=2`
         }
         this.preload(map)
     }
@@ -548,35 +548,61 @@ class RewardSoundEngine {
         osc.stop(now + 0.66)
     }
 
-    /* ── LAYERED RARITY BURST ── */
+    /* ── STAGE 2 RARITY LOCK-IN (crisp stamp + subtle rarity glint, distinct from full pop burst) ── */
+    public playRarityLock(rarity: RewardRarity): void {
+        const heavy = rarity === 'epic' || rarity === 'legendary' || rarity === 'mythic'
+        const a = this.playSample('stamp', { gain: heavy ? 0.62 : 0.45, rate: heavy ? 0.94 : 1.06, pitchVar: 0.05 })
+        const b = heavy
+            ? this.playSample('chime_hi', { gain: rarity === 'mythic' ? 0.42 : 0.3, rate: rarity === 'mythic' ? 1.08 : 0.98, pitchVar: 0.04 })
+            : false
+        if (a || b) return
+        this.playChargeTick(heavy ? 0.9 : 0.65)
+    }
+
+    /* ── LAYERED RARITY BURST (micro-staggered so each studio layer breathes cleanly) ── */
     public playVaultBurst(rarity: RewardRarity): void {
+        const scheduleLayer = (delayMs: number, name: SfxName, opts: PlaySampleOptions) => {
+            if (delayMs <= 0) {
+                return this.playSample(name, opts)
+            }
+            if (!this.buffers.has(name)) return false
+            window.setTimeout(() => {
+                if (!this.muted) {
+                    this.playSample(name, opts)
+                }
+            }, delayMs)
+            return true
+        }
+
         let playedSample = false
         if (rarity === 'common') {
-            playedSample = this.playSample('pop', { gain: 0.68, pitchVar: 0.07 })
+            const a = scheduleLayer(0, 'pop', { gain: 0.72, pitchVar: 0.06 })
+            const b = scheduleLayer(55, 'coin', { gain: 0.35, rate: 1.0, pitchVar: 0.05 })
+            playedSample = a || b
         } else if (rarity === 'uncommon' || rarity === 'rare') {
-            const a = this.playSample('pop', { gain: 0.65, pitchVar: 0.06 })
-            const b = this.playSample('chime_hi', { gain: rarity === 'rare' ? 0.62 : 0.48, pitchVar: 0.05 })
+            const a = scheduleLayer(0, 'pop', { gain: 0.7, pitchVar: 0.06 })
+            const b = scheduleLayer(45, 'chime_hi', { gain: rarity === 'rare' ? 0.68 : 0.52, pitchVar: 0.05 })
             playedSample = a || b
         } else if (rarity === 'epic') {
-            const a = this.playSample('impact_low', { gain: 0.75, pitchVar: 0.05 })
-            const b = this.playSample('whoosh', { gain: 0.55, pitchVar: 0.06 })
-            const c = this.playSample('chime_hi', { gain: 0.62, pitchVar: 0.05 })
-            const d = this.playSample('pad_swell', { gain: 0.52, pitchVar: 0.04 })
+            const a = scheduleLayer(0, 'impact_low', { gain: 0.8, pitchVar: 0.05 })
+            const b = scheduleLayer(25, 'whoosh', { gain: 0.52, pitchVar: 0.06 })
+            const c = scheduleLayer(60, 'chime_hi', { gain: 0.66, pitchVar: 0.05 })
+            const d = scheduleLayer(90, 'pad_swell', { gain: 0.56, pitchVar: 0.04 })
             playedSample = a || b || c || d
         } else if (rarity === 'legendary') {
-            const a = this.playSample('impact_low', { gain: 0.85, pitchVar: 0.05 })
-            const b = this.playSample('whoosh', { gain: 0.58, pitchVar: 0.06 })
-            const c = this.playSample('shimmer', { gain: 0.68, pitchVar: 0.05 })
-            const d = this.playSample('coins_shower', { gain: 0.65, pitchVar: 0.06 })
-            const e = this.playSample('choir_pad', { gain: 0.58, pitchVar: 0.03 })
+            const a = scheduleLayer(0, 'impact_low', { gain: 0.88, pitchVar: 0.05 })
+            const b = scheduleLayer(25, 'whoosh', { gain: 0.55, pitchVar: 0.06 })
+            const c = scheduleLayer(55, 'shimmer', { gain: 0.72, pitchVar: 0.05 })
+            const d = scheduleLayer(95, 'choir_pad', { gain: 0.58, pitchVar: 0.03 })
+            const e = scheduleLayer(135, 'coins_shower', { gain: 0.68, pitchVar: 0.05 })
             playedSample = a || b || c || d || e
         } else {
-            // mythic: boom_sub + impact_low + shimmer + coins_cascade + choir_pad (riser starts 600ms prior)
-            const a = this.playSample('boom_sub', { gain: 0.95, pitchVar: 0.04 })
-            const b = this.playSample('impact_low', { gain: 0.85, pitchVar: 0.05 })
-            const c = this.playSample('shimmer', { gain: 0.78, pitchVar: 0.05 })
-            const d = this.playSample('coins_cascade', { gain: 0.74, pitchVar: 0.06 })
-            const e = this.playSample('choir_pad', { gain: 0.68, pitchVar: 0.03 })
+            // mythic: boom_sub + impact_low + shimmer + choir_pad + coins_cascade (riser peaks right before pop)
+            const a = scheduleLayer(0, 'boom_sub', { gain: 0.96, pitchVar: 0.04 })
+            const b = scheduleLayer(15, 'impact_low', { gain: 0.82, pitchVar: 0.05 })
+            const c = scheduleLayer(55, 'shimmer', { gain: 0.8, pitchVar: 0.05 })
+            const d = scheduleLayer(90, 'choir_pad', { gain: 0.72, pitchVar: 0.03 })
+            const e = scheduleLayer(145, 'coins_cascade', { gain: 0.76, pitchVar: 0.05 })
             playedSample = a || b || c || d || e
         }
 
@@ -634,6 +660,20 @@ class RewardSoundEngine {
 
         const notes = chords[rarity] || chords.common
         const step = rarity === 'mythic' ? 0.065 : rarity === 'legendary' ? 0.075 : 0.06
+        const hasStudioSamples = this.buffers.has('chime_hi') || this.buffers.has('shimmer')
+
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'lowpass'
+        filter.frequency.value = hasStudioSamples ? 2800 : 6000
+        filter.connect(out)
+
+        const peakGain = hasStudioSamples
+            ? rarity === 'mythic'
+                ? 0.065
+                : 0.042
+            : rarity === 'mythic'
+                ? 0.14
+                : 0.1
 
         notes.forEach((freq, i) => {
             const osc = ctx.createOscillator()
@@ -642,10 +682,10 @@ class RewardSoundEngine {
             osc.type = rarity === 'mythic' || rarity === 'legendary' ? 'triangle' : 'sine'
             osc.frequency.setValueAtTime(freq, t)
             gain.gain.setValueAtTime(0.001, t)
-            gain.gain.linearRampToValueAtTime(rarity === 'mythic' ? 0.14 : 0.1, t + 0.025)
+            gain.gain.linearRampToValueAtTime(peakGain, t + 0.025)
             gain.gain.exponentialRampToValueAtTime(0.0001, t + (rarity === 'mythic' ? 0.95 : 0.52))
             osc.connect(gain)
-            gain.connect(out)
+            gain.connect(filter)
             osc.start(t)
             osc.stop(t + 1.0)
         })
