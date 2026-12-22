@@ -708,10 +708,10 @@ export const RewardsContainer: React.FC = () => {
 
                         {/* Root Admin Test Mode & Preview Controls */}
                         {status?.is_admin && (
-                            <div className='rounded-2xl bg-[#221206]/[0.70] border border-amber-500/[0.35] p-4 space-y-3'>
+                            <div className='rounded-2xl bg-neutral-900/60 border border-white/10 p-4 space-y-3 font-mono'>
                                 <div className='flex flex-wrap items-center justify-between gap-3'>
-                                    <div className='flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-[#F5D07A]'>
-                                        <Wrench className='w-3.5 h-3.5' /> Admin Test Mode (Zero DB / Credit Writes)
+                                    <div className='flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-accent-700'>
+                                        <Wrench className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' /> Admin Test Mode (Zero DB / Credit Writes)
                                     </div>
                                     <div className='flex items-center gap-2 flex-wrap'>
                                         <button
@@ -723,10 +723,10 @@ export const RewardsContainer: React.FC = () => {
                                                     return next
                                                 })
                                             }}
-                                            className={`px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider border cursor-pointer transition-[background-color,border-color,color] duration-150 ${
+                                            className={`px-3 py-1.5 rounded-xl text-[11px] font-medium uppercase tracking-wider border cursor-pointer transition-colors ${
                                                 adminTestMode
-                                                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-                                                    : 'bg-white/5 text-slate-300 border-white/[0.15] hover:bg-white/10'
+                                                    ? 'bg-blue-600/20 text-blue-300 border-blue-500/50'
+                                                    : 'bg-neutral-950/60 text-accent-700 border-white/10 hover:border-white/20'
                                             }`}
                                         >
                                             {adminTestMode ? 'Test Mode: ON (Unlimited Spins)' : 'Test Mode: OFF'}
@@ -738,10 +738,10 @@ export const RewardsContainer: React.FC = () => {
                                                         key={n}
                                                         type='button'
                                                         onClick={() => setSimBoosts(n)}
-                                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer transition-[background-color,border-color,color] duration-150 ${
+                                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-medium border cursor-pointer transition-colors ${
                                                             simBoosts === n
-                                                                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100'
-                                                                : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                                                                ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                                                                : 'bg-neutral-950/60 border-white/10 text-accent-600 hover:text-foreground'
                                                         }`}
                                                     >
                                                         {n === 0 ? '0B (24h)' : n === 1 ? '1B (20h)' : '2B (12h)'}
@@ -752,14 +752,14 @@ export const RewardsContainer: React.FC = () => {
                                     </div>
                                 </div>
                                 <div className='flex flex-wrap items-center gap-2'>
-                                    <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
+                                    <span className='text-[10px] font-medium uppercase tracking-wider text-accent-600 mr-1'>
                                         Trigger Reveal:
                                     </span>
                                     <button
                                         type='button'
                                         disabled={isSpinning}
                                         onClick={() => handleAdminPreview('random')}
-                                        className='px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider border border-white/25 bg-white/10 text-white cursor-pointer transition-transform duration-150 hover:scale-105 active:scale-95 disabled:opacity-40'
+                                        className='px-3 py-1 rounded-lg text-[11px] font-medium uppercase tracking-wider border border-white/10 bg-neutral-950/60 hover:bg-neutral-800 text-foreground cursor-pointer transition-colors disabled:opacity-40'
                                     >
                                         Random RNG
                                     </button>
@@ -769,19 +769,19 @@ export const RewardsContainer: React.FC = () => {
                                             type='button'
                                             disabled={isSpinning}
                                             onClick={() => handleAdminPreview(r)}
-                                            className='px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider border cursor-pointer transition-transform duration-150 hover:scale-105 active:scale-95 disabled:opacity-40'
-                                            style={{
-                                                color: RARITY_META[r].text,
-                                                backgroundColor: RARITY_META[r].bg,
-                                                borderColor: RARITY_META[r].border,
-                                            }}
+                                            className='inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-medium uppercase tracking-wider border border-white/10 bg-neutral-950/60 hover:bg-neutral-800 text-accent-700 cursor-pointer transition-colors disabled:opacity-40'
                                         >
-                                            {r}
+                                            <span
+                                                className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                style={{ backgroundColor: RARITY_META[r].color }}
+                                                aria-hidden='true'
+                                            />
+                                            <span>{r}</span>
                                         </button>
                                     ))}
                                 </div>
-                                <div className='flex flex-wrap items-center gap-2 pt-1.5 border-t border-amber-500/20'>
-                                    <span className='text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1'>
+                                <div className='flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]'>
+                                    <span className='text-[10px] font-medium uppercase tracking-wider text-accent-600 mr-1'>
                                         Test Card Components:
                                     </span>
                                     {(
@@ -798,7 +798,7 @@ export const RewardsContainer: React.FC = () => {
                                             type='button'
                                             disabled={isSpinning}
                                             onClick={() => handleAdminPreview(btn.rarity, btn.type)}
-                                            className='px-2.5 py-1 rounded-lg text-[11px] font-bold border border-cyan-400/[0.35] bg-cyan-500/[0.15] text-cyan-200 hover:bg-cyan-500/25 cursor-pointer transition-[background-color] duration-150 disabled:opacity-40'
+                                            className='px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/10 bg-neutral-950/60 hover:bg-neutral-800 text-accent-700 hover:text-foreground cursor-pointer transition-colors disabled:opacity-40'
                                         >
                                             {btn.label}
                                         </button>

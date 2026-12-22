@@ -5,7 +5,7 @@ import { Copy, Check, Award, Package, Sparkles, Flame, Ticket, Eye } from 'lucid
 import http from '@/api/http'
 import useNotify from '@/util/useNotify'
 import { InventoryItem, OwnedServer, RARITY_META, UserBadge } from './types'
-import { getPrizeIcon } from './HolographicRewardCard'
+import { getPrizeIcon } from './prizeIcons'
 import { RewardDropShowcase } from './RewardDropShowcase'
 
 interface LootBagTabProps {
@@ -69,27 +69,27 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
         return (
             <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>
                 {[1, 2, 3].map(i => (
-                    <div key={i} className='h-36 rounded-2xl bg-[#0d111d] border border-white/5 animate-pulse' />
+                    <div key={i} className='h-36 rounded-2xl bg-neutral-900/60 border border-white/10 animate-pulse' />
                 ))}
             </div>
         )
     }
 
     return (
-        <div className='space-y-8'>
+        <div className='space-y-6 font-sans'>
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
-                <div className='rounded-2xl bg-gradient-to-r from-cyan-950/70 via-[#0d1424] to-violet-950/70 border border-cyan-400/[0.35] p-4 flex items-center justify-between gap-4'>
+                <div className='rounded-2xl bg-neutral-900/60 border border-white/10 border-l-2 border-l-blue-500 p-4 flex items-center justify-between gap-4'>
                     <div className='flex items-center gap-3'>
-                        <div className='w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/[0.35] flex items-center justify-center text-cyan-300'>
-                            <Sparkles className='w-5 h-5' />
+                        <div className='w-10 h-10 rounded-xl bg-neutral-950/60 border border-white/10 flex items-center justify-center text-blue-400 shrink-0'>
+                            <Sparkles className='w-5 h-5' aria-hidden='true' />
                         </div>
                         <div>
-                            <div className='text-sm font-extrabold text-white'>
-                                {twoXTokens}× Active Double-Spin Token{twoXTokens > 1 ? 's' : ''} Primed
+                            <div className='text-sm font-semibold text-foreground'>
+                                {twoXTokens}&times; Active Double-Spin Token{twoXTokens > 1 ? 's' : ''} Primed
                             </div>
-                            <div className='text-xs text-cyan-200/80'>
-                                Auto-applies on your next eligible BOLT spin (≤ 1,000 BOLTs). Automatically saved if you hit an item or the capped 8,000 BOLTs Jackpot!
+                            <div className='text-xs text-accent-600 mt-0.5'>
+                                Auto-applies on your next eligible BOLT spin (&le; 1,000 BOLTs). Automatically saved if you hit an item or the capped 8,000 BOLTs Jackpot.
                             </div>
                         </div>
                     </div>
@@ -99,8 +99,8 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
             {/* Earned Badges */}
             {badges.length > 0 && (
                 <div>
-                    <h3 className='text-xs font-extrabold uppercase tracking-[0.18em] text-slate-400 mb-3 flex items-center gap-2'>
-                        <Award className='w-4 h-4 text-amber-400' /> Limited Badges
+                    <h3 className='text-xs font-medium uppercase tracking-[0.16em] text-accent-600 mb-3 flex items-center gap-2'>
+                        <Award className='w-4 h-4 text-blue-400' aria-hidden='true' /> Limited Badges
                     </h3>
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3'>
                         {badges.map(b => {
@@ -108,19 +108,23 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                             return (
                                 <div
                                     key={b.badge_key}
-                                    className='rounded-2xl p-4 border bg-[#0c101b] flex items-center gap-3'
-                                    style={{ borderColor: meta.border, boxShadow: `0 0 24px -10px ${meta.glow}` }}
+                                    className='rounded-2xl p-4 border border-white/10 bg-neutral-900/60 flex items-center gap-3'
                                 >
                                     <div
-                                        className='w-11 h-11 rounded-xl flex items-center justify-center border shrink-0'
-                                        style={{ backgroundColor: meta.bg, borderColor: meta.border, color: meta.text }}
+                                        className='w-11 h-11 rounded-xl flex items-center justify-center border bg-neutral-950/60 shrink-0'
+                                        style={{ borderColor: meta.border, color: meta.color }}
                                     >
-                                        <Award className='w-6 h-6' />
+                                        {getPrizeIcon('badge', 'w-5 h-5')}
                                     </div>
                                     <div className='min-w-0'>
-                                        <div className='text-sm font-black text-white truncate'>{b.label}</div>
-                                        <div className='text-[10px] font-bold uppercase tracking-wider' style={{ color: meta.text }}>
-                                            {meta.label} • Exclusive
+                                        <div className='text-sm font-semibold text-foreground truncate'>{b.label}</div>
+                                        <div className='flex items-center gap-1.5 text-[11px] font-medium text-accent-600 mt-0.5'>
+                                            <span
+                                                className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                style={{ backgroundColor: meta.color }}
+                                                aria-hidden='true'
+                                            />
+                                            <span>{meta.label} &middot; Exclusive</span>
                                         </div>
                                     </div>
                                 </div>
@@ -132,15 +136,15 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
 
             {/* Loot Bag Items */}
             <div>
-                <h3 className='text-xs font-extrabold uppercase tracking-[0.18em] text-slate-400 mb-3 flex items-center gap-2'>
-                    <Package className='w-4 h-4 text-cyan-400' /> Loot Bag Items ({items.length})
+                <h3 className='text-xs font-medium uppercase tracking-[0.16em] text-accent-600 mb-3 flex items-center gap-2'>
+                    <Package className='w-4 h-4 text-blue-400' aria-hidden='true' /> Loot Bag Items ({items.length})
                 </h3>
                 {items.length === 0 ? (
-                    <div className='rounded-2xl bg-[#0c101b] border border-white/10 p-10 text-center'>
-                        <Package className='w-10 h-10 text-slate-600 mx-auto mb-3' />
-                        <div className='text-sm font-bold text-slate-300'>Your Loot Bag is empty</div>
-                        <p className='text-xs text-slate-500 mt-1'>
-                            Spin the Daily Wheel or open vaults in 11 Days to 2027 to collect vouchers, +VPS days, recharges, and 2× tokens!
+                    <div className='rounded-2xl bg-neutral-900/60 border border-white/10 p-10 text-center'>
+                        <Package className='w-10 h-10 text-accent-600 mx-auto mb-3' aria-hidden='true' />
+                        <div className='text-sm font-medium text-foreground'>Your Loot Bag is empty</div>
+                        <p className='text-xs text-accent-600 mt-1'>
+                            Spin the Daily Wheel or open vaults in 11 Days to 2027 to collect vouchers, +VPS days, recharges, and 2&times; tokens.
                         </p>
                     </div>
                 ) : (
@@ -154,41 +158,41 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                     key={item.id}
                                     initial={{ opacity: 0, y: 12 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className={`rounded-2xl border p-4 bg-[#0c101b] flex flex-col justify-between gap-4 ${
+                                    className={`rounded-2xl border border-white/10 p-4 bg-neutral-900/60 flex flex-col justify-between gap-4 ${
                                         isAvailable ? '' : 'opacity-55'
                                     }`}
-                                    style={{
-                                        borderColor: isAvailable ? meta.border : 'rgba(255,255,255,0.08)',
-                                        boxShadow: isAvailable ? `0 0 28px -14px ${meta.glow}` : 'none',
-                                    }}
                                 >
                                     <div className='flex items-start gap-3'>
                                         <div
-                                            className='w-12 h-12 rounded-xl flex items-center justify-center border shrink-0'
-                                            style={{ backgroundColor: meta.bg, borderColor: meta.border, color: meta.text }}
+                                            className='w-11 h-11 rounded-xl flex items-center justify-center border bg-neutral-950/60 shrink-0'
+                                            style={{ borderColor: meta.border, color: meta.color }}
                                         >
-                                            {getPrizeIcon(item.item_type, 'w-6 h-6')}
+                                            {getPrizeIcon(item.item_type, 'w-5 h-5')}
                                         </div>
                                         <div className='min-w-0 flex-1'>
                                             <div className='flex items-center gap-2 flex-wrap'>
-                                                <span
-                                                    className='text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border'
-                                                    style={{ color: meta.text, backgroundColor: meta.bg, borderColor: meta.border }}
-                                                >
+                                                <span className='inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-neutral-950/60 border border-white/10 text-accent-700'>
+                                                    <span
+                                                        className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                        style={{ backgroundColor: meta.color }}
+                                                        aria-hidden='true'
+                                                    />
                                                     {meta.label}
                                                 </span>
-                                                <span className='text-[10px] text-slate-500 uppercase font-semibold'>
+                                                <span className='text-[10px] text-accent-600 uppercase font-medium'>
                                                     {item.source === 'advent_2027' ? '2027 Event' : 'Wheel'}
                                                 </span>
                                             </div>
-                                            <h4 className='text-sm font-black text-white mt-1.5 truncate'>{item.label}</h4>
+                                            <h4 className='text-sm font-semibold text-foreground mt-1.5 truncate'>
+                                                {item.label}
+                                            </h4>
                                             {item.expires_at && isAvailable && (
-                                                <div className='text-[11px] text-slate-400 mt-0.5'>
+                                                <div className='text-[11px] text-accent-600 mt-0.5 tabular-nums'>
                                                     Expires {new Date(item.expires_at).toLocaleDateString()}
                                                 </div>
                                             )}
                                             {!isAvailable && (
-                                                <div className='text-[11px] font-bold uppercase text-slate-500 mt-0.5'>
+                                                <div className='text-[11px] font-medium uppercase text-accent-600 mt-0.5'>
                                                     {item.status}
                                                 </div>
                                             )}
@@ -200,29 +204,36 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                             {item.item_type === 'vps_voucher' && code ? (
                                                 <>
                                                     <button
+                                                        type='button'
                                                         onClick={() => copyVoucher(code)}
-                                                        className='flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/[0.15] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition'
+                                                        className='flex-1 py-2 px-3 rounded-xl bg-neutral-950/60 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-foreground flex items-center justify-center gap-1.5 cursor-pointer transition-colors'
                                                     >
-                                                        {copiedCode === code ? <Check className='w-3.5 h-3.5 text-emerald-400' /> : <Copy className='w-3.5 h-3.5' />}
-                                                        <span>{code}</span>
+                                                        {copiedCode === code ? (
+                                                            <Check className='w-3.5 h-3.5 text-emerald-400' />
+                                                        ) : (
+                                                            <Copy className='w-3.5 h-3.5 text-blue-400' />
+                                                        )}
+                                                        <span className='font-mono'>{code}</span>
                                                     </button>
                                                     <button
+                                                        type='button'
                                                         onClick={() => setActiveItem(item)}
                                                         title='Inspect Interactive Voucher Ticket'
-                                                        className='py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/[0.15] text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer transition'
+                                                        aria-label='Inspect interactive voucher ticket'
+                                                        className='py-2 px-3 rounded-xl bg-neutral-950/60 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-blue-400 flex items-center gap-1 cursor-pointer transition-colors'
                                                     >
                                                         <Eye className='w-3.5 h-3.5' />
                                                     </button>
                                                 </>
                                             ) : item.item_type === 'two_x_token' ? (
-                                                <div className='flex-1 py-2 px-3 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-center text-[11px] font-bold text-cyan-200'>
+                                                <div className='flex-1 py-2 px-3 rounded-xl bg-neutral-950/60 border border-white/10 text-center text-[11px] font-medium text-accent-700'>
                                                     Auto-applies on next eligible spin
                                                 </div>
                                             ) : (
                                                 <button
+                                                    type='button'
                                                     onClick={() => setActiveItem(item)}
-                                                    className='flex-1 py-2 px-3 rounded-xl text-xs font-extrabold text-[#080c16] transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5'
-                                                    style={{ background: `linear-gradient(135deg, #FFFFFF, ${meta.color})` }}
+                                                    className='flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-500 text-xs font-medium text-white transition-colors active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5'
                                                 >
                                                     {item.item_type === 'wheel_recharge' ? (
                                                         <>
@@ -250,7 +261,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 )}
             </div>
 
-            {/* Interactive Bespoke Redemption Modal (BurnConfirm / TearableShaderTicket / AdmitOneTicket) */}
+            {/* Interactive Bespoke Redemption Modal */}
             <Modal
                 opened={Boolean(activeItem)}
                 onClose={() => setActiveItem(null)}
@@ -290,14 +301,14 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                 bolt_value: activeItem.value?.bolt_value ?? null,
                             }}
                             servers={servers}
-                            onClose={(didBurnRecharge) => {
+                            onClose={didBurnRecharge => {
                                 setActiveItem(null)
                                 if (didBurnRecharge) onSwitchToWheel?.()
                             }}
-                            onBurnRecharge={async (invId) => {
+                            onBurnRecharge={async invId => {
                                 await redeemById(invId)
                             }}
-                            onActivateFreeVps={(invId) => {
+                            onActivateFreeVps={invId => {
                                 setActiveItem(null)
                                 if (invId) onLaunchFreeVps?.(invId)
                             }}

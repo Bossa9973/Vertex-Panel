@@ -1,1 +1,0 @@
-import{b as a}from"./vendor-react-e7a0434f.js";import{C as s,P as r}from"./main-897babba.js";const d=({title:o,children:t,...e})=>{const{data:n}=s();return a(r,{title:`${o} | ${n.name}`,...e,children:t})};export{d as N};

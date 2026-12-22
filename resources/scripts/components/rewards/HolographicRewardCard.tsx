@@ -1,19 +1,11 @@
 import React, { useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
-import {
-    Sparkles,
-    Zap,
-    Gift,
-    RotateCcw,
-    Clock,
-    Ticket,
-    Globe,
-    Crown,
-    Award,
-    ShieldCheck,
-} from 'lucide-react'
+import { Award, ShieldCheck } from 'lucide-react'
 import { RARITY_META, RewardRarity } from './types'
+import { getPrizeIcon } from './prizeIcons'
+
+export { getPrizeIcon }
 
 interface HolographicRewardCardProps {
     rarity: RewardRarity
@@ -32,31 +24,6 @@ interface HolographicRewardCardProps {
     onClose: () => void
     onSecondaryAction?: () => void
     secondaryLabel?: string
-}
-
-export function getPrizeIcon(prizeType: string, className = 'w-12 h-12') {
-    switch (prizeType) {
-        case 'bolts':
-            return <Zap className={className} />
-        case 'lucky_crate':
-            return <Gift className={className} />
-        case 'wheel_recharge':
-            return <RotateCcw className={className} />
-        case 'two_x_token':
-            return <Sparkles className={className} />
-        case 'vps_days':
-            return <Clock className={className} />
-        case 'vps_voucher':
-            return <Ticket className={className} />
-        case 'site_slot':
-            return <Globe className={className} />
-        case 'vps_nano_pass':
-            return <Crown className={className} />
-        case 'badge_2027':
-            return <Award className={className} />
-        default:
-            return <Gift className={className} />
-    }
 }
 
 export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
@@ -128,7 +95,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                     borderColor: meta.border,
                     boxShadow: `0 25px 70px -15px rgba(0,0,0,0.85), 0 0 ${isMythic ? '75px' : isHigh ? '45px' : '25px'} ${meta.glow}`,
                 }}
-                className='relative w-[340px] sm:w-[390px] rounded-3xl border-2 bg-[#0b0e17]/[0.95] backdrop-blur-2xl p-6 sm:p-7 overflow-hidden select-none'
+                className='relative w-[340px] sm:w-[390px] rounded-2xl border bg-neutral-900/95 backdrop-blur-2xl p-6 sm:p-7 overflow-hidden select-none font-sans'
             >
                 {/* Dynamic specular holographic foil sheen tracking mouse */}
                 <div
@@ -196,7 +163,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                             boxShadow: `inset 0 1px 0 rgba(255,255,255,0.22), 0 0 38px ${meta.glow}`,
                         }}
                     >
-                        {getPrizeIcon(prizeType, 'w-14 h-14 drop-shadow-[0_0_14px_currentColor]')}
+                        {getPrizeIcon(prizeType, 'w-14 h-14 drop-shadow-[0_0_14px_currentColor]', { isJackpot: isMythic })}
                     </motion.div>
 
                     {/* Prize Title */}

@@ -1,1 +1,0 @@
-import{b as a}from"./vendor-react-e7a0434f.js";import{G as s,P as m}from"./main-897babba.js";const i=({title:e,children:t,...r})=>{const o=s.useStoreState(n=>n.server.data.name);return a(m,{title:`${e} | ${o}`,...r,children:t})};export{i as S};

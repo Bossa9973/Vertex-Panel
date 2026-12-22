@@ -1,7 +1,8 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Calendar, Coins, Gem, Gift, Lock, RefreshCw, Star, Ticket } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { RARITY_META, RewardRarity, WheelSlice } from './types'
+import { PrizeSvgIcon } from './prizeIcons'
 import { soundEngine } from './soundEngine'
 
 export interface WheelCanvas3DHandle {
@@ -46,11 +47,11 @@ export const DEFAULT_WHEEL_SLICES: WheelSlice[] = [
 const VERTEX_LOGO_PATH =
     'm9.164 19.504 41.027-.035c5.563-.008 16.586-.36 21.66.191 2.993 4.883 8.012 16.746 10.778 22.567l25.086 53.34 8.629 18.25c1.562 3.351 4.015 9.035 5.773 12.07 8.57.164 18.934.62 27.29-.508 4.398-.598 9.769-15.317 11.566-19.258l13.425-29.246c1.942-4.184 3.895-9.008 6.036-13.023 6.039-.473 15.566-.145 21.918-.137l36.91.027c-7.653 16.188-14.82 32.664-22.446 48.785-1.152 2.778-4.566 10.387-6.207 12.653-4.093.492-11.168.261-15.445.246l-26.574-.114c-5.285-.019-14.778-1.41-17.598 3.782-2.734 5.031-5.066 10.754-7.36 16.054l-15.058 34.008c-1.765 3.95-5.816 13.711-7.887 17.035-1.425.133-2.878.18-4.308.172-9.137-.05-18.363.153-27.488-.074-3.106-5.809-5.79-12.16-8.48-18.2l-11.122-24.683-43.676-95.96c-1.547-3.368-16.988-37.067-16.968-37.65Zm0 0'
 
-// Strict 2-color flat palette + solid gold Jackpot
-const SLICE_CYAN_BLUE = '#2DA8FF'
+// Strict 2-color flat palette (Tailwind blue-600 + deep navy) + solid gold Jackpot
+const SLICE_BLUE = '#2563EB'
 const SLICE_DEEP_NAVY = '#0A1A3F'
-const SLICE_JACKPOT_GOLD = '#F5C518'
-const RIM_BLUE = '#1E6FE0'
+const SLICE_JACKPOT_GOLD = '#FBBF24'
+const RIM_BLUE = '#1D4ED8'
 
 function normalizeSlices(input?: WheelSlice[] | null): WheelSlice[] {
     if (!Array.isArray(input) || input.length === 0) {
@@ -87,118 +88,17 @@ const SliceIcon: React.FC<{
     rotateDeg: number
 }> = ({ slice, x, y, rotateDeg }) => {
     const isJackpot = slice.rarity === 'mythic'
-    const isBolt = slice.type === 'bolts' && !isJackpot
-    const iconSize = isJackpot ? 32 : isBolt ? 26 : 30
-    const offset = -iconSize / 2
-    const iconColor = isJackpot ? SLICE_DEEP_NAVY : isBolt ? SLICE_DEEP_NAVY : '#FFFFFF'
-
-    const renderGlyph = () => {
-        if (isJackpot) {
-            return (
-                <Star
-                    width={iconSize}
-                    height={iconSize}
-                    x={offset}
-                    y={offset}
-                    fill={iconColor}
-                    stroke={iconColor}
-                    strokeWidth={1.6}
-                />
-            )
-        }
-        switch (slice.type) {
-            case 'bolts':
-                return (
-                    <Coins
-                        width={iconSize}
-                        height={iconSize}
-                        x={offset}
-                        y={offset}
-                        stroke={iconColor}
-                        strokeWidth={2.2}
-                        fill='none'
-                    />
-                )
-            case 'lucky_crate':
-                return (
-                    <Gift
-                        width={iconSize}
-                        height={iconSize}
-                        x={offset}
-                        y={offset}
-                        stroke={iconColor}
-                        strokeWidth={2.3}
-                        fill='none'
-                    />
-                )
-            case 'vps_days':
-                return (
-                    <Calendar
-                        width={iconSize}
-                        height={iconSize}
-                        x={offset}
-                        y={offset}
-                        stroke={iconColor}
-                        strokeWidth={2.3}
-                        fill='none'
-                    />
-                )
-            case 'vps_voucher':
-                return (
-                    <Ticket
-                        width={iconSize}
-                        height={iconSize}
-                        x={offset}
-                        y={offset}
-                        stroke={iconColor}
-                        strokeWidth={2.3}
-                        fill='none'
-                    />
-                )
-            case 'two_x_token':
-                return (
-                    <Gem
-                        width={iconSize}
-                        height={iconSize}
-                        x={offset}
-                        y={offset}
-                        stroke={iconColor}
-                        strokeWidth={2.3}
-                        fill='none'
-                    />
-                )
-            case 'wheel_recharge':
-                return (
-                    <RefreshCw
-                        width={iconSize}
-                        height={iconSize}
-                        x={offset}
-                        y={offset}
-                        stroke={iconColor}
-                        strokeWidth={2.4}
-                        fill='none'
-                    />
-                )
-            default:
-                return (
-                    <Coins
-                        width={iconSize}
-                        height={iconSize}
-                        x={offset}
-                        y={offset}
-                        stroke={iconColor}
-                        strokeWidth={2.2}
-                        fill='none'
-                    />
-                )
-        }
-    }
-
     return (
-        <g transform={`translate(${x}, ${y}) rotate(${rotateDeg})`}>
-            {isBolt && <circle cx='0' cy='0' r='22' fill='#FFFFFF' />}
-            {renderGlyph()}
-        </g>
+        <PrizeSvgIcon
+            prizeType={slice.type}
+            isJackpot={isJackpot}
+            x={x}
+            y={y}
+            rotateDeg={rotateDeg}
+            color={isJackpot ? SLICE_DEEP_NAVY : '#FFFFFF'}
+            boltCircleBg='#FFFFFF'
+            boltIconColor={SLICE_DEEP_NAVY}
+        />
     )
 }
 
@@ -447,7 +347,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                     const sliceFill = isJackpot
                                         ? SLICE_JACKPOT_GOLD
                                         : isCyanBlue
-                                            ? SLICE_CYAN_BLUE
+                                            ? SLICE_BLUE
                                             : SLICE_DEEP_NAVY
 
                                     const labelLen = slice.short_label.length
@@ -556,7 +456,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                     canSpin && !isSpinning ? 'cursor-pointer' : 'cursor-not-allowed'
                                 } ${isHubDimmed ? 'brightness-[0.85]' : ''}`}
                                 style={{
-                                    backgroundColor: '#F5C518',
+                                    backgroundColor: SLICE_JACKPOT_GOLD,
                                     boxShadow:
                                         '0 6px 18px rgba(0,0,0,0.45), inset 0 3px 0 rgba(255,235,140,0.85), inset 0 -3px 0 rgba(160,115,0,0.55)',
                                 }}

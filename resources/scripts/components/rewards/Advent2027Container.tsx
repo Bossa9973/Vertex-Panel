@@ -39,6 +39,7 @@ import {
 } from './types'
 import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
+import { getPrizeIcon } from './prizeIcons'
 import { VaultUnboxingModal } from './VaultUnboxingModal'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
@@ -390,7 +391,7 @@ export const Advent2027Container: React.FC = () => {
                             </div>
                             <div className='p-4 sm:px-6 sm:py-4 space-y-2 border-l border-white/[0.08] lg:border-l-0'>
                                 <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
-                                    <Coins className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                                    {getPrizeIcon('bolts', 'w-4 h-4 text-blue-400')}
                                     <span>BOLTs won</span>
                                 </dt>
                                 <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
@@ -584,10 +585,17 @@ export const Advent2027Container: React.FC = () => {
                                                             Day {day.day} &middot; {claimMeta.label}
                                                         </span>
                                                     </div>
-                                                    <div className='text-lg font-semibold leading-6 text-foreground tabular-nums'>
-                                                        {day.claim.final_bolts > 0
-                                                            ? `+${Math.round(day.claim.final_bolts).toLocaleString()} BOLTs`
-                                                            : day.claim.prize_label}
+                                                    <div className='flex items-center gap-2 text-lg font-semibold leading-6 text-foreground tabular-nums'>
+                                                        <span className='shrink-0' style={{ color: claimMeta.color }}>
+                                                            {getPrizeIcon(day.claim.prize_type, 'w-5 h-5', {
+                                                                isJackpot: day.claim.rarity === 'mythic',
+                                                            })}
+                                                        </span>
+                                                        <span className='truncate'>
+                                                            {day.claim.final_bolts > 0
+                                                                ? `+${Math.round(day.claim.final_bolts).toLocaleString()} BOLTs`
+                                                                : day.claim.prize_label}
+                                                        </span>
                                                     </div>
                                                     {day.claim.is_recovery && (
                                                         <div className='text-xs leading-4 text-accent-600'>Recovered</div>
