@@ -175,7 +175,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                         const jitter = (Math.random() - 0.5) * 2 * maxJitter
                         const fullTurns = isBigWin ? 7 : 6
                         const totalDelta = fullTurns * 360 + delta + jitter
-                        const overshootDeg = 2.5
+                        const overshootDeg = 2.2
 
                         const durationMs = isBigWin ? 5900 : 5200
                         const t0 = performance.now()
@@ -195,10 +195,11 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             const rawT = Math.min(1, (now - t0) / durationMs)
                             const power = isBigWin ? 4.3 : 3.95
                             const baseEased = 1 - Math.pow(1 - rawT, power)
+                            // Subtle damped overshoot-and-settle at the tail of the deceleration curve
                             let overshootOffset = 0
-                            if (rawT > 0.78 && rawT < 1) {
-                                const u = (rawT - 0.78) / 0.22
-                                overshootOffset = Math.pow(Math.sin(u * Math.PI), 2) * overshootDeg
+                            if (rawT > 0.82 && rawT < 1) {
+                                const u = (rawT - 0.82) / 0.18
+                                overshootOffset = Math.sin(u * Math.PI) * Math.exp(-u * 1.4) * overshootDeg
                             }
                             const rot = startRot + totalDelta * baseEased + overshootOffset
                             const prevRot = rotationRef.current
@@ -288,20 +289,20 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
 
         return (
             <div className='relative flex flex-col items-center justify-center pt-3 pb-1 select-none w-full'>
-                {/* Soft radial blue glow behind wheel (~20% opacity), nothing else */}
+                {/* Soft radial blue glow only — no grid or stars */}
                 <div
                     aria-hidden='true'
                     className='pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] h-[360px] sm:w-[460px] sm:h-[460px] lg:w-[min(580px,70vh)] lg:h-[min(580px,70vh)] rounded-full z-0'
                     style={{
-                        background: 'radial-gradient(circle, rgba(45,168,255,0.2) 0%, rgba(45,168,255,0) 68%)',
+                        background: 'radial-gradient(circle, rgba(37,99,235,0.22) 0%, rgba(37,99,235,0) 68%)',
                     }}
                 />
 
-                {/* Wheel + Physical Stand (NO global opacity/desaturation filter on wheel) */}
-                <div className='relative z-10 flex flex-col items-center'>
+                {/* Wheel + Physical Stand (offline keeps >= 85% brightness, zero desaturation) */}
+                <div className={`relative z-10 flex flex-col items-center ${isOffline ? 'brightness-[0.90]' : ''}`}>
                     {/* Main Circular Wheel (fits above the fold at 1440x900 & 1366x768) */}
                     <div className='relative z-10 w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] lg:w-[min(520px,62vh)] lg:h-[min(520px,62vh)] shrink-0 rounded-full'>
-                        {/* Layer 1A: Thick Saturated Glossy Blue Rim (~7% of wheel radius = 19px on r=260) */}
+                        {/* Layer 1A: Thick Glossy Blue Rim (~7% of wheel radius = 19px on r=260) */}
                         <svg
                             viewBox='0 0 520 520'
                             width='100%'
@@ -309,17 +310,25 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             className='absolute inset-0 block w-full h-full z-[1]'
                             aria-hidden='true'
                         >
-                            <circle cx='260' cy='260' r='258' fill={RIM_BLUE} />
-                            {/* Thin light highlight on top-left edge */}
+                            <defs>
+                                <linearGradient id='vtx-wheel-rim-gloss' x1='12%' y1='8%' x2='88%' y2='92%'>
+                                    <stop offset='0%' stopColor='#3B82F6' />
+                                    <stop offset='42%' stopColor={RIM_BLUE} />
+                                    <stop offset='100%' stopColor='#1E3A8A' />
+                                </linearGradient>
+                            </defs>
+                            <circle cx='260' cy='260' r='258' fill='url(#vtx-wheel-rim-gloss)' />
+                            {/* Glossy top-left rim highlight arc */}
                             <path
-                                d='M 44 168 A 238 238 0 0 1 398 62'
+                                d='M 42 170 A 244 244 0 0 1 398 58'
                                 fill='none'
-                                stroke='#7CC4FF'
-                                strokeWidth='4'
+                                stroke='#93C5FD'
+                                strokeOpacity='0.72'
+                                strokeWidth='4.5'
                                 strokeLinecap='round'
                             />
-                            {/* Crisp subtle inner rim edge */}
-                            <circle cx='260' cy='260' r='239' fill='#0A1A3F' />
+                            {/* Crisp inner rim bezel */}
+                            <circle cx='260' cy='260' r='239' fill={SLICE_DEEP_NAVY} />
                         </svg>
 
                         {/* Layer 1B: GPU-Composited Rotating Flat Segment Disc */}
@@ -335,25 +344,29 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                     const startDeg = midDeg - sliceDeg / 2
                                     const endDeg = midDeg + sliceDeg / 2
                                     const normMid = ((midDeg % 360) + 360) % 360
-                                    // Flip left-half/bottom-left slices 180deg so labels are never upside down
-                                    const flipText = normMid > 90 && normMid < 270
+                                    // Bottom half (0deg..180deg clockwise from 3 o'clock): flip 180deg so labels stay upright
+                                    const isBottomHalf = normMid > 0 && normMid < 180
+                                    // Tangential angle so label sits perpendicular to radius (upright at 12 o'clock)
+                                    const wedgeRot = midDeg + 90
 
                                     const isJackpot = slice.rarity === 'mythic'
-                                    const isCyanBlue = idx % 2 === 0
+                                    const isEvenBlue = idx % 2 === 0
                                     const isWin = winSlice === idx
                                     const hasWin = winSlice !== null
                                     const isDimmed = hasWin && !isWin
 
                                     const sliceFill = isJackpot
                                         ? SLICE_JACKPOT_GOLD
-                                        : isCyanBlue
+                                        : isEvenBlue
                                             ? SLICE_BLUE
                                             : SLICE_DEEP_NAVY
 
+                                    const rarityDotColor = RARITY_META[slice.rarity]?.color ?? '#94A3B8'
                                     const labelLen = slice.short_label.length
-                                    const fontSize = isJackpot ? 24 : labelLen >= 6 ? 20 : labelLen >= 5 ? 20 : 22
-                                    const textRadius = 186
-                                    const iconRadius = 114
+                                    const fontSize = isJackpot ? 22 : labelLen >= 6 ? 17.5 : labelLen >= 5 ? 18 : labelLen >= 4 ? 19 : 21
+                                    const dotRadius = 224
+                                    const textRadius = 194
+                                    const iconRadius = 146
 
                                     return (
                                         <g
@@ -363,12 +376,12 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                                 transition: prefersReducedMotion ? 'none' : 'opacity 260ms ease',
                                             }}
                                         >
-                                            {/* Solid flat slice fill, zero gradients/transparency */}
+                                            {/* Solid flat slice fill + thin separator */}
                                             <path
                                                 d={wedgePath(260, 260, 238, startDeg, endDeg)}
                                                 fill={sliceFill}
-                                                stroke={SLICE_DEEP_NAVY}
-                                                strokeWidth='1.5'
+                                                stroke='#07122B'
+                                                strokeWidth='1.4'
                                             />
 
                                             {/* Winning segment crisp highlight pulse */}
@@ -388,35 +401,49 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                                 />
                                             )}
 
-                                            {/* Icon toward center + Bold label at outer edge (no rarity dots) */}
-                                            <g transform={`translate(260, 260) rotate(${midDeg})`}>
-                                                <SliceIcon
-                                                    slice={slice}
-                                                    x={iconRadius}
-                                                    y={0}
-                                                    rotateDeg={flipText ? 180 : 0}
-                                                />
+                                            {/* Wedge content: small rarity dot near outer rim, upright label at outer edge, prizeIcons icon below */}
+                                            <g transform={`translate(260, 260) rotate(${wedgeRot})`}>
+                                                {/* Small rarity indicator dot only */}
+                                                {!isJackpot && (
+                                                    <circle
+                                                        cx='0'
+                                                        cy={-dotRadius}
+                                                        r='3.6'
+                                                        fill={rarityDotColor}
+                                                        stroke='#07122B'
+                                                        strokeWidth='1'
+                                                    />
+                                                )}
 
+                                                {/* Upright semibold label at outer edge (flipped 180deg in bottom half) */}
                                                 <text
-                                                    x={textRadius}
-                                                    y='0.5'
-                                                    transform={flipText ? `rotate(180 ${textRadius} 0)` : undefined}
+                                                    x='0'
+                                                    y={-textRadius}
+                                                    transform={isBottomHalf ? `rotate(180 0 ${-textRadius})` : undefined}
                                                     textAnchor='middle'
                                                     dominantBaseline='central'
                                                     fill={isJackpot ? SLICE_DEEP_NAVY : '#FFFFFF'}
                                                     fontSize={fontSize}
-                                                    fontWeight='800'
-                                                    letterSpacing={labelLen >= 5 ? '-0.02em' : '0.01em'}
+                                                    fontWeight='600'
+                                                    letterSpacing={labelLen >= 5 ? '-0.03em' : '-0.01em'}
                                                     style={{
                                                         fontFamily: '"Geist", "DM Sans", ui-sans-serif, system-ui, sans-serif',
                                                         fontVariantNumeric: 'tabular-nums',
                                                         filter: isJackpot
                                                             ? 'none'
-                                                            : 'drop-shadow(0px 2px 0px rgba(5, 12, 28, 0.9))',
+                                                            : 'drop-shadow(0px 2px 0px rgba(5, 12, 28, 0.92))',
                                                     }}
                                                 >
                                                     {slice.short_label}
                                                 </text>
+
+                                                {/* Icon from prizeIcons below label (BOLT icons in a white circle) */}
+                                                <SliceIcon
+                                                    slice={slice}
+                                                    x={0}
+                                                    y={-iconRadius}
+                                                    rotateDeg={isBottomHalf ? 180 : 0}
+                                                />
                                             </g>
                                         </g>
                                     )
@@ -424,7 +451,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             </svg>
                         </div>
 
-                        {/* Layer 1C: Bigger Solid Gold Coin Center Hub (~22% of wheel diameter = 114px) */}
+                        {/* Layer 1C: Gold Coin Center Hub with Vertex "V" */}
                         <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center'>
                             <motion.button
                                 type='button'
@@ -452,9 +479,9 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                         ? { repeat: Infinity, duration: 1.8, repeatDelay: 2.4, ease: 'easeInOut' }
                                         : { duration: 0.15 }
                                 }
-                                className={`pointer-events-auto relative w-[72px] h-[72px] sm:w-[96px] sm:h-[96px] lg:w-[114px] lg:h-[114px] rounded-full flex flex-col items-center justify-center border-[3px] border-[#B8860B] transition-[filter] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A1A3F] ${
+                                className={`pointer-events-auto relative w-[72px] h-[72px] sm:w-[92px] sm:h-[92px] lg:w-[108px] lg:h-[108px] rounded-full flex flex-col items-center justify-center border-[3px] border-[#B8860B] transition-[filter] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A1A3F] ${
                                     canSpin && !isSpinning ? 'cursor-pointer' : 'cursor-not-allowed'
-                                } ${isHubDimmed ? 'brightness-[0.85]' : ''}`}
+                                } ${isHubDimmed ? 'brightness-[0.88]' : ''}`}
                                 style={{
                                     backgroundColor: SLICE_JACKPOT_GOLD,
                                     boxShadow:
@@ -491,53 +518,54 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             </motion.button>
                         </div>
 
-                        {/* Layer 1D: Bigger Bright Gold Pointer Overlapping Top Rim */}
+                        {/* Layer 1D: Bigger Faceted Gold Pointer Overlapping Top Rim */}
                         <div
                             ref={pointerRef}
                             aria-hidden='true'
-                            className='pointer-events-none absolute -top-[16px] left-1/2 z-30'
+                            className='pointer-events-none absolute -top-[18px] left-1/2 z-30'
                             style={{
                                 transform: 'translateX(-50%) rotate(0deg)',
-                                transformOrigin: '50% 22%',
+                                transformOrigin: '50% 20%',
                             }}
                         >
                             <svg
-                                width='48'
-                                height='46'
-                                viewBox='0 0 48 46'
+                                width='54'
+                                height='52'
+                                viewBox='0 0 54 52'
                                 className='block overflow-visible'
                                 style={{ filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }}
                             >
-                                <polygon points='24,43 4,4 24,4' fill='#FFE066' />
-                                <polygon points='24,43 24,4 44,4' fill='#D9A10C' />
+                                <polygon points='27,48 5,5 27,5' fill='#FDE047' />
+                                <polygon points='27,48 27,5 49,5' fill='#D97706' />
                                 <polygon
-                                    points='24,43 4,4 44,4'
+                                    points='27,48 5,5 49,5'
                                     fill='none'
                                     stroke='#8C6200'
-                                    strokeWidth='1.5'
+                                    strokeWidth='1.75'
                                     strokeLinejoin='round'
                                 />
+                                <circle cx='27' cy='12' r='3.5' fill='#FEF9C3' stroke='#8C6200' strokeWidth='1.2' />
                             </svg>
                         </div>
                     </div>
 
-                    {/* Physical Blue Wheel Stand / Base */}
+                    {/* Small Clean Blue Wheel Stand / Base */}
                     <svg
-                        viewBox='0 0 280 38'
-                        className='relative z-[5] -mt-6 w-[220px] sm:w-[270px] h-auto block'
+                        viewBox='0 0 280 34'
+                        className='relative z-[5] -mt-5 w-[200px] sm:w-[240px] h-auto block'
                         aria-hidden='true'
                     >
-                        <path d='M 46 0 L 234 0 L 252 24 L 28 24 Z' fill='#1455B8' />
-                        <rect x='14' y='22' width='252' height='12' rx='6' fill={RIM_BLUE} />
-                        <rect x='22' y='24' width='236' height='2' rx='1' fill='#7CC4FF' opacity='0.55' />
+                        <path d='M 54 0 L 226 0 L 244 21 L 36 21 Z' fill='#1E40AF' />
+                        <rect x='20' y='19' width='240' height='11' rx='5.5' fill={RIM_BLUE} />
+                        <rect x='28' y='21' width='224' height='2' rx='1' fill='#93C5FD' opacity='0.5' />
                     </svg>
 
-                    {/* Small Clean Ellipse Shadow Under Stand Only */}
+                    {/* Clean Elliptical Shadow Under Stand */}
                     <div
                         aria-hidden='true'
-                        className='pointer-events-none relative z-0 -mt-1 w-[220px] sm:w-[270px] h-3 rounded-full'
+                        className='pointer-events-none relative z-0 -mt-1 w-[210px] sm:w-[250px] h-3 rounded-full'
                         style={{
-                            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 75%)',
+                            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0) 74%)',
                         }}
                     />
                 </div>
