@@ -35,10 +35,9 @@ import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
 import { DEFAULT_WHEEL_SLICES, WheelCanvas3D, WheelCanvas3DHandle } from './WheelCanvas3D'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
-import { preloadRewardShowcaseChunks, RewardDropShowcase } from './RewardDropShowcase'
+import { RewardDropShowcase } from './RewardDropShowcase'
 import { LootBagTab } from './LootBagTab'
 import { REWARDS_Z, useModalA11y } from './modalA11y'
-import { launchBoltsFlyChip } from './BoltsFlyChip'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
@@ -203,7 +202,6 @@ export const RewardsContainer: React.FC = () => {
 
         spinInFlightRef.current = true
         try {
-            preloadRewardShowcaseChunks()
             const res = await http.post('/api/client/rewards/wheel/spin')
             if (!res.data?.success) return
             const data: WheelSpinResult = res.data.data
@@ -234,7 +232,6 @@ export const RewardsContainer: React.FC = () => {
     ) => {
         if (isSpinning) return
         try {
-            preloadRewardShowcaseChunks(prizeType)
             const res = await http.post('/api/client/rewards/admin/preview', {
                 mode: 'wheel',
                 rarity,
@@ -314,15 +311,9 @@ export const RewardsContainer: React.FC = () => {
     }
 
     const closeReveal = useCallback(() => {
-        if (result && result.final_bolts > 0) {
-            launchBoltsFlyChip(
-                `+${Math.round(result.final_bolts).toLocaleString()} BOLTs`,
-                RARITY_META[result.rarity].color
-            )
-        }
         setResult(null)
         setBurstActive(false)
-    }, [result])
+    }, [])
 
     useModalA11y({
         open: Boolean(result),

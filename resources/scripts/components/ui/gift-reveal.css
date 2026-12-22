@@ -6,10 +6,9 @@
   --gr-ribbon: #e9d6ad;
   --gr-glow: #ffd28a;
   --gr-speed: 1;
-  --charge: 0;
-  --gr-charge: var(--charge);
-  --gr-w: calc(var(--gr-size) * 1.9);
-  --gr-h: calc(var(--gr-size) * 1.85);
+  --gr-charge: 0;
+  --gr-w: calc(var(--gr-size) * 2);
+  --gr-h: calc(var(--gr-size) * 2.05);
   --gr-box-h: calc(var(--gr-size) * 0.72);
   --gr-lid-h: calc(var(--gr-size) * 0.21);
   --gr-half: calc(var(--gr-size) * 0.5);
@@ -27,19 +26,6 @@
   user-select: none;
   -webkit-user-select: none;
   isolation: isolate;
-}
-
-/* Circular progress ring around box driven by --charge */
-.gr-charge-ring {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: calc(var(--gr-size) * 1.68);
-  height: calc(var(--gr-size) * 1.68);
-  transform: translate(-50%, -44%) scale(calc(0.96 + var(--charge) * 0.06));
-  opacity: calc(0.22 + var(--charge) * 0.78);
-  pointer-events: none;
-  transition: opacity 120ms ease;
 }
 
 .gr-trigger {
@@ -168,42 +154,28 @@
   transform: rotateX(-20deg) rotateY(-36deg);
 }
 
-/* Idle float (transform-only) during tension & ready states */
-@keyframes gr-idle-float {
-  0%, 100% {
-    transform: rotateX(-17deg) rotateY(-38deg) translate3d(0, 0, 0);
-  }
-  50% {
-    transform: rotateX(-16deg) rotateY(-36deg) translate3d(0, -7px, 0);
-  }
-}
-
-.gr-root:not([data-open='true']):not([data-charging='true']):not([data-shaking='true']) .gr-stage {
-  animation: gr-idle-float 2.8s ease-in-out infinite;
-}
-
-/* Charge jitter scaled up to 3px via --charge (transform-only) */
+/* Gentle organic breathing tremor during calibration / peak pressure */
 @keyframes gr-tremble {
   0%, 100% {
     transform: rotateX(-17deg) rotateY(-38deg) translate3d(0, 0, 0) rotateZ(0deg);
   }
   20% {
-    transform: rotateX(-18deg) rotateY(-40deg) translate3d(calc(-3px * max(0.35, var(--charge))), calc(-1.5px * max(0.35, var(--charge))), 0) rotateZ(-1.6deg);
+    transform: rotateX(-18deg) rotateY(-40deg) translate3d(-2.5px, -1px, 0) rotateZ(-1.6deg);
   }
   40% {
-    transform: rotateX(-16deg) rotateY(-36deg) translate3d(calc(3px * max(0.35, var(--charge))), calc(-2px * max(0.35, var(--charge))), 0) rotateZ(1.8deg);
+    transform: rotateX(-16deg) rotateY(-36deg) translate3d(3px, -2px, 0) rotateZ(1.8deg);
   }
   60% {
-    transform: rotateX(-18deg) rotateY(-39deg) translate3d(calc(-3px * max(0.35, var(--charge))), calc(-1px * max(0.35, var(--charge))), 0) rotateZ(-1.8deg);
+    transform: rotateX(-18deg) rotateY(-39deg) translate3d(-3px, -1px, 0) rotateZ(-1.8deg);
   }
   80% {
-    transform: rotateX(-16deg) rotateY(-37deg) translate3d(calc(2.6px * max(0.35, var(--charge))), calc(-2px * max(0.35, var(--charge))), 0) rotateZ(1.4deg);
+    transform: rotateX(-16deg) rotateY(-37deg) translate3d(2.5px, -2px, 0) rotateZ(1.4deg);
   }
 }
 
 .gr-root[data-shaking='true']:not([data-open='true']) .gr-stage,
 .gr-root[data-charging='true']:not([data-open='true']) .gr-stage {
-  animation: gr-tremble 0.24s ease-in-out infinite;
+  animation: gr-tremble 0.28s ease-in-out infinite;
 }
 
 /* Watertight 3D Box Base */
@@ -347,7 +319,7 @@
 }
 
 .gr-root[data-open='true'] .gr-lid-pivot {
-  transform: translate3d(0, calc(var(--gr-size) * -0.62), calc(var(--gr-size) * -0.28)) rotateX(122deg) rotateZ(-6deg);
+  transform: translate3d(0, calc(var(--gr-size) * -0.58), calc(var(--gr-size) * -0.26)) rotateX(114deg);
   opacity: 0.9;
 }
 

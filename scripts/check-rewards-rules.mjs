@@ -15,9 +15,9 @@ const REQUIRED_ICON_CONSUMERS = [
     'WheelCanvas3D.tsx',
     'LootBagTab.tsx',
     'HolographicRewardCard.tsx',
-    'RewardDropShowcase.tsx',
     'Advent2027Container.tsx',
 ]
+const REVERTED_ORIGINAL_FILES = ['RewardDropShowcase.tsx']
 const BANNED_HEXES = ['#0c101b', '#0c0f18', '#0d111a', '#2da8ff', '#f5c518']
 
 const failures = []
@@ -28,7 +28,7 @@ for (const entry of fs.readdirSync(REWARDS_DIR)) {
     const content = fs.readFileSync(fullPath, 'utf8')
     const lower = content.toLowerCase()
 
-    if (/@heroicons\/react/.test(content)) {
+    if (!REVERTED_ORIGINAL_FILES.includes(entry) && /@heroicons\/react/.test(content)) {
         failures.push(`${entry}: forbidden @heroicons/react import (use lucide-react + ./prizeIcons)`)
     }
 

@@ -1,71 +1,33 @@
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import NumberFlow from '@number-flow/react'
 import {
-    Award,
-    Check,
-    CheckCircle2,
-    ChevronsUpDown,
-    Clipboard,
-    ClipboardCheck,
-    Flame,
-    Server,
-    ShieldCheck,
-    Sparkles,
-} from 'lucide-react'
-import type { SpinPassField } from '@/components/ui/spin-pass'
-import { TICKET_LAYOUT, TICKET_TEXTURE, TICKET_GRADIENT } from '@/components/ui/ticket-constants'
-import type { TicketGradient, TicketLayout, TicketTexture } from '@/components/ui/admit-one-ticket'
-import type { TearableShaderTicketTheme } from './TearableShaderTicket'
+    CheckCircleIcon,
+    CheckIcon,
+    ChevronUpDownIcon,
+    ClipboardDocumentCheckIcon,
+    ClipboardDocumentIcon,
+    FireIcon,
+    ServerIcon,
+    ShieldCheckIcon,
+    SparklesIcon,
+    TrophyIcon,
+} from '@heroicons/react/24/outline'
+import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
+import { SpinPass, type SpinPassField } from '@/components/ui/spin-pass'
+import {
+    AdmitOneTicket,
+    TICKET_LAYOUT,
+    TICKET_TEXTURE,
+    TICKET_GRADIENT,
+    type TicketGradient,
+    type TicketLayout,
+    type TicketTexture,
+} from '@/components/ui/admit-one-ticket'
+import { BurnConfirm } from '@/components/ui/burn-confirm'
+import { TearableShaderTicket, type TearableShaderTicketTheme } from './TearableShaderTicket'
 import { OwnedServer, PrizeDeliveryInfo, RARITY_META, RewardRarity } from './types'
-import { PrizeIcon } from './prizeIcons'
 import { soundEngine } from './soundEngine'
-
-const loadSpinPass = () => import('@/components/ui/spin-pass')
-const loadAdmitOneTicket = () => import('@/components/ui/admit-one-ticket')
-const loadBurnConfirm = () => import('@/components/ui/burn-confirm')
-const loadTearableShaderTicket = () => import('./TearableShaderTicket')
-
-const SpinPass = lazy(() => loadSpinPass().then(m => ({ default: m.SpinPass })))
-const AdmitOneTicket = lazy(() => loadAdmitOneTicket().then(m => ({ default: m.AdmitOneTicket })))
-const BurnConfirm = lazy(() => loadBurnConfirm().then(m => ({ default: m.BurnConfirm })))
-const TearableShaderTicket = lazy(() =>
-    loadTearableShaderTicket().then(m => ({ default: m.TearableShaderTicket }))
-)
-
-/**
- * Preload heavy 3D/WebGL reveal chunks on hold-start or spin-start so the reveal
- * transitions seamlessly with zero Suspense stall.
- */
-export function preloadRewardShowcaseChunks(prizeType?: string): void {
-    if (prizeType === 'vps_voucher') {
-        loadAdmitOneTicket().catch(() => {})
-        return
-    }
-    if (prizeType === 'wheel_recharge') {
-        loadBurnConfirm().catch(() => {})
-        return
-    }
-    if (prizeType === 'vps_nano_pass' || prizeType === 'vps_days') {
-        loadTearableShaderTicket().catch(() => {})
-        return
-    }
-    if (prizeType) {
-        loadSpinPass().catch(() => {})
-        return
-    }
-    loadSpinPass().catch(() => {})
-    loadAdmitOneTicket().catch(() => {})
-    loadBurnConfirm().catch(() => {})
-    loadTearableShaderTicket().catch(() => {})
-}
-
-const ShowcaseChunkFallback: React.FC<{ height?: number }> = ({ height = 340 }) => (
-    <div
-        className='w-full max-w-[660px] rounded-2xl border border-white/10 bg-neutral-900/60 animate-pulse'
-        style={{ height }}
-        aria-hidden='true'
-    />
-)
 
 export const VERTEX_LOGO_PATH =
     'm9.164 19.504 41.027-.035c5.563-.008 16.586-.36 21.66.191 2.993 4.883 8.012 16.746 10.778 22.567l25.086 53.34 8.629 18.25c1.562 3.351 4.015 9.035 5.773 12.07 8.57.164 18.934.62 27.29-.508 4.398-.598 9.769-15.317 11.566-19.258l13.425-29.246c1.942-4.184 3.895-9.008 6.036-13.023 6.039-.473 15.566-.145 21.918-.137l36.91.027c-7.653 16.188-14.82 32.664-22.446 48.785-1.152 2.778-4.566 10.387-6.207 12.653-4.093.492-11.168.261-15.445.246l-26.574-.114c-5.285-.019-14.778-1.41-17.598 3.782-2.734 5.031-5.066 10.754-7.36 16.054l-15.058 34.008c-1.765 3.95-5.816 13.711-7.887 17.035-1.425.133-2.878.18-4.308.172-9.137-.05-18.363.153-27.488-.074-3.106-5.809-5.79-12.16-8.48-18.2l-11.122-24.683-43.676-95.96c-1.547-3.368-16.988-37.067-16.968-37.65Zm0 0'
@@ -374,8 +336,8 @@ const ObsidianServerDropdown: React.FC<{
 
     if (servers.length === 0) {
         return (
-            <div className='inline-flex items-center gap-2 rounded-full border border-white/10 bg-neutral-950/60 px-4 py-2 text-xs font-medium text-accent-700'>
-                <Server className='w-3.5 h-3.5 text-blue-400 shrink-0' aria-hidden='true' />
+            <div className='inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-300'>
+                <ServerIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
                 <span>{isPreview ? 'Preview Target: vps-demo-01' : 'No active VPS — saved in Loot Bag'}</span>
             </div>
         )
@@ -388,14 +350,13 @@ const ObsidianServerDropdown: React.FC<{
                 onClick={() => setOpen((o) => !o)}
                 aria-haspopup='listbox'
                 aria-expanded={open}
-                className='inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-neutral-900/90 hover:bg-neutral-800 px-4 py-2.5 text-xs font-semibold text-foreground shadow-lg transition-colors cursor-pointer'
+                className='inline-flex items-center gap-2.5 rounded-full border border-white/[0.15] bg-[#0c111e]/[0.90] hover:bg-[#131a2d] px-4 py-2.5 text-xs font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition cursor-pointer'
             >
-                <span className='w-2 h-2 rounded-full bg-emerald-400' />
-                <Server className='w-3.5 h-3.5 text-blue-400 shrink-0' aria-hidden='true' />
+                <span className='w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]' />
+                <ServerIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
                 <span className='max-w-[180px] truncate'>{selected?.name}</span>
-                <ChevronsUpDown
-                    className={`w-4 h-4 text-accent-600 transition-transform duration-150 ${open ? 'rotate-180 text-foreground' : ''}`}
-                    aria-hidden='true'
+                <ChevronUpDownIcon
+                    className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180 text-white' : ''}`}
                 />
             </button>
 
@@ -407,9 +368,9 @@ const ObsidianServerDropdown: React.FC<{
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 4, scale: 0.96 }}
                         transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-                        className='absolute left-0 bottom-full mb-2 z-50 min-w-[230px] max-h-[210px] overflow-y-auto rounded-2xl border border-white/10 bg-neutral-950/[0.98] backdrop-blur-xl p-1.5 shadow-2xl'
+                        className='absolute left-0 bottom-full mb-2 z-50 min-w-[230px] max-h-[210px] overflow-y-auto rounded-2xl border border-white/[0.15] bg-[#0b0f1b]/[0.98] backdrop-blur-xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.9)]'
                     >
-                        <div className='px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent-600'>
+                        <div className='px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400'>
                             Select Target Server
                         </div>
                         {servers.map((srv) => {
@@ -424,21 +385,21 @@ const ObsidianServerDropdown: React.FC<{
                                         onChange(srv.id)
                                         setOpen(false)
                                     }}
-                                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium transition-colors cursor-pointer ${
+                                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold transition cursor-pointer ${
                                         active
-                                            ? 'bg-white/[0.10] text-foreground'
-                                            : 'text-accent-700 hover:bg-white/[0.06] hover:text-foreground'
+                                            ? 'bg-white/[0.12] text-white'
+                                            : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                                     }`}
                                 >
                                     <span className='flex items-center gap-2 min-w-0'>
                                         <span
                                             className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                active ? 'bg-blue-400' : 'bg-neutral-600'
+                                                active ? 'bg-cyan-400' : 'bg-slate-600'
                                             }`}
                                         />
                                         <span className='truncate'>{srv.name}</span>
                                     </span>
-                                    {active && <Check className='w-3.5 h-3.5 text-blue-400 shrink-0' aria-hidden='true' />}
+                                    {active && <CheckIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />}
                                 </button>
                             )
                         })}
@@ -480,10 +441,8 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const [burningBusy, setBurningBusy] = useState(false)
     const [daysRedeemed, setDaysRedeemed] = useState(false)
     const [selectedServerId, setSelectedServerId] = useState<number>(servers[0]?.id ?? 0)
-    const [foilTilt, setFoilTilt] = useState({ rx: 0, ry: 0, px: 50, py: 50, hovering: false })
     const stageHostRef = useRef<HTMLDivElement>(null)
     const [stageWidth, setStageWidth] = useState(680)
-    const isFoilTier = rarity === 'legendary' || rarity === 'mythic'
 
     useEffect(() => {
         if (servers.length > 0 && !selectedServerId) {
@@ -491,63 +450,10 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
         }
     }, [servers, selectedServerId])
 
-    // Ticket settle impact cue
     useEffect(() => {
-        const t = window.setTimeout(() => {
-            soundEngine.playLand()
-        }, reduced ? 40 : 240)
-        return () => window.clearTimeout(t)
-    }, [reduced])
-
-    // 900ms tabular-nums BOLT count-up (extended 2.2s dramatic counter for Mythic 8,000)
-    useEffect(() => {
-        const target = Math.round(finalBolts)
-        if (target <= 0 || reduced) {
-            setDisplayBolts(target)
-            return
-        }
-        const duration = isMythic ? 2200 : 900
-        const t0 = performance.now()
-        let raf = 0
-        const step = (now: number) => {
-            if (document.hidden) {
-                setDisplayBolts(target)
-                return
-            }
-            const p = Math.min(1, (now - t0) / duration)
-            const eased = 1 - Math.pow(1 - p, 3)
-            setDisplayBolts(Math.round(target * eased))
-            soundEngine.playCountTick(p)
-            if (p < 1) {
-                raf = requestAnimationFrame(step)
-            } else {
-                setDisplayBolts(target)
-                soundEngine.playCountDone()
-            }
-        }
-        raf = requestAnimationFrame(step)
-        return () => cancelAnimationFrame(raf)
-    }, [finalBolts, isMythic, reduced])
-
-    const handleFoilPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!isFoilTier || reduced) return
-        const rect = e.currentTarget.getBoundingClientRect()
-        if (!rect.width || !rect.height) return
-        const nx = (e.clientX - rect.left) / rect.width
-        const ny = (e.clientY - rect.top) / rect.height
-        setFoilTilt({
-            rx: (0.5 - ny) * 10,
-            ry: (nx - 0.5) * 10,
-            px: nx * 100,
-            py: ny * 100,
-            hovering: true,
-        })
-    }
-
-    const handleFoilPointerLeave = () => {
-        if (!isFoilTier) return
-        setFoilTilt({ rx: 0, ry: 0, px: 50, py: 50, hovering: false })
-    }
+        const t = setTimeout(() => setDisplayBolts(Math.round(finalBolts)), 140)
+        return () => clearTimeout(t)
+    }, [finalBolts])
 
     useEffect(() => {
         const el = stageHostRef.current
@@ -625,7 +531,6 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
         if (burningBusy) return
         setBurningBusy(true)
         try {
-            soundEngine.playStamp()
             soundEngine.playVaultBurst('epic')
             await onBurnRecharge?.(delivery?.inventory_id ?? null, isPreview)
             setBurnedDone(true)
@@ -635,8 +540,6 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     }
 
     const handleTearFreeVps = () => {
-        soundEngine.stopRipLoop()
-        soundEngine.playStamp()
         soundEngine.playVaultBurst('legendary')
         setTimeout(() => {
             onActivateFreeVps?.(delivery?.inventory_id ?? null, isPreview)
@@ -644,8 +547,6 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     }
 
     const handleTearVpsDays = async () => {
-        soundEngine.stopRipLoop()
-        soundEngine.playStamp()
         soundEngine.playVaultBurst(rarity)
         if (!selectedServerId && !isPreview) return
         await onRedeemVpsDays?.(delivery?.inventory_id ?? null, selectedServerId, isPreview)
@@ -660,15 +561,15 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
         notice || badgeAwarded ? (
             <div className='mt-3.5 flex flex-col items-center gap-1.5 text-center max-w-md'>
                 {notice && (
-                    <p className='inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-200/90 leading-snug'>
-                        <ShieldCheck className='w-3.5 h-3.5 text-blue-400 shrink-0' aria-hidden='true' />
+                    <p className='inline-flex items-center gap-1.5 text-[11px] font-medium text-cyan-200/90 leading-snug'>
+                        <ShieldCheckIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
                         <span>{notice}</span>
                     </p>
                 )}
                 {badgeAwarded && (
-                    <span className='inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-200'>
-                        <Award className='w-3.5 h-3.5 text-amber-400 shrink-0' aria-hidden='true' />
-                        <span>Commemorative Badge Unlocked &middot; {badgeAwarded.label}</span>
+                    <span className='inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-200/95'>
+                        <TrophyIcon className='w-3.5 h-3.5 text-amber-300 shrink-0' />
+                        <span>Commemorative Badge Unlocked · {badgeAwarded.label}</span>
                     </span>
                 )}
             </div>
@@ -677,8 +578,6 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     return (
         <motion.div
             ref={stageHostRef}
-            onPointerMove={isFoilTier ? handleFoilPointerMove : undefined}
-            onPointerLeave={isFoilTier ? handleFoilPointerLeave : undefined}
             initial={
                 reduced
                     ? { opacity: 0 }
@@ -686,20 +585,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                           opacity: 0,
                           y: fromGiftBox ? 64 : 26,
                           scale: fromGiftBox ? 0.82 : 0.92,
-                          rotateY: isHigh ? -64 : -24,
+                          rotateY: isHigh && isBoltsFamily ? -72 : 0,
                       }
             }
-            animate={{
-                opacity: 1,
-                y: 0,
-                scale: 1,
-                rotateY: isFoilTier && !reduced ? foilTilt.ry : 0,
-                rotateX: isFoilTier && !reduced ? foilTilt.rx : 0,
-            }}
+            animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 240, damping: 23, mass: 0.9 }}
-            style={{ perspective: '1200px', transformStyle: 'preserve-3d' }}
-            className='relative w-full max-w-[720px] mx-auto flex flex-col items-center overflow-visible'
+            style={{ perspective: '1200px' }}
+            className='relative w-full max-w-[720px] mx-auto flex flex-col items-center'
         >
             {/* Soft Directional Ambient Halo */}
             <div
@@ -710,55 +603,24 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 }}
             />
 
-            {/* Single Shine Pass on Enter (runs once, transform/opacity only) */}
-            {!reduced && (
-                <div aria-hidden='true' className='pointer-events-none absolute inset-0 overflow-hidden rounded-3xl z-30'>
-                    <motion.div
-                        initial={{ x: '-130%', opacity: 0.85 }}
-                        animate={{ x: '230%', opacity: 0 }}
-                        transition={{ duration: 0.95, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                        className='absolute inset-y-0 w-1/3 -skew-x-12'
-                        style={{
-                            background:
-                                'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
-                        }}
-                    />
-                </div>
-            )}
-
-            {/* Legendary / Mythic Pointer-Tilt Specular Foil Sheen */}
-            {isFoilTier && !reduced && (
-                <div
-                    aria-hidden='true'
-                    className='pointer-events-none absolute inset-0 rounded-3xl z-20 transition-opacity duration-200'
-                    style={{
-                        opacity: foilTilt.hovering ? 0.55 : 0,
-                        background: isMythic
-                            ? `radial-gradient(circle at ${foilTilt.px}% ${foilTilt.py}%, rgba(255,255,255,0.38), rgba(251,191,36,0.22) 26%, rgba(244,63,94,0.16) 46%, transparent 72%)`
-                            : `radial-gradient(circle at ${foilTilt.px}% ${foilTilt.py}%, rgba(255,255,255,0.32), rgba(245,158,11,0.20) 32%, transparent 70%)`,
-                        mixBlendMode: 'screen',
-                    }}
-                />
-            )}
-
             {/* Single Clean Status Pill */}
             <div className='relative z-10 mb-3 flex items-center justify-center'>
                 <div
-                    className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.18em] border bg-neutral-950/[0.85] backdrop-blur-md'
+                    className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.18em] border bg-[#080c16]/[0.85] backdrop-blur-md'
                     style={{
                         color: meta.text,
                         borderColor: meta.border,
                         boxShadow: `0 8px 24px -6px rgba(0,0,0,0.7), 0 0 18px ${meta.glow}`,
                     }}
                 >
-                    <Sparkles className='w-3.5 h-3.5 shrink-0' aria-hidden='true' />
+                    <SparklesIcon className='w-3.5 h-3.5 shrink-0' />
                     <span>{formatRarityHeadline(rarity)}</span>
-                    <span className='opacity-40'>&middot;</span>
-                    <span className='text-[10px] font-mono tracking-wider text-accent-700'>{sourceTag}</span>
+                    <span className='opacity-40'>·</span>
+                    <span className='text-[10px] font-mono tracking-wider text-slate-200'>{sourceTag}</span>
                     {isPreview && (
                         <>
-                            <span className='opacity-40'>&middot;</span>
-                            <span className='text-[10px] font-semibold text-blue-300'>PREVIEW</span>
+                            <span className='opacity-40'>·</span>
+                            <span className='text-[10px] font-bold text-amber-300'>PREVIEW</span>
                         </>
                     )}
                 </div>
@@ -770,47 +632,48 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 {prizeType === 'vps_voucher' && (
                     <div className='w-full flex flex-col items-center'>
                         <div className='drop-shadow-[0_28px_56px_rgba(0,0,0,0.75)]'>
-                            <Suspense fallback={<ShowcaseChunkFallback height={Math.round(ticketRenderWidth / (741 / 425))} />}>
-                                <AdmitOneTicket
-                                    name={`-${discountPct}% OFF VPS`}
-                                    presenter='VERTEX CLOUD PRESENTS'
-                                    event='VPS DISCOUNT VOUCHER'
-                                    venue={`CODE: ${voucherCode}`}
-                                    dates={`VALID ${voucherExpiresDays} DAYS`}
-                                    stubText='VOUCHER'
-                                    watermark={`-${discountPct}%`}
-                                    width={ticketRenderWidth}
-                                    texture={voucherTheme.texture}
-                                    gradient={voucherTheme.gradient}
-                                    layout={voucherTheme.layout}
-                                    tilt={{ maxTilt: 10, scale: 1.025, glare: 0.18 }}
-                                />
-                            </Suspense>
+                            <AdmitOneTicket
+                                name={`-${discountPct}% OFF VPS`}
+                                presenter='VERTEX CLOUD PRESENTS'
+                                event='VPS DISCOUNT VOUCHER'
+                                venue={`CODE: ${voucherCode}`}
+                                dates={`VALID ${voucherExpiresDays} DAYS`}
+                                stubText='VOUCHER'
+                                watermark={`-${discountPct}%`}
+                                width={ticketRenderWidth}
+                                texture={voucherTheme.texture}
+                                gradient={voucherTheme.gradient}
+                                layout={voucherTheme.layout}
+                                tilt={{ maxTilt: 10, scale: 1.025, glare: 0.18 }}
+                            />
                         </div>
 
                         <div className='mt-5 flex flex-wrap items-center justify-center gap-3'>
                             <button
                                 type='button'
                                 onClick={handleCopyVoucher}
-                                className='inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-neutral-900/80 hover:bg-neutral-800 px-5 py-2.5 text-xs font-semibold text-foreground transition-colors cursor-pointer'
+                                className='inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.15] bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer'
                             >
                                 {copiedCode ? (
                                     <>
-                                        <ClipboardCheck className='w-4 h-4 text-emerald-400 shrink-0' aria-hidden='true' />
+                                        <ClipboardDocumentCheckIcon className='w-4 h-4 text-emerald-300 shrink-0' />
                                         <span>Copied {voucherCode}</span>
                                     </>
                                 ) : (
                                     <>
-                                        <Clipboard className='w-4 h-4 text-blue-400 shrink-0' aria-hidden='true' />
+                                        <ClipboardDocumentIcon className='w-4 h-4 text-cyan-300 shrink-0' />
                                         <span>Copy</span>
-                                        <span className='font-mono text-blue-300'>{voucherCode}</span>
+                                        <span className='font-mono text-cyan-200'>{voucherCode}</span>
                                     </>
                                 )}
                             </button>
                             <button
                                 type='button'
                                 onClick={() => onClose(false)}
-                                className='rounded-full bg-blue-600 hover:bg-blue-500 border border-blue-500 px-7 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-lg transition-colors cursor-pointer active:scale-[0.98]'
+                                className='rounded-full px-7 py-2.5 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_12px_30px_rgba(0,0,0,0.55)] transition cursor-pointer hover:brightness-105 active:scale-[0.98]'
+                                style={{
+                                    background: `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
+                                }}
                             >
                                 Save &amp; Continue
                             </button>
@@ -824,53 +687,55 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 {prizeType === 'wheel_recharge' && (
                     <div className='w-full max-w-[470px] flex flex-col items-center'>
                         <div
-                            className='w-full rounded-2xl overflow-hidden border border-white/10 bg-neutral-900/90 shadow-2xl'
+                            className='w-full rounded-3xl overflow-hidden border bg-[#0b0f1b]'
+                            style={{
+                                borderColor: 'rgba(244, 63, 94, 0.36)',
+                                boxShadow: '0 26px 64px -12px rgba(0,0,0,0.88), 0 0 42px rgba(244,63,94,0.2)',
+                            }}
                         >
-                            <Suspense fallback={<ShowcaseChunkFallback height={315} />}>
-                                <BurnConfirm
-                                    label='Hold to Burn Cooldown'
-                                    holdMs={1200}
-                                    burnMs={2050}
-                                    background='#171717'
-                                    afterBackground='#0a0a0a'
-                                    glow='#3b82f6'
-                                    colors={['#1e3a8a', '#2563eb', '#60a5fa', '#eff6ff']}
-                                    onConfirm={handleBurnAction}
-                                    style={{ width: '100%', minHeight: 315 }}
-                                    after={
-                                        <div className='flex flex-col items-center justify-center text-center px-7 py-7'>
-                                            <div className='w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-3'>
-                                                <Flame className='w-6 h-6 text-emerald-300' aria-hidden='true' />
-                                            </div>
-                                            <div className='text-xl font-semibold text-foreground'>Cooldown Incinerated</div>
-                                            <p className='text-xs text-accent-700 mt-1.5 max-w-xs leading-relaxed'>
-                                                {isPreview
-                                                    ? 'Preview complete — in live mode this immediately wipes your Daily Wheel timer.'
-                                                    : 'Your Daily Wheel timer has been wiped clean. Spin again right now.'}
-                                            </p>
-                                            <button
-                                                type='button'
-                                                onClick={() => onClose(true)}
-                                                className='mt-5 rounded-full bg-blue-600 hover:bg-blue-500 border border-blue-500 px-8 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-lg active:scale-[0.98] transition-colors cursor-pointer'
-                                            >
-                                                Spin Again Now
-                                            </button>
+                            <BurnConfirm
+                                label='Hold to Burn Cooldown'
+                                holdMs={1200}
+                                burnMs={2050}
+                                background='#0c101c'
+                                afterBackground='#070a13'
+                                glow='#f43f5e'
+                                colors={['#3b0764', '#be123c', '#f59e0b', '#fef3c7']}
+                                onConfirm={handleBurnAction}
+                                style={{ width: '100%', minHeight: 315 }}
+                                after={
+                                    <div className='flex flex-col items-center justify-center text-center px-7 py-7'>
+                                        <div className='w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-3'>
+                                            <FireIcon className='w-6 h-6 text-emerald-300' />
                                         </div>
-                                    }
-                                >
-                                    <div className='flex flex-col items-center text-center px-5 pt-2'>
-                                        <div className='w-12 h-12 rounded-2xl bg-neutral-950/60 border border-white/10 flex items-center justify-center text-blue-400 mb-3'>
-                                            <PrizeIcon prizeType='wheel_recharge' className='w-6 h-6' />
-                                        </div>
-                                        <h3 className='text-2xl font-semibold text-foreground tracking-tight'>
-                                            Wheel Recharge Token
-                                        </h3>
-                                        <p className='text-xs text-accent-600 mt-1.5 max-w-[300px] leading-relaxed'>
-                                            Press and hold below to burn away your active wheel cooldown immediately, or store it in your Loot Bag.
+                                        <div className='text-xl font-black text-white'>Cooldown Incinerated</div>
+                                        <p className='text-xs text-slate-200 mt-1.5 max-w-xs leading-relaxed'>
+                                            {isPreview
+                                                ? 'Preview complete — in live mode this immediately wipes your Daily Wheel timer.'
+                                                : 'Your Daily Wheel timer has been wiped clean. Spin again right now.'}
                                         </p>
+                                        <button
+                                            type='button'
+                                            onClick={() => onClose(true)}
+                                            className='mt-5 rounded-full bg-gradient-to-r from-emerald-300 to-cyan-300 px-8 py-2.5 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_12px_28px_rgba(0,0,0,0.6)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer'
+                                        >
+                                            Spin Again Now
+                                        </button>
                                     </div>
-                                </BurnConfirm>
-                            </Suspense>
+                                }
+                            >
+                                <div className='flex flex-col items-center text-center px-5 pt-2'>
+                                    <div className='w-12 h-12 rounded-2xl bg-rose-500/[0.15] border border-rose-400/[0.35] flex items-center justify-center text-rose-300 mb-3'>
+                                        <FireIcon className='w-6 h-6' />
+                                    </div>
+                                    <h3 className='text-2xl font-black text-white tracking-tight'>
+                                        Wheel Recharge Token
+                                    </h3>
+                                    <p className='text-xs text-slate-300 mt-1.5 max-w-[300px] leading-relaxed'>
+                                        Press and hold below to burn away your active wheel cooldown immediately, or store it in your Loot Bag.
+                                    </p>
+                                </div>
+                            </BurnConfirm>
                         </div>
 
                         {!burnedDone && (
@@ -890,22 +755,20 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 {/* 3. FREE VPS NANO PASS → Full-Size WebGL2 TearableShaderTicket */}
                 {prizeType === 'vps_nano_pass' && (
                     <div className='w-full flex flex-col items-center'>
-                        <Suspense fallback={<ShowcaseChunkFallback height={Math.round(tearTicketRenderWidth / (741 / 425))} />}>
-                            <TearableShaderTicket
-                                presenter='VERTEX CLOUD PRESENTS'
-                                event='FREE 1-MONTH SERVER PASS'
-                                title='FREE VPS NANO'
-                                footerLeft='13GB RAM · 3 vCPU · 100GB NVMe'
-                                footerRight='0 BOLTs'
-                                stubLabel='TEAR TO DEPLOY'
-                                stubHint='DRAG STUB'
-                                watermark='NANO'
-                                width={tearTicketRenderWidth}
-                                theme={nanoTearTheme}
-                                onTear={handleTearFreeVps}
-                                ariaLabel='Tear off the right ticket stub to launch your Free VPS Nano'
-                            />
-                        </Suspense>
+                        <TearableShaderTicket
+                            presenter='VERTEX CLOUD PRESENTS'
+                            event='FREE 1-MONTH SERVER PASS'
+                            title='FREE VPS NANO'
+                            footerLeft='13GB RAM · 3 vCPU · 100GB NVMe'
+                            footerRight='0 BOLTs'
+                            stubLabel='TEAR TO DEPLOY'
+                            stubHint='DRAG STUB'
+                            watermark='NANO'
+                            width={tearTicketRenderWidth}
+                            theme={nanoTearTheme}
+                            onTear={handleTearFreeVps}
+                            ariaLabel='Tear off the right ticket stub to launch your Free VPS Nano'
+                        />
 
                         <div className='mt-5 flex flex-wrap items-center justify-center gap-4'>
                             <span className='text-xs font-medium text-amber-100/90'>
@@ -927,28 +790,26 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 {/* 4. +VPS FREE DAYS → Full-Size WebGL2 TearableShaderTicket (Stays Visible After Tear!) */}
                 {prizeType === 'vps_days' && (
                     <div className='w-full flex flex-col items-center'>
-                        <Suspense fallback={<ShowcaseChunkFallback height={Math.round(tearTicketRenderWidth / (741 / 425))} />}>
-                            <TearableShaderTicket
-                                presenter='VERTEX CLOUD PRESENTS'
-                                event={daysRedeemed ? 'EXTENSION VALIDATED' : 'SERVER EXPIRY EXTENSION'}
-                                title={`+${vpsDays} VPS DAYS`}
-                                footerLeft={
-                                    daysRedeemed
-                                        ? `APPLIED TO ${selectedServerName.toUpperCase()}`
-                                        : 'EXTENDS EXPIRY & ACTIVITY'
-                                }
-                                footerRight={daysRedeemed ? 'REDEEMED' : shortSerial}
-                                stubLabel={!isPreview && servers.length === 0 ? 'LOOT BAG' : 'TEAR TO APPLY'}
-                                stubHint='DRAG STUB'
-                                watermark={`+${vpsDays}D`}
-                                width={tearTicketRenderWidth}
-                                theme={daysTearTheme}
-                                torn={daysRedeemed}
-                                disabled={!isPreview && servers.length === 0}
-                                onTear={handleTearVpsDays}
-                                ariaLabel={`Tear off the right ticket stub to apply +${vpsDays} free VPS days`}
-                            />
-                        </Suspense>
+                        <TearableShaderTicket
+                            presenter='VERTEX CLOUD PRESENTS'
+                            event={daysRedeemed ? 'EXTENSION VALIDATED' : 'SERVER EXPIRY EXTENSION'}
+                            title={`+${vpsDays} VPS DAYS`}
+                            footerLeft={
+                                daysRedeemed
+                                    ? `APPLIED TO ${selectedServerName.toUpperCase()}`
+                                    : 'EXTENDS EXPIRY & ACTIVITY'
+                            }
+                            footerRight={daysRedeemed ? 'REDEEMED' : shortSerial}
+                            stubLabel={!isPreview && servers.length === 0 ? 'LOOT BAG' : 'TEAR TO APPLY'}
+                            stubHint='DRAG STUB'
+                            watermark={`+${vpsDays}D`}
+                            width={tearTicketRenderWidth}
+                            theme={daysTearTheme}
+                            torn={daysRedeemed}
+                            disabled={!isPreview && servers.length === 0}
+                            onTear={handleTearVpsDays}
+                            ariaLabel={`Tear off the right ticket stub to apply +${vpsDays} free VPS days`}
+                        />
 
                         {!daysRedeemed ? (
                             <div className='mt-5 flex flex-wrap items-center justify-center gap-3'>
@@ -973,8 +834,8 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
                                 className='mt-5 flex flex-wrap items-center justify-center gap-3'
                             >
-                                <span className='inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/[0.15] px-4 py-2 text-xs font-semibold text-emerald-200'>
-                                    <CheckCircle2 className='w-4 h-4 text-emerald-300 shrink-0' aria-hidden='true' />
+                                <span className='inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/[0.15] px-4 py-2 text-xs font-bold text-emerald-200'>
+                                    <CheckCircleIcon className='w-4 h-4 text-emerald-300 shrink-0' />
                                     <span>
                                         +{vpsDays} Days Applied to <strong className='text-white'>{selectedServerName}</strong>
                                         {isPreview ? ' (Preview)' : ''}
@@ -983,7 +844,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 <button
                                     type='button'
                                     onClick={() => onClose(false)}
-                                    className='rounded-full bg-blue-600 hover:bg-blue-500 border border-blue-500 px-7 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-lg transition-colors cursor-pointer active:scale-[0.98]'
+                                    className='rounded-full bg-emerald-400 hover:bg-emerald-300 px-7 py-2.5 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_10px_28px_rgba(0,0,0,0.55)] transition cursor-pointer active:scale-[0.98]'
                                 >
                                     Done
                                 </button>
@@ -998,72 +859,65 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 {isBoltsFamily && (
                     <div className='w-full flex flex-col items-center'>
                         <div className='w-full max-w-[460px] h-[495px] -my-4'>
-                            <Suspense fallback={<ShowcaseChunkFallback height={440} />}>
-                                <SpinPass
-                                    fields={passFields}
-                                    link='https://vertexnodes.top'
-                                    badge='VT'
-                                    footer='vertexnodes.top'
-                                    serial={shortSerial}
-                                    markPath={VERTEX_LOGO_PATH}
-                                    markViewBox={VERTEX_LOGO_VIEWBOX}
-                                    autoSpin={true}
-                                    spinSpeed={28}
-                                    defaultAngle={16}
-                                    background='transparent'
-                                    cardColor={spinTheme.cardColor}
-                                    groundColor={spinTheme.groundColor}
-                                    inkColor={spinTheme.inkColor}
-                                    badgeTextColor={spinTheme.badgeTextColor}
-                                    lineColor={spinTheme.lineColor}
-                                    colors={spinTheme.colors}
-                                    style={{ width: '100%', height: '100%' }}
-                                    ariaLabel={`Vertex ${prizeLabel} Pass`}
-                                />
-                            </Suspense>
+                            <SpinPass
+                                fields={passFields}
+                                link='https://vertexnodes.top'
+                                badge='VT'
+                                footer='vertexnodes.top'
+                                serial={shortSerial}
+                                markPath={VERTEX_LOGO_PATH}
+                                markViewBox={VERTEX_LOGO_VIEWBOX}
+                                autoSpin={true}
+                                spinSpeed={28}
+                                defaultAngle={16}
+                                background='transparent'
+                                cardColor={spinTheme.cardColor}
+                                groundColor={spinTheme.groundColor}
+                                inkColor={spinTheme.inkColor}
+                                badgeTextColor={spinTheme.badgeTextColor}
+                                lineColor={spinTheme.lineColor}
+                                colors={spinTheme.colors}
+                                style={{ width: '100%', height: '100%' }}
+                                ariaLabel={`Vertex ${prizeLabel} Pass`}
+                            />
                         </div>
 
                         {/* Borderless Payout + High-Contrast CTA Row */}
                         <div className='mt-2 flex flex-wrap items-center justify-center gap-4'>
                             {finalBolts > 0 ? (
                                 <div className='inline-flex items-center gap-2'>
-                                    <PrizeIcon
-                                        prizeType='bolts'
-                                        isJackpot={isMythic}
-                                        className='w-7 h-7 text-amber-400 shrink-0'
-                                    />
+                                    <BoltSvgIcon className='w-6 h-6 text-amber-400 shrink-0' />
                                     <span
-                                        className='text-3xl font-bold tabular-nums tracking-tight'
-                                        style={{ color: isMythic ? RARITY_META.mythic.text : meta.text }}
+                                        className='text-3xl font-black tabular-nums tracking-tight'
+                                        style={{ color: isMythic ? '#FEF08A' : meta.text }}
                                     >
-                                        +{displayBolts.toLocaleString()}
+                                        +<NumberFlow value={displayBolts} />
                                     </span>
-                                    <span className='text-xs font-semibold uppercase tracking-wider text-accent-600'>
+                                    <span className='text-xs font-extrabold uppercase tracking-wider text-amber-300'>
                                         BOLTs
                                     </span>
                                 </div>
                             ) : (
-                                <div className='inline-flex items-center gap-2'>
-                                    <PrizeIcon prizeType={prizeType} className='w-6 h-6 text-blue-400 shrink-0' />
-                                    <span className='text-lg font-semibold text-foreground'>{prizeLabel}</span>
-                                </div>
+                                <span className='text-lg font-black text-white'>{prizeLabel}</span>
                             )}
 
                             <button
                                 type='button'
-                                onClick={() => {
-                                    soundEngine.playStamp()
-                                    onClose(false)
+                                onClick={() => onClose(false)}
+                                className='rounded-full px-8 py-3 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_14px_34px_rgba(0,0,0,0.65)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer'
+                                style={{
+                                    background: isMythic
+                                        ? 'linear-gradient(135deg, #FEF08A, #F59E0B, #FB7185)'
+                                        : `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
                                 }}
-                                className='rounded-full bg-blue-600 hover:bg-blue-500 border border-blue-500 px-8 py-3 text-xs font-semibold uppercase tracking-wider text-white shadow-lg active:scale-[0.98] transition-colors cursor-pointer'
                             >
                                 {isPreview ? 'Close Preview' : 'Collect & Continue'}
                             </button>
                         </div>
 
                         {bonusBolts > 0 && (
-                            <p className='mt-1.5 text-[11px] font-medium text-blue-300 tabular-nums'>
-                                Includes +{Math.round(bonusBolts).toLocaleString()} Booster Bonus ({multiplierApplied}&times;)
+                            <p className='mt-1.5 text-[11px] font-semibold text-cyan-200'>
+                                Includes +{Math.round(bonusBolts).toLocaleString()} Booster Bonus ({multiplierApplied}×)
                             </p>
                         )}
 
