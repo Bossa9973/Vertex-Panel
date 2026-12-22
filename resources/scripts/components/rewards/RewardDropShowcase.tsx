@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import NumberFlow from '@number-flow/react'
 import {
     CheckCircleIcon,
     CheckIcon,
@@ -435,7 +434,8 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const isHigh = rarity === 'epic' || rarity === 'legendary' || rarity === 'mythic'
     const isMythic = rarity === 'mythic'
 
-    const [displayBolts, setDisplayBolts] = useState(0)
+    const [displayBolts, setDisplayBolts] = useState(() => (reduced ? Math.round(finalBolts) : 0))
+    const [countDonePulse, setCountDonePulse] = useState(false)
     const [copiedCode, setCopiedCode] = useState(false)
     const [burnedDone, setBurnedDone] = useState(false)
     const [burningBusy, setBurningBusy] = useState(false)
@@ -451,9 +451,39 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     }, [servers, selectedServerId])
 
     useEffect(() => {
-        const t = setTimeout(() => setDisplayBolts(Math.round(finalBolts)), 140)
-        return () => clearTimeout(t)
-    }, [finalBolts])
+        const target = Math.max(0, Math.round(finalBolts))
+        setCountDonePulse(false)
+        if (target <= 0 || reduced) {
+            setDisplayBolts(target)
+            return
+        }
+
+        let raf = 0
+        const durationMs = 900
+        const startAt = performance.now()
+        setDisplayBolts(0)
+
+        const step = (now: number) => {
+            if (document.hidden) {
+                setDisplayBolts(target)
+                return
+            }
+            const progress = Math.min(1, (now - startAt) / durationMs)
+            const eased = 1 - Math.pow(1 - progress, 3)
+            setDisplayBolts(Math.round(target * eased))
+            if (progress < 1) {
+                raf = requestAnimationFrame(step)
+            } else {
+                setDisplayBolts(target)
+                setCountDonePulse(true)
+            }
+        }
+
+        raf = requestAnimationFrame(step)
+        return () => {
+            if (raf) cancelAnimationFrame(raf)
+        }
+    }, [finalBolts, reduced])
 
     useEffect(() => {
         const el = stageHostRef.current
@@ -556,18 +586,19 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const ticketRenderWidth = Math.max(310, Math.min(700, stageWidth))
     const tearTicketRenderWidth = Math.max(310, Math.min(670, stageWidth))
 
-    // Quiet borderless meta strip rendered only when a notice or Day 11 badge exists
+    // Quiet meta footer rendered below the CTA (12px notes + badge chip only when truly awarded)
+    const hasBadge = Boolean(badgeAwarded && badgeAwarded.label)
     const quietMetaFooter =
-        notice || badgeAwarded ? (
-            <div className='mt-3.5 flex flex-col items-center gap-1.5 text-center max-w-md'>
+        notice || hasBadge ? (
+            <div className='mt-4 flex flex-col items-center gap-2 text-center max-w-md'>
                 {notice && (
-                    <p className='inline-flex items-center gap-1.5 text-[11px] font-medium text-cyan-200/90 leading-snug'>
-                        <ShieldCheckIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
+                    <p className='inline-flex items-center gap-1.5 text-xs font-medium text-cyan-200/90 leading-relaxed'>
+                        <ShieldCheckIcon className='w-4 h-4 text-cyan-300 shrink-0' />
                         <span>{notice}</span>
                     </p>
                 )}
-                {badgeAwarded && (
-                    <span className='inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-200/95'>
+                {hasBadge && badgeAwarded && (
+                    <span className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/[0.12] px-3 py-1 text-xs font-semibold text-amber-200 shadow-[0_6px_18px_rgba(0,0,0,0.45)]'>
                         <TrophyIcon className='w-3.5 h-3.5 text-amber-300 shrink-0' />
                         <span>Commemorative Badge Unlocked · {badgeAwarded.label}</span>
                     </span>
@@ -580,33 +611,52 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
             ref={stageHostRef}
             initial={
                 reduced
-                    ? { opacity: 0 }
+                    ? { opacity: 1 }
                     : {
                           opacity: 0,
-                          y: fromGiftBox ? 64 : 26,
-                          scale: fromGiftBox ? 0.82 : 0.92,
-                          rotateY: isHigh && isBoltsFamily ? -72 : 0,
+                          y: fromGiftBox ? 48 : 22,
+                          scale: fromGiftBox ? 0.88 : 0.94,
                       }
             }
-            animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
-            exit={{ opacity: 0, y: 16, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 240, damping: 23, mass: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.96 }}
+            transition={
+                reduced
+                    ? { duration: 0 }
+                    : { duration: 0.25, ease: [0.23, 1, 0.32, 1] }
+            }
             style={{ perspective: '1200px' }}
             className='relative w-full max-w-[720px] mx-auto flex flex-col items-center'
         >
-            {/* Soft Directional Ambient Halo */}
-            <div
+            {/* Rarity Ambient Glow Behind Ticket (pulses once on entry; static on reduced motion) */}
+            <motion.div
                 aria-hidden='true'
-                className='pointer-events-none absolute -inset-12 rounded-full blur-3xl opacity-45'
+                initial={reduced ? { opacity: 0.48, scale: 1 } : { opacity: 0.22, scale: 0.86 }}
+                animate={
+                    reduced
+                        ? { opacity: 0.48, scale: 1 }
+                        : { opacity: [0.22, 0.72, 0.48], scale: [0.86, 1.12, 1] }
+                }
+                transition={reduced ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                className='pointer-events-none absolute -inset-12 rounded-full blur-3xl'
                 style={{
                     background: `radial-gradient(circle, ${meta.glow} 0%, transparent 66%)`,
                 }}
             />
 
-            {/* Single Clean Status Pill */}
-            <div className='relative z-10 mb-3 flex items-center justify-center'>
+            {/* Single Clean Status Pill (slides down & fades in 150ms after burst; PREVIEW hidden for real drops) */}
+            <motion.div
+                initial={reduced ? { opacity: 1, y: 0 } : { opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                    reduced
+                        ? { duration: 0 }
+                        : { delay: 0.15, duration: 0.28, ease: [0.23, 1, 0.32, 1] }
+                }
+                className='relative z-10 mb-3 flex items-center justify-center'
+            >
                 <div
-                    className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.18em] border bg-[#080c16]/85 backdrop-blur-md'
+                    className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.18em] border bg-[#080c16]/[0.85] backdrop-blur-md'
                     style={{
                         color: meta.text,
                         borderColor: meta.border,
@@ -624,7 +674,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                         </>
                     )}
                 </div>
-            </div>
+            </motion.div>
 
             {/* ── CENTER HERO 3D / WEBGL ARTIFACT ── */}
             <div className='relative z-10 w-full flex flex-col items-center'>
@@ -855,10 +905,24 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                     </div>
                 )}
 
-                {/* 5. BOLTS / MYTHIC 8,000 / 2× TOKEN / SITE SLOT → Permanent Full-Scale 3D SpinPass */}
+                {/* 5. BOLTS / MYTHIC 8,000 / 2× TOKEN / SITE SLOT → Enlarged 320px 3D SpinPass with gentle tilt & shine */}
                 {isBoltsFamily && (
                     <div className='w-full flex flex-col items-center'>
-                        <div className='w-full max-w-[460px] h-[495px] -my-4'>
+                        <motion.div
+                            initial={
+                                reduced
+                                    ? { opacity: 1, rotateY: 0, scale: 1 }
+                                    : { opacity: 0, rotateY: 90, scale: 0.9 }
+                            }
+                            animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+                            transition={
+                                reduced
+                                    ? { duration: 0 }
+                                    : { type: 'spring', stiffness: 195, damping: 16, mass: 0.9 }
+                            }
+                            style={{ transformStyle: 'preserve-3d' }}
+                            className='relative w-full max-w-[420px] h-[475px] sm:h-[500px] -my-2 flex flex-col items-center justify-center'
+                        >
                             <SpinPass
                                 fields={passFields}
                                 link='https://vertexnodes.top'
@@ -867,9 +931,13 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 serial={shortSerial}
                                 markPath={VERTEX_LOGO_PATH}
                                 markViewBox={VERTEX_LOGO_VIEWBOX}
-                                autoSpin={true}
-                                spinSpeed={28}
-                                defaultAngle={16}
+                                autoSpin={false}
+                                gentleIdle={true}
+                                maxIdleTilt={5.5}
+                                pointerTilt={true}
+                                shineOnce={true}
+                                cardFill={0.86}
+                                defaultAngle={0}
                                 background='transparent'
                                 cardColor={spinTheme.cardColor}
                                 groundColor={spinTheme.groundColor}
@@ -880,23 +948,44 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 style={{ width: '100%', height: '100%' }}
                                 ariaLabel={`Vertex ${prizeLabel} Pass`}
                             />
-                        </div>
+                            {/* Soft grounded floor shadow beneath the ticket */}
+                            <div
+                                aria-hidden='true'
+                                className='pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 w-[260px] sm:w-[300px] h-7 rounded-full blur-xl opacity-70'
+                                style={{
+                                    background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.32) 55%, transparent 78%)',
+                                }}
+                            />
+                        </motion.div>
 
-                        {/* Borderless Payout + High-Contrast CTA Row */}
-                        <div className='mt-2 flex flex-wrap items-center justify-center gap-4'>
+                        {/* Borderless Payout (900ms count-up + end glow pulse) + High-Contrast CTA Row */}
+                        <div className='mt-3 flex flex-wrap items-center justify-center gap-4'>
                             {finalBolts > 0 ? (
-                                <div className='inline-flex items-center gap-2'>
+                                <motion.div
+                                    animate={
+                                        countDonePulse && !reduced
+                                            ? { scale: [1, 1.06, 1] }
+                                            : { scale: 1 }
+                                    }
+                                    transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                                    className='inline-flex items-center gap-2'
+                                >
                                     <BoltSvgIcon className='w-6 h-6 text-amber-400 shrink-0' />
                                     <span
-                                        className='text-3xl font-black tabular-nums tracking-tight'
-                                        style={{ color: isMythic ? '#FEF08A' : meta.text }}
+                                        className='text-3xl font-black tabular-nums tracking-tight transition-[text-shadow] duration-300'
+                                        style={{
+                                            color: isMythic ? '#FEF08A' : meta.text,
+                                            textShadow: countDonePulse
+                                                ? `0 0 22px ${meta.glow}, 0 0 8px rgba(254,240,138,0.55)`
+                                                : 'none',
+                                        }}
                                     >
-                                        +<NumberFlow value={displayBolts} />
+                                        +{displayBolts.toLocaleString()}
                                     </span>
                                     <span className='text-xs font-extrabold uppercase tracking-wider text-amber-300'>
                                         BOLTs
                                     </span>
-                                </div>
+                                </motion.div>
                             ) : (
                                 <span className='text-lg font-black text-white'>{prizeLabel}</span>
                             )}
@@ -904,19 +993,19 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             <button
                                 type='button'
                                 onClick={() => onClose(false)}
-                                className='rounded-full px-8 py-3 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_14px_34px_rgba(0,0,0,0.65)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer'
+                                className='rounded-full px-8 py-3 text-xs font-black uppercase tracking-wider text-[#080c16] shadow-[0_14px_34px_rgba(0,0,0,0.65)] hover:-translate-y-0.5 hover:brightness-105 hover:shadow-[0_18px_38px_rgba(0,0,0,0.72)] active:translate-y-0 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080c16] transition-all duration-150 cursor-pointer'
                                 style={{
                                     background: isMythic
                                         ? 'linear-gradient(135deg, #FEF08A, #F59E0B, #FB7185)'
                                         : `linear-gradient(135deg, #FFFFFF, ${meta.color})`,
                                 }}
                             >
-                                {isPreview ? 'Close Preview' : 'Collect & Continue'}
+                                {isPreview ? 'Close preview' : 'Claim'}
                             </button>
                         </div>
 
                         {bonusBolts > 0 && (
-                            <p className='mt-1.5 text-[11px] font-semibold text-cyan-200'>
+                            <p className='mt-2 text-xs font-semibold text-cyan-200'>
                                 Includes +{Math.round(bonusBolts).toLocaleString()} Booster Bonus ({multiplierApplied}×)
                             </p>
                         )}

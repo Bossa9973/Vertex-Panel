@@ -885,9 +885,9 @@ export const RewardsContainer: React.FC = () => {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        transition={{ duration: prefersReducedMotion ? 0.14 : 0.28, ease: [0.23, 1, 0.32, 1] }}
+                        transition={{ duration: prefersReducedMotion ? 0 : 0.25, ease: [0.23, 1, 0.32, 1] }}
                         style={{ zIndex: REWARDS_Z.MODAL }}
-                        className='fixed inset-0 bg-[#04060d]/88 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto focus:outline-none'
+                        className='fixed inset-0 bg-[#04060d]/[0.20] backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto focus:outline-none'
                         onPointerDown={(e: React.PointerEvent<HTMLDivElement>) => {
                             backdropPointerDownRef.current = e.target === e.currentTarget
                         }}
@@ -898,6 +898,14 @@ export const RewardsContainer: React.FC = () => {
                             backdropPointerDownRef.current = false
                         }}
                     >
+                        {/* Explicit dark edge vignette matching the frosted reveal stage */}
+                        <div
+                            aria-hidden='true'
+                            className='pointer-events-none fixed inset-0'
+                            style={{
+                                background: 'radial-gradient(transparent 35%, rgba(0, 0, 0, 0.75) 100%)',
+                            }}
+                        />
                         <h2 id={revealTitleId} className='sr-only'>
                             Daily Wheel Reward — {RARITY_META[result.rarity].label}: {result.prize_label}
                         </h2>
