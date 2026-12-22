@@ -14,10 +14,9 @@ const REWARDS_DIR = path.resolve('resources/scripts/components/rewards')
 const REQUIRED_ICON_CONSUMERS = [
     'WheelCanvas3D.tsx',
     'LootBagTab.tsx',
-    'HolographicRewardCard.tsx',
     'Advent2027Container.tsx',
 ]
-const REVERTED_ORIGINAL_FILES = ['RewardDropShowcase.tsx']
+const REVERTED_ORIGINAL_FILES = ['RewardDropShowcase.tsx', 'HolographicRewardCard.tsx']
 const BANNED_HEXES = ['#0c101b', '#0c0f18', '#0d111a', '#2da8ff', '#f5c518']
 
 const failures = []

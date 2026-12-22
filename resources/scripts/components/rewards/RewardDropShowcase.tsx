@@ -336,7 +336,7 @@ const ObsidianServerDropdown: React.FC<{
 
     if (servers.length === 0) {
         return (
-            <div className='inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-300'>
+            <div className='inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-300'>
                 <ServerIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
                 <span>{isPreview ? 'Preview Target: vps-demo-01' : 'No active VPS — saved in Loot Bag'}</span>
             </div>
@@ -350,7 +350,7 @@ const ObsidianServerDropdown: React.FC<{
                 onClick={() => setOpen((o) => !o)}
                 aria-haspopup='listbox'
                 aria-expanded={open}
-                className='inline-flex items-center gap-2.5 rounded-full border border-white/[0.15] bg-[#0c111e]/[0.90] hover:bg-[#131a2d] px-4 py-2.5 text-xs font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition cursor-pointer'
+                className='inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-[#0c111e]/90 hover:bg-[#131a2d] px-4 py-2.5 text-xs font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition cursor-pointer'
             >
                 <span className='w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]' />
                 <ServerIcon className='w-3.5 h-3.5 text-cyan-300 shrink-0' />
@@ -368,7 +368,7 @@ const ObsidianServerDropdown: React.FC<{
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 4, scale: 0.96 }}
                         transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-                        className='absolute left-0 bottom-full mb-2 z-50 min-w-[230px] max-h-[210px] overflow-y-auto rounded-2xl border border-white/[0.15] bg-[#0b0f1b]/[0.98] backdrop-blur-xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.9)]'
+                        className='absolute left-0 bottom-full mb-2 z-50 min-w-[230px] max-h-[210px] overflow-y-auto rounded-2xl border border-white/15 bg-[#0b0f1b]/98 backdrop-blur-xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.9)]'
                     >
                         <div className='px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400'>
                             Select Target Server
@@ -387,7 +387,7 @@ const ObsidianServerDropdown: React.FC<{
                                     }}
                                     className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold transition cursor-pointer ${
                                         active
-                                            ? 'bg-white/[0.12] text-white'
+                                            ? 'bg-white/12 text-white'
                                             : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                                     }`}
                                 >
@@ -606,7 +606,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
             {/* Single Clean Status Pill */}
             <div className='relative z-10 mb-3 flex items-center justify-center'>
                 <div
-                    className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.18em] border bg-[#080c16]/[0.85] backdrop-blur-md'
+                    className='inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.18em] border bg-[#080c16]/85 backdrop-blur-md'
                     style={{
                         color: meta.text,
                         borderColor: meta.border,
@@ -652,7 +652,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             <button
                                 type='button'
                                 onClick={handleCopyVoucher}
-                                className='inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.15] bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer'
+                                className='inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer'
                             >
                                 {copiedCode ? (
                                     <>
@@ -725,7 +725,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 }
                             >
                                 <div className='flex flex-col items-center text-center px-5 pt-2'>
-                                    <div className='w-12 h-12 rounded-2xl bg-rose-500/[0.15] border border-rose-400/[0.35] flex items-center justify-center text-rose-300 mb-3'>
+                                    <div className='w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-400/35 flex items-center justify-center text-rose-300 mb-3'>
                                         <FireIcon className='w-6 h-6' />
                                     </div>
                                     <h3 className='text-2xl font-black text-white tracking-tight'>
@@ -777,7 +777,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             <button
                                 type='button'
                                 onClick={() => onClose(false)}
-                                className='rounded-full border border-white/[0.15] bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2 text-xs font-bold text-white transition cursor-pointer'
+                                className='rounded-full border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2 text-xs font-bold text-white transition cursor-pointer'
                             >
                                 Keep in Loot Bag
                             </button>
@@ -822,7 +822,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 <button
                                     type='button'
                                     onClick={() => onClose(false)}
-                                    className='rounded-full border border-white/[0.15] bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer'
+                                    className='rounded-full border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] px-5 py-2.5 text-xs font-bold text-white transition cursor-pointer'
                                 >
                                     Save to Loot Bag
                                 </button>
@@ -834,7 +834,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
                                 className='mt-5 flex flex-wrap items-center justify-center gap-3'
                             >
-                                <span className='inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/[0.15] px-4 py-2 text-xs font-bold text-emerald-200'>
+                                <span className='inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-200'>
                                     <CheckCircleIcon className='w-4 h-4 text-emerald-300 shrink-0' />
                                     <span>
                                         +{vpsDays} Days Applied to <strong className='text-white'>{selectedServerName}</strong>

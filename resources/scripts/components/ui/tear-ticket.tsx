@@ -129,7 +129,6 @@ export interface TearTicketProps {
     torn?: boolean;
     defaultTorn?: boolean;
     onTear?: () => void;
-    onDragStateChange?: (dragging: boolean, speedNorm: number) => void;
     width?: number;
     height?: number;
     stubSize?: number;
@@ -204,7 +203,6 @@ export function TearTicket({
     torn,
     defaultTorn = false,
     onTear,
-    onDragStateChange,
     width = 460,
     height = 250,
     stubSize = 150,
@@ -488,45 +486,21 @@ export function TearTicket({
         s.bx += s.bv * dt;
         const busy = paint(now);
         const moving = Math.abs(s.bx) > 0.02 || Math.abs(s.bv) > 0.5;
-        if (!document.hidden && (s.phase !== 'idle' || moving || busy)) s.raf = requestAnimationFrame(step);
+        if (s.phase !== 'idle' || moving || busy) s.raf = requestAnimationFrame(step);
         else {
-            if (!document.hidden) {
-                s.bx = 0;
-                s.bv = 0;
-                paint(now);
-            }
+            s.bx = 0;
+            s.bv = 0;
+            paint(now);
             s.raf = 0;
         }
     };
 
     const run = () => {
         const s = sim.current;
-        if (s.raf || document.hidden) return;
+        if (s.raf) return;
         s.last = performance.now();
         s.raf = requestAnimationFrame(step);
     };
-
-    useEffect(() => {
-        const onVis = () => {
-            const s = sim.current;
-            if (document.hidden && s.raf) {
-                cancelAnimationFrame(s.raf);
-                s.raf = 0;
-            } else if (!document.hidden && s.phase !== 'idle') {
-                run();
-            }
-        };
-        document.addEventListener('visibilitychange', onVis);
-        return () => {
-            document.removeEventListener('visibilitychange', onVis);
-            const s = sim.current;
-            if (s.raf) {
-                cancelAnimationFrame(s.raf);
-                s.raf = 0;
-            }
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
 
     const reset = () => {
         const s = sim.current;
@@ -623,7 +597,6 @@ export function TearTicket({
         tiltX.set(0);
         tiltY.set(0);
         setGrabbing(true);
-        onDragStateChange?.(true, 0.15);
         if (!cfg.current.reduce) run();
     };
 
@@ -637,8 +610,6 @@ export function TearTicket({
         s.pvy += ((p.y - s.point.y) / dt - s.pvy) * 0.35;
         s.pt = now;
         s.point = p;
-        const speedNorm = clamp(Math.hypot(s.pvx, s.pvy) / 900, 0, 1);
-        onDragStateChange?.(true, speedNorm);
     };
 
     const onStubUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -651,7 +622,6 @@ export function TearTicket({
             // ignore
         }
         setGrabbing(false);
-        onDragStateChange?.(false, 0);
         if (cfg.current.reduce) {
             if (e.type === 'pointerup' && Math.hypot(s.point.x - s.start.x, s.point.y - s.start.y) > 28) tearNow();
             else reset();

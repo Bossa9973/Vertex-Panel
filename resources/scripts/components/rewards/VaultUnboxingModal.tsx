@@ -133,24 +133,15 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         setPhase('unwrapping')
         unwrapTimersRef.current.push(
             window.setTimeout(() => {
-                const isHighRarity = result.rarity === 'legendary' || result.rarity === 'mythic'
-                const reduced =
-                    typeof window !== 'undefined' &&
-                    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
                 chargeValueRef.current = 0
                 setCharge(0)
                 setBoxOpen(true)
-                if (isHighRarity && !reduced) {
-                    setBurstKey((k) => k + 1)
-                    setBurstActive(true)
-                }
-                if (isHighRarity || result.rarity === 'epic' || result.rarity === 'rare') {
-                    soundEngine.playVaultBurst(result.rarity)
-                }
+                setBurstKey((k) => k + 1)
+                setBurstActive(true)
+                soundEngine.playVaultBurst(result.rarity)
                 soundEngine.playWinFanfare(result.rarity)
 
-                if (isHighRarity && !reduced) {
+                if (result.rarity === 'legendary' || result.rarity === 'mythic') {
                     setShakeScreen(true)
                     unwrapTimersRef.current.push(window.setTimeout(() => setShakeScreen(false), 460))
                 }
@@ -319,7 +310,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.22 }}
-                    className='fixed inset-0 z-[95] bg-[#03050a]/[0.92] backdrop-blur-xl flex flex-col items-center justify-center p-4 overflow-y-auto'
+                    className='fixed inset-0 z-[95] bg-[#03050a]/92 backdrop-blur-xl flex flex-col items-center justify-center p-4 overflow-y-auto'
                     onClick={phase === 'revealed' ? () => onClose(false) : undefined}
                 >
                     {/* Radial Spotlight Stage */}
@@ -405,7 +396,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                             className='flex flex-col items-center'
                                         >
                                             <span
-                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em] border bg-[#080c16]/[0.88]'
+                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em] border bg-[#080c16]/88'
                                                 style={{
                                                     color: meta.text,
                                                     borderColor: meta.border,
@@ -473,7 +464,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                             {/* Live tactile pressure fill overlay */}
                                             <span
                                                 aria-hidden='true'
-                                                className='pointer-events-none absolute inset-y-0 left-0 bg-white/[0.45] transition-none'
+                                                className='pointer-events-none absolute inset-y-0 left-0 bg-white/45 transition-none'
                                                 style={{ width: `${Math.round(charge * 100)}%` }}
                                             />
                                             <Sparkles className='relative z-10 w-4 h-4 text-[#080c16]' />

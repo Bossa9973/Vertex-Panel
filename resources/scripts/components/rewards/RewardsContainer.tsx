@@ -831,7 +831,7 @@ export const RewardsContainer: React.FC = () => {
                         exit={{ opacity: 0 }}
                         transition={{ duration: prefersReducedMotion ? 0.14 : 0.28, ease: [0.23, 1, 0.32, 1] }}
                         style={{ zIndex: REWARDS_Z.MODAL }}
-                        className='fixed inset-0 bg-[#04060d]/[0.88] backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto focus:outline-none'
+                        className='fixed inset-0 bg-[#04060d]/88 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto focus:outline-none'
                         onPointerDown={(e: React.PointerEvent<HTMLDivElement>) => {
                             backdropPointerDownRef.current = e.target === e.currentTarget
                         }}
