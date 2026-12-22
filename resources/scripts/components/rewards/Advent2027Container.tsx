@@ -18,7 +18,6 @@ import {
     Gift,
     Clock,
     Calendar,
-    Coins,
     ExternalLink,
 } from 'lucide-react'
 import PageContentBlock from '@/components/elements/PageContentBlock'
@@ -349,7 +348,7 @@ export const Advent2027Container: React.FC = () => {
                         </div>
 
                         {/* Primary Next Vault Countdown CTA Block */}
-                        <div className='rounded-2xl border border-white/10 bg-neutral-900/70 px-6 py-4 flex flex-col justify-between gap-1 shrink-0 min-w-[240px]'>
+                        <div className='rounded-2xl border border-white/10 bg-neutral-900/60 px-6 py-4 flex flex-col justify-between gap-1 shrink-0 min-w-[240px]'>
                             <span className='text-xs font-medium uppercase tracking-[0.14em] text-accent-600'>
                                 Next vault
                             </span>
@@ -483,19 +482,19 @@ export const Advent2027Container: React.FC = () => {
                                 // Card surface, border & elevation per state
                                 const cardStateClasses = isAvailable
                                     ? isPeak
-                                        ? 'bg-amber-500/[0.08] border-amber-400 shadow-[0_0_32px_-8px_rgba(251,191,36,0.3)]'
+                                        ? 'bg-neutral-900/60 border-amber-400 shadow-[0_0_32px_-8px_rgba(251,191,36,0.3)]'
                                         : 'bg-blue-500/[0.08] border-blue-500 shadow-[0_0_32px_-8px_rgba(59,130,246,0.32)]'
                                     : isOpened
                                         ? isPeak
-                                            ? 'bg-amber-500/[0.05] border-amber-400/50'
-                                            : 'bg-blue-500/[0.05] border-blue-500/20'
+                                            ? 'bg-neutral-900/60 border-amber-400/60'
+                                            : 'bg-neutral-900/60 border-blue-500/25'
                                         : isMissed || isRecoverable
-                                            ? 'bg-neutral-950/70 border-dashed border-amber-500/40'
+                                            ? 'bg-neutral-950/60 border-dashed border-amber-500/[0.45]'
                                             : isPeak
-                                                ? 'bg-neutral-900/70 border-amber-400/50'
+                                                ? 'bg-neutral-900/60 border-amber-400/50'
                                                 : isSurge
-                                                    ? 'bg-neutral-950/60 border-white/[0.08] border-t-2 border-t-blue-500/60'
-                                                    : 'bg-neutral-950/60 border-white/[0.08]'
+                                                    ? 'bg-neutral-950/60 border-white/10 border-t-2 border-t-blue-500/60'
+                                                    : 'bg-neutral-950/60 border-white/10'
 
                                 const hoverLiftClass = isInteractiveCard
                                     ? 'hover:-translate-y-0.5 motion-reduce:hover:translate-y-0'
@@ -589,7 +588,7 @@ export const Advent2027Container: React.FC = () => {
                                                             Day {day.day} &middot; {claimMeta.label}
                                                         </span>
                                                     </div>
-                                                    <div className='flex items-center gap-2 text-lg font-semibold leading-6 text-foreground tabular-nums'>
+                                                    <div className='flex items-center gap-2 text-xl font-semibold leading-6 text-foreground tabular-nums'>
                                                         <span className='shrink-0' style={{ color: claimMeta.color }}>
                                                             {getPrizeIcon(day.claim.prize_type, 'w-5 h-5', {
                                                                 isJackpot: day.claim.rarity === 'mythic',
@@ -743,10 +742,13 @@ export const Advent2027Container: React.FC = () => {
                                             ) : (
                                                 <div className='flex items-center justify-between gap-2 w-full'>
                                                     {day.has_badge_bonus ? (
-                                                        <span className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-xs font-medium text-amber-300'>
-                                                            <Award className='w-3.5 h-3.5' aria-hidden='true' />
+                                                        <div className='inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-neutral-950/60 border border-amber-400/40 text-xs font-medium text-amber-300'>
+                                                            {getPrizeIcon('badge', 'w-4 h-4 text-amber-400 shrink-0')}
                                                             <span>+2027 Pioneer Badge</span>
-                                                        </span>
+                                                            <span className='text-[10px] uppercase tracking-wider text-accent-600'>
+                                                                &middot; Legendary
+                                                            </span>
+                                                        </div>
                                                     ) : (
                                                         <span className='text-xs leading-4 text-accent-600'>Locked</span>
                                                     )}
@@ -773,10 +775,10 @@ export const Advent2027Container: React.FC = () => {
                 {/* Boost Discord Banner */}
                 <aside
                     role='status'
-                    className='rounded-2xl border border-white/10 bg-neutral-900/70 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4'
+                    className='rounded-2xl border border-white/10 border-l-2 border-l-blue-500 bg-neutral-900/60 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4'
                 >
                     <div className='flex items-start gap-3.5 min-w-0'>
-                        <div className='w-10 h-10 rounded-xl bg-[#5865F2]/[0.15] border border-[#5865F2]/[0.30] flex items-center justify-center text-[#7983F5] shrink-0'>
+                        <div className='w-10 h-10 rounded-xl bg-neutral-950/60 border border-white/10 flex items-center justify-center text-blue-400 shrink-0'>
                             <DiscordSvgIcon className='w-5 h-5 fill-current' />
                         </div>
                         <div className='space-y-1 min-w-0'>
@@ -811,7 +813,7 @@ export const Advent2027Container: React.FC = () => {
                         href='https://discord.gg/freevps'
                         target='_blank'
                         rel='noreferrer'
-                        className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-medium leading-4 transition-colors shrink-0 ${FOCUS_RING}`}
+                        className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-500 text-white text-xs font-medium leading-4 transition-colors shrink-0 ${FOCUS_RING}`}
                     >
                         <DiscordSvgIcon className='w-4 h-4 fill-current' />
                         <span>Boost Discord</span>
@@ -821,7 +823,7 @@ export const Advent2027Container: React.FC = () => {
 
                 {/* Live Public Odds & Loot Table Drawer (Collapsed by default) */}
                 {status && (
-                    <section className='rounded-2xl border border-white/10 bg-neutral-900/70 overflow-hidden'>
+                    <section className='rounded-2xl border border-white/10 bg-neutral-900/60 overflow-hidden'>
                         <button
                             type='button'
                             onClick={() => setOddsOpen(o => !o)}
@@ -954,7 +956,7 @@ export const Advent2027Container: React.FC = () => {
 
                 {/* Collapsed Admin Dev Panel (Root admins only) */}
                 {status?.is_admin && (
-                    <section className='rounded-xl border border-white/10 bg-neutral-950/70 font-mono overflow-hidden'>
+                    <section className='rounded-2xl border border-white/10 bg-neutral-950/60 font-mono overflow-hidden'>
                         <button
                             type='button'
                             onClick={() => setAdminOpen(o => !o)}
@@ -1079,6 +1081,9 @@ export const Advent2027Container: React.FC = () => {
                 servers={ownedServers}
                 onClose={(didBurnRecharge) => {
                     setUnboxOpen(false)
+                    if (unboxResult && !unboxResult.preview) {
+                        setRecentlyOpened({ day: unboxDay, rarity: unboxResult.rarity })
+                    }
                     if (didBurnRecharge && !hideRewardsLink) navigate('/rewards')
                 }}
                 onBurnRecharge={handleBurnRecharge}
