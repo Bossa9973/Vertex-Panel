@@ -113,6 +113,8 @@ export interface PrizeSvgIconProps {
     rotateDeg: number
     size?: number
     color?: string
+    strokeWidth?: number
+    plain?: boolean
     boltCircleBg?: string
     boltIconColor?: string
 }
@@ -129,14 +131,32 @@ export const PrizeSvgIcon: React.FC<PrizeSvgIconProps> = ({
     rotateDeg,
     size,
     color = '#FFFFFF',
+    strokeWidth,
+    plain = false,
     boltCircleBg = '#FFFFFF',
     boltIconColor = '#0A1A3F',
 }) => {
     const kind = resolvePrizeIconKind(prizeType, isJackpot)
     const isBolt = kind === 'bolts'
-    const iconSize = size ?? (kind === 'jackpot' ? 24 : isBolt ? 16 : 20)
+    const iconSize = size ?? (plain ? 20 : kind === 'jackpot' ? 24 : isBolt ? 16 : 20)
     const offset = -iconSize / 2
     const Icon = PRIZE_ICON_COMPONENTS[kind]
+
+    if (plain) {
+        return (
+            <g transform={`translate(${x}, ${y}) rotate(${rotateDeg})`}>
+                <Icon
+                    width={iconSize}
+                    height={iconSize}
+                    x={offset}
+                    y={offset}
+                    stroke={color}
+                    fill='none'
+                    strokeWidth={strokeWidth ?? 1.5}
+                />
+            </g>
+        )
+    }
 
     return (
         <g transform={`translate(${x}, ${y}) rotate(${rotateDeg})`}>
@@ -148,7 +168,7 @@ export const PrizeSvgIcon: React.FC<PrizeSvgIconProps> = ({
                 y={offset}
                 stroke={isBolt ? boltIconColor : color}
                 fill={kind === 'jackpot' ? color : isBolt ? boltIconColor : 'none'}
-                strokeWidth={kind === 'jackpot' ? 1.6 : 2.2}
+                strokeWidth={strokeWidth ?? (kind === 'jackpot' ? 1.6 : 2.2)}
             />
         </g>
     )
