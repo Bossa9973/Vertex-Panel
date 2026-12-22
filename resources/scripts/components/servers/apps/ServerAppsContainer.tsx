@@ -44,21 +44,21 @@ const statusBadge = (status?: string | null) => {
     if (!status) return null
     if (status === 'complete') {
         return (
-            <span className='text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold'>
+            <span className='text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 font-semibold'>
                 Installed
             </span>
         )
     }
     if (status === 'pending' || status === 'provisioning' || status === 'installing') {
         return (
-            <span className='text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 font-semibold'>
+            <span className='text-[10px] px-2 py-0.5 rounded-full bg-blue-500/[0.15] text-blue-300 border border-blue-500/30 font-semibold'>
                 Installing…
             </span>
         )
     }
     if (status === 'failed') {
         return (
-            <span className='text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold'>
+            <span className='text-[10px] px-2 py-0.5 rounded-full bg-rose-500/[0.15] text-rose-300 border border-rose-500/30 font-semibold'>
                 Failed
             </span>
         )
@@ -256,14 +256,14 @@ const ServerAppsContainer = () => {
                     )}
 
                     {!loading && loadError && !pteroData && (
-                        <div className='rounded-2xl border border-rose-500/35 bg-neutral-900/90 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
+                        <div className='rounded-2xl border border-rose-500/[0.35] bg-neutral-900/90 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
                             <div className='flex items-start gap-3'>
                                 <ExclamationTriangleIcon className='w-6 h-6 text-rose-400 shrink-0 mt-0.5' />
                                 <div>
                                     <h3 className='text-sm font-bold text-rose-300'>
                                         Unable to Load Apps
                                     </h3>
-                                    <p className='text-xs text-rose-200/85 mt-0.5'>{loadError}</p>
+                                    <p className='text-xs text-rose-200/[0.85] mt-0.5'>{loadError}</p>
                                 </div>
                             </div>
                             <button
@@ -289,7 +289,7 @@ const ServerAppsContainer = () => {
                                         : 'bg-neutral-900/60 border-neutral-800 hover:border-neutral-700 hover:bg-neutral-900/80'
                                 }`}
                             >
-                                <div className='w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0'>
+                                <div className='w-10 h-10 rounded-xl bg-blue-500/[0.15] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0'>
                                     <ServerStackIcon className='w-5 h-5' />
                                 </div>
                                 <div className='flex-1 min-w-0'>
@@ -319,7 +319,7 @@ const ServerAppsContainer = () => {
                                         : 'bg-neutral-900/60 border-neutral-800 hover:border-neutral-700 hover:bg-neutral-900/80'
                                 }`}
                             >
-                                <div className='w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0'>
+                                <div className='w-10 h-10 rounded-xl bg-indigo-500/[0.15] border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0'>
                                     <CommandLineIcon className='w-5 h-5' />
                                 </div>
                                 <div className='flex-1 min-w-0'>
@@ -329,7 +329,7 @@ const ServerAppsContainer = () => {
                                         </span>
                                         <div className='flex items-center gap-1.5'>
                                             {statusBadge(incusDeploy?.status)}
-                                            <span className='text-[10px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold'>
+                                            <span className='text-[10px] px-2 py-0.5 rounded-md bg-amber-500/[0.15] text-amber-300 border border-amber-500/30 font-semibold'>
                                                 {incusData?.ad_unlock.required
                                                     ? incusData.ad_unlock.unlocked
                                                         ? 'Unlocked'

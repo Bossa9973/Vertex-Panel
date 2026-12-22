@@ -309,16 +309,16 @@ export const AdminWebsiteContainer: React.FC = () => {
                             </h2>
                             {syncMeta?.configured ? (
                                 syncMeta.last_sync_status === 'failed' ? (
-                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1.5'>
+                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-rose-500/[0.15] text-rose-400 border border-rose-500/30 flex items-center gap-1.5'>
                                         <ExclamationTriangleIcon className='w-4 h-4' /> Last Sync Failed
                                     </span>
                                 ) : (
-                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5'>
+                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5'>
                                         <CheckCircleIcon className='w-4 h-4' /> Sync Ready
                                     </span>
                                 )
                             ) : (
-                                <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center gap-1.5'>
+                                <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-amber-500/[0.15] text-amber-400 border border-amber-500/30 flex items-center gap-1.5'>
                                     <ExclamationTriangleIcon className='w-4 h-4' /> WEBSITE_API_URL / KEY Missing
                                 </span>
                             )}

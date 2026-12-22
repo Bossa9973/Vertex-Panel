@@ -518,7 +518,7 @@ export const Advent2027Container: React.FC = () => {
                                                 initial={{ x: '-120%' }}
                                                 animate={{ x: '220%' }}
                                                 transition={{ duration: 0.65, ease: 'easeOut' }}
-                                                className='pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/15 to-transparent'
+                                                className='pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.15] to-transparent'
                                             />
                                         )}
 
@@ -537,7 +537,7 @@ export const Advent2027Container: React.FC = () => {
                                             </span>
                                             <div className='flex items-center gap-1.5 flex-wrap justify-end'>
                                                 {isAvailable && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/15 border border-blue-500/40 text-blue-300'>
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/[0.15] border border-blue-500/40 text-blue-300'>
                                                         Ready
                                                     </span>
                                                 )}
@@ -693,7 +693,7 @@ export const Advent2027Container: React.FC = () => {
                                                     type='button'
                                                     onClick={() => handleVaultClick(day)}
                                                     disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-medium leading-4 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                                    className={`w-full py-2 px-4 rounded-xl bg-amber-500/[0.15] hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-medium leading-4 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
                                                 >
                                                     <RotateCcw className='w-3.5 h-3.5' aria-hidden='true' />
                                                     <span>{openingDay === day.day ? 'Opening...' : 'Recover with 2 boosts'}</span>
@@ -703,7 +703,7 @@ export const Advent2027Container: React.FC = () => {
                                                     type='button'
                                                     onClick={() => handleVaultClick(day)}
                                                     disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/15 hover:border-white/25 text-foreground text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                                                    className={`w-full py-2 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/[0.15] hover:border-white/25 text-foreground text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
                                                 >
                                                     Link Discord to open
                                                 </button>
@@ -764,7 +764,7 @@ export const Advent2027Container: React.FC = () => {
                     className='rounded-2xl border border-white/10 bg-neutral-900/70 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4'
                 >
                     <div className='flex items-start gap-3.5 min-w-0'>
-                        <div className='w-10 h-10 rounded-xl bg-[#5865F2]/15 border border-[#5865F2]/30 flex items-center justify-center text-[#7983F5] shrink-0'>
+                        <div className='w-10 h-10 rounded-xl bg-[#5865F2]/[0.15] border border-[#5865F2]/[0.30] flex items-center justify-center text-[#7983F5] shrink-0'>
                             <DiscordSvgIcon className='w-5 h-5 fill-current' />
                         </div>
                         <div className='space-y-1 min-w-0'>
@@ -874,7 +874,7 @@ export const Advent2027Container: React.FC = () => {
                                                             <span className='inline-flex items-center gap-2'>
                                                                 <span>{prof.label}</span>
                                                                 {isActiveTier && (
-                                                                    <span className='px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/15 border border-blue-500/35 text-blue-300'>
+                                                                    <span className='px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/[0.15] border border-blue-500/[0.35] text-blue-300'>
                                                                         Today
                                                                     </span>
                                                                 )}

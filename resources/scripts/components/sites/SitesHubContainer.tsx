@@ -393,8 +393,8 @@ export default function SitesHubContainer() {
                                 <span
                                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
                                         activeSite.status === 'published'
-                                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                            : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                            ? 'bg-emerald-500/[0.15] text-emerald-300 border border-emerald-500/30'
+                                            : 'bg-amber-500/[0.15] text-amber-300 border border-amber-500/30'
                                     }`}
                                 >
                                     {activeSite.status === 'draft' && !activeSite.slug ? 'unclaimed draft' : activeSite.status}
@@ -574,7 +574,7 @@ export default function SitesHubContainer() {
         <PageContentBlock title='Websites'>
             <div className='space-y-8'>
                 {/* Hero Header + Quota Strip */}
-                <div className='rounded-2xl border border-white/10 bg-neutral-900/65 p-6 backdrop-blur-xl space-y-5'>
+                <div className='rounded-2xl border border-white/10 bg-neutral-900/[0.65] p-6 backdrop-blur-xl space-y-5'>
                     <div className='flex flex-wrap items-center justify-between gap-4'>
                         <div>
                             <h1 className='text-2xl font-bold tracking-tight text-white'>Websites</h1>
@@ -629,7 +629,7 @@ export default function SitesHubContainer() {
                                     {!limits.discord_linked ? (
                                         <Link
                                             to='/earn'
-                                            className='rounded-xl border border-white/15 bg-neutral-950 px-3 py-1.5 font-semibold text-neutral-200 hover:bg-neutral-800'
+                                            className='rounded-xl border border-white/[0.15] bg-neutral-950 px-3 py-1.5 font-semibold text-neutral-200 hover:bg-neutral-800'
                                         >
                                             Link Discord for +1 Site
                                         </Link>
@@ -638,7 +638,7 @@ export default function SitesHubContainer() {
                                             type='button'
                                             disabled={unlockingSlot}
                                             onClick={handleUnlockExtraSlot}
-                                            className='inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50'
+                                            className='inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/[0.15] px-3.5 py-1.5 font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50'
                                         >
                                             {unlockingSlot && <Loader2 className='h-3.5 w-3.5 animate-spin' />}
                                             <span>Unlock +1 Site &amp; Domain (5 Invites)</span>
@@ -670,7 +670,7 @@ export default function SitesHubContainer() {
                             </h2>
 
                             {sites.length === 0 ? (
-                                <div className='rounded-2xl border border-dashed border-white/15 bg-neutral-950/60 p-10 text-center'>
+                                <div className='rounded-2xl border border-dashed border-white/[0.15] bg-neutral-950/60 p-10 text-center'>
                                     <LayoutTemplate className='mx-auto h-8 w-8 text-blue-400 mb-3' />
                                     <h3 className='text-base font-semibold text-white'>No websites created yet</h3>
                                     <p className='mt-1 text-xs text-neutral-400 max-w-md mx-auto'>
@@ -689,7 +689,7 @@ export default function SitesHubContainer() {
                                         return (
                                             <div
                                                 key={site.uuid}
-                                                className='flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/65 backdrop-blur-xl'
+                                                className='flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/[0.65] backdrop-blur-xl'
                                             >
                                                 <div
                                                     onClick={() => openEditor(site)}
@@ -702,10 +702,10 @@ export default function SitesHubContainer() {
                                                     <span
                                                         className={`absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-semibold capitalize border backdrop-blur-md ${
                                                             site.status === 'published'
-                                                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
+                                                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/[0.35]'
                                                                 : site.status === 'suspended'
-                                                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
-                                                                : 'bg-amber-500/20 text-amber-300 border-amber-500/35'
+                                                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/[0.35]'
+                                                                : 'bg-amber-500/20 text-amber-300 border-amber-500/[0.35]'
                                                         }`}
                                                     >
                                                         {site.status === 'draft' && !site.slug ? 'Unclaimed Draft' : site.status}
@@ -772,7 +772,7 @@ export default function SitesHubContainer() {
                                                                     onClick={() =>
                                                                         setClaimModalState({ site, mode: 'rename' })
                                                                     }
-                                                                    className='w-full text-left rounded-lg border border-dashed border-white/15 bg-black/30 px-2.5 py-1.5 text-[11px] text-neutral-400 hover:border-blue-500/40 hover:text-blue-300 transition'
+                                                                    className='w-full text-left rounded-lg border border-dashed border-white/[0.15] bg-black/30 px-2.5 py-1.5 text-[11px] text-neutral-400 hover:border-blue-500/40 hover:text-blue-300 transition'
                                                                 >
                                                                     No subdomain claimed yet — click to pick one
                                                                 </button>
@@ -833,7 +833,7 @@ export default function SitesHubContainer() {
                                                                 type='button'
                                                                 disabled={site.status === 'suspended'}
                                                                 onClick={() => handlePublishClick(site)}
-                                                                className='rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40'
+                                                                className='rounded-xl border border-emerald-500/30 bg-emerald-500/[0.15] px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40'
                                                             >
                                                                 {site.slug ? 'Publish' : 'Claim & Publish'}
                                                             </button>
@@ -876,7 +876,7 @@ export default function SitesHubContainer() {
                                             <div className='relative border-b border-white/10'>
                                                 <SiteThumbnailPreview templateId={tpl.id} config={tpl.defaults} />
                                                 {tpl.badge && (
-                                                    <span className='absolute right-3 top-3 rounded-full border border-white/15 bg-black/75 px-2.5 py-0.5 text-[10px] font-medium text-neutral-200 backdrop-blur-md'>
+                                                    <span className='absolute right-3 top-3 rounded-full border border-white/[0.15] bg-black/75 px-2.5 py-0.5 text-[10px] font-medium text-neutral-200 backdrop-blur-md'>
                                                         {tpl.badge}
                                                     </span>
                                                 )}

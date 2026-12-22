@@ -72,7 +72,7 @@ const HardwareDetailsCard = () => {
                                                 <p className='description-small !text-xs'>
                                                     {tStrings('address_one')}
                                                 </p>
-                                                <span className='px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-blue-500/15 text-blue-300 border border-blue-500/30'>
+                                                <span className='px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-blue-500/[0.15] text-blue-300 border border-blue-500/30'>
                                                     {primaryAddress.type}
                                                 </span>
                                             </div>

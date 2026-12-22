@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
@@ -35,8 +35,9 @@ import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
 import { DEFAULT_WHEEL_SLICES, WheelCanvas3D, WheelCanvas3DHandle } from './WheelCanvas3D'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
-import { RewardDropShowcase } from './RewardDropShowcase'
+import { preloadRewardShowcaseChunks, RewardDropShowcase } from './RewardDropShowcase'
 import { LootBagTab } from './LootBagTab'
+import { REWARDS_Z, useModalA11y } from './modalA11y'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
@@ -48,6 +49,8 @@ export const RewardsContainer: React.FC = () => {
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
     const wheelRef = useRef<WheelCanvas3DHandle | null>(null)
     const backdropPointerDownRef = useRef(false)
+    const revealDialogRef = useRef<HTMLDivElement | null>(null)
+    const revealTitleId = useId()
 
     const [activeTab, setActiveTab] = useState<'wheel' | 'bag'>('wheel')
     const [status, setStatus] = useState<WheelStatusResponse | null>(null)
@@ -196,6 +199,7 @@ export const RewardsContainer: React.FC = () => {
         }
 
         try {
+            preloadRewardShowcaseChunks()
             const res = await http.post('/api/client/rewards/wheel/spin')
             if (!res.data?.success) return
             const data: WheelSpinResult = res.data.data
@@ -223,6 +227,7 @@ export const RewardsContainer: React.FC = () => {
     ) => {
         if (isSpinning) return
         try {
+            preloadRewardShowcaseChunks(prizeType)
             const res = await http.post('/api/client/rewards/admin/preview', {
                 mode: 'wheel',
                 rarity,
@@ -306,17 +311,12 @@ export const RewardsContainer: React.FC = () => {
         setBurstActive(false)
     }, [])
 
-    useEffect(() => {
-        if (!result) return
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                e.preventDefault()
-                closeReveal()
-            }
-        }
-        window.addEventListener('keydown', onKeyDown)
-        return () => window.removeEventListener('keydown', onKeyDown)
-    }, [result, closeReveal])
+    useModalA11y({
+        open: Boolean(result),
+        containerRef: revealDialogRef,
+        allowEscape: true,
+        onEscape: closeReveal,
+    })
 
     const availableBagCount = inventory?.items.filter(i => i.status === 'available').length ?? 0
     const rawBooster = status?.booster
@@ -367,31 +367,78 @@ export const RewardsContainer: React.FC = () => {
                         : { x: 0, y: 0 }
                 }
                 transition={{ duration: 0.42, ease: [0.23, 1, 0.32, 1] }}
-                className='space-y-6 pb-8 font-sans'
+                className='space-y-4 pb-8 font-sans'
             >
-                {/* Header */}
-                <div className='flex flex-col md:flex-row md:items-end justify-between gap-4'>
-                    <div>
-                        <h1 className='text-2xl font-normal tracking-tight text-foreground leading-8'>
+                {/* Compact Merged Header Row: Title + Tabs + Jackpot Bar + Actions (keeps wheel above the fold) */}
+                <div className='flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3'>
+                    <div className='flex flex-wrap items-center gap-3 min-w-0'>
+                        <h1 className='text-xl font-semibold tracking-tight text-foreground leading-7'>
                             Daily Wheel
                         </h1>
-                        <p className='text-sm text-accent-600 mt-1 max-w-2xl'>
-                            Spin for up to 8,000 BOLTs, Lucky Crates, +VPS Days, discount vouchers, and 2&times; tokens.
-                        </p>
+
+                        {/* Tabs */}
+                        <div className='inline-flex items-center gap-1 rounded-xl bg-neutral-950/60 border border-white/10 p-1'>
+                            <button
+                                type='button'
+                                onClick={() => setActiveTab('wheel')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                                    activeTab === 'wheel'
+                                        ? 'bg-neutral-900 text-foreground border border-white/[0.15]'
+                                        : 'bg-transparent text-accent-600 hover:text-foreground border border-transparent'
+                                }`}
+                            >
+                                <Sparkles className='w-3.5 h-3.5 text-amber-400' aria-hidden='true' /> Daily Wheel
+                            </button>
+                            <button
+                                type='button'
+                                onClick={() => setActiveTab('bag')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                                    activeTab === 'bag'
+                                        ? 'bg-neutral-900 text-foreground border border-white/[0.15]'
+                                        : 'bg-transparent text-accent-600 hover:text-foreground border border-transparent'
+                                }`}
+                            >
+                                <Package className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' /> Loot Bag
+                                {availableBagCount > 0 && (
+                                    <span className='px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-600 text-white tabular-nums'>
+                                        {availableBagCount}
+                                    </span>
+                                )}
+                            </button>
+                        </div>
+
+                        {/* Compact Jackpot Pill */}
+                        <div
+                            title='Results are selected fairly via server CSPRNG across 16 dedicated wedges.'
+                            className='inline-flex items-center gap-2 rounded-xl bg-neutral-900/60 border border-white/10 px-3 py-1.5 text-xs'
+                        >
+                            <span className='w-2 h-2 rounded-full bg-amber-400 shrink-0' aria-hidden='true' />
+                            <span className='text-[11px] font-semibold uppercase tracking-wider text-amber-300'>
+                                Jackpot
+                            </span>
+                            <span className='font-bold text-foreground tabular-nums'>
+                                {mythicCap.toLocaleString()} BOLTs
+                            </span>
+                            {mythicPct && mythicOneIn && (
+                                <span className='hidden xl:inline text-[11px] text-accent-600 tabular-nums'>
+                                    &middot; {mythicPct}% (1 in {mythicOneIn})
+                                </span>
+                            )}
+                        </div>
                     </div>
 
-                    <div className='flex items-center gap-2.5 flex-wrap'>
+                    <div className='flex items-center gap-2 flex-wrap'>
                         {booster && booster.effective_boosts > 0 && (
-                            <span className='px-3 py-1.5 rounded-xl text-[11px] font-medium uppercase tracking-wider border border-white/10 bg-neutral-900/70 text-accent-700 inline-flex items-center gap-1.5'>
+                            <span className='px-2.5 py-1.5 rounded-xl text-[11px] font-medium uppercase tracking-wider border border-white/10 bg-neutral-900/60 text-accent-700 inline-flex items-center gap-1.5'>
                                 <Flame className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' /> {booster.tier_label}
                             </span>
                         )}
                         {!hideEventLink && (
                             <Link
                                 to='/events/2027'
-                                className='px-4 py-2 rounded-xl bg-neutral-900/70 hover:bg-neutral-800 border border-white/10 hover:border-white/20 text-foreground text-xs font-medium flex items-center gap-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
+                                className='px-3 py-1.5 rounded-xl bg-neutral-900/60 hover:bg-neutral-800 border border-white/10 hover:border-white/20 text-foreground text-xs font-medium flex items-center gap-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
                             >
-                                <Snowflake className='w-4 h-4 text-blue-400' aria-hidden='true' />
+                                <Snowflake className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' />
                                 <span>11 Days to 2027</span>
                                 <ArrowRight className='w-3.5 h-3.5 text-accent-600' aria-hidden='true' />
                             </Link>
@@ -401,42 +448,11 @@ export const RewardsContainer: React.FC = () => {
                             onClick={toggleMute}
                             title={muted ? 'Unmute SFX' : 'Mute SFX'}
                             aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-                            className='p-2 rounded-xl bg-neutral-900/70 hover:bg-neutral-800 border border-white/10 hover:border-white/20 text-accent-600 hover:text-foreground transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
+                            className='p-2 rounded-xl bg-neutral-900/60 hover:bg-neutral-800 border border-white/10 hover:border-white/20 text-accent-600 hover:text-foreground transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
                         >
                             {muted ? <VolumeX className='w-4 h-4' aria-hidden='true' /> : <Volume2 className='w-4 h-4' aria-hidden='true' />}
                         </button>
                     </div>
-                </div>
-
-                {/* Navigation Tabs */}
-                <div className='flex items-center gap-2 border-b border-white/10 pb-3'>
-                    <button
-                        type='button'
-                        onClick={() => setActiveTab('wheel')}
-                        className={`px-4 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                            activeTab === 'wheel'
-                                ? 'bg-neutral-900 text-foreground border border-white/15'
-                                : 'bg-transparent text-accent-600 hover:text-foreground border border-transparent'
-                        }`}
-                    >
-                        <Sparkles className='w-3.5 h-3.5 text-[#E5BE66]' aria-hidden='true' /> Daily Wheel
-                    </button>
-                    <button
-                        type='button'
-                        onClick={() => setActiveTab('bag')}
-                        className={`px-4 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                            activeTab === 'bag'
-                                ? 'bg-neutral-900 text-foreground border border-white/15'
-                                : 'bg-transparent text-accent-600 hover:text-foreground border border-transparent'
-                        }`}
-                    >
-                        <Package className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' /> Loot Bag
-                        {availableBagCount > 0 && (
-                            <span className='px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-600 text-white tabular-nums'>
-                                {availableBagCount}
-                            </span>
-                        )}
-                    </button>
                 </div>
 
                 {activeTab === 'bag' ? (
@@ -457,84 +473,10 @@ export const RewardsContainer: React.FC = () => {
                 ) : (
                     <>
                         {/* Main Wheel Stage & Rail */}
-                        <div className='grid grid-cols-1 lg:grid-cols-12 gap-6'>
+                        <div className='grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'>
                             {/* Left: Flat Dark Wheel Stage Card */}
-                            <div className='lg:col-span-8 rounded-2xl bg-neutral-900/60 border border-white/10 p-6 sm:p-8 flex flex-col items-center'>
-                                {/* Compact Jackpot Bar (Real data only — CSPRNG moved to tooltip) */}
-                                <div
-                                    title='Results are selected fairly via server CSPRNG.'
-                                    className='w-full max-w-2xl rounded-xl bg-neutral-950/75 border border-white/10 px-4 py-3 mb-3'
-                                >
-                                    <div className='flex flex-wrap items-center justify-between gap-2'>
-                                        <div className='flex items-center gap-2.5 min-w-0'>
-                                            <span className='inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F5C518]'>
-                                                <span className='w-2 h-2 rounded-full bg-[#F5C518]' aria-hidden='true' />
-                                                MYTHIC JACKPOT
-                                            </span>
-                                            <span className='text-sm sm:text-base font-bold text-white tabular-nums'>
-                                                {mythicCap.toLocaleString()} BOLTs
-                                            </span>
-                                        </div>
-                                        {mythicPct && mythicOneIn && (
-                                            <div className='text-xs font-medium text-accent-600 tabular-nums'>
-                                                {mythicPct}% odds &middot; 1 in {mythicOneIn}
-                                            </div>
-                                        )}
-                                    </div>
-                                    {oddsSummary.length > 0 && (
-                                        <div className='mt-2.5 pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[11px] text-accent-600 tabular-nums'>
-                                            {oddsSummary.map(item => (
-                                                <span key={item.tier} className='inline-flex items-center gap-1.5'>
-                                                    <span
-                                                        className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                        style={{
-                                                            backgroundColor:
-                                                                item.tier === 'mythic'
-                                                                    ? '#F5C518'
-                                                                    : item.tier === 'legendary'
-                                                                        ? '#F97316'
-                                                                        : item.tier === 'epic'
-                                                                            ? '#A855F7'
-                                                                            : item.tier === 'rare'
-                                                                                ? '#2DA8FF'
-                                                                                : item.tier === 'uncommon'
-                                                                                    ? '#34D399'
-                                                                                    : '#94A3B8',
-                                                        }}
-                                                        aria-hidden='true'
-                                                    />
-                                                    <span>{item.label}</span>
-                                                    <span className='text-accent-700 font-medium'>{item.pct}%</span>
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Small Uppercase Cooldown Caption / Live Readout */}
-                                <div className='min-h-[28px] flex items-center justify-center mb-1'>
-                                    {pointerSlice && pointerMeta ? (
-                                        <div className='inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-neutral-950/70 text-[11px] font-medium uppercase tracking-[0.14em] text-accent-700'>
-                                            <span
-                                                className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                style={{ backgroundColor: pointerMeta.color }}
-                                            />
-                                            <span>{pointerSlice.label}</span>
-                                            <span className='text-accent-600'>&middot; {pointerMeta.label}</span>
-                                        </div>
-                                    ) : (
-                                        <div className='text-[11px] font-medium uppercase tracking-[0.2em] text-accent-600 text-center'>
-                                            {booster?.cooldown_hours ?? 24}H COOLDOWN WHEEL
-                                            {(status?.two_x_tokens ?? 0) > 0 && (
-                                                <span className='ml-2 text-[#EAB308]'>
-                                                    &middot; {status?.two_x_tokens}&times; DOUBLE TOKEN READY
-                                                </span>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Always-visible Flat High-Contrast Prize Wheel (~520px desktop) */}
+                            <div className='lg:col-span-8 rounded-2xl bg-neutral-900/60 border border-white/10 p-4 sm:p-5 flex flex-col items-center'>
+                                {/* Always-visible High-Contrast Prize Wheel (fits above the fold at 1440x900 & 1366x768) */}
                                 <div className='w-full'>
                                     <WheelCanvas3D
                                         ref={wheelRef}
@@ -549,12 +491,12 @@ export const RewardsContainer: React.FC = () => {
                                     />
                                 </div>
 
-                                {/* Single Unified Status / Error Line Below Wheel (never stacked) */}
-                                <div className='mt-3 w-full flex justify-center min-h-[40px]'>
+                                {/* Compact Cooldown Caption + Live Readout + Single Unified Status / Error Line */}
+                                <div className='mt-2 w-full flex flex-wrap items-center justify-center gap-2.5 min-h-[36px]'>
                                     {statusError ? (
                                         <div
                                             role='alert'
-                                            className='inline-flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-3 gap-y-1.5 max-w-xl rounded-full bg-neutral-950/80 border border-red-500/40 px-4 py-2 text-xs text-red-200'
+                                            className='inline-flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-3 gap-y-1.5 max-w-xl rounded-full bg-neutral-950/80 border border-red-500/40 px-4 py-1.5 text-xs text-red-200'
                                         >
                                             <span className='inline-flex items-center gap-2 min-w-0'>
                                                 <AlertTriangle className='w-3.5 h-3.5 text-red-400 shrink-0' aria-hidden='true' />
@@ -575,31 +517,69 @@ export const RewardsContainer: React.FC = () => {
                                             </button>
                                         </div>
                                     ) : (
-                                        <div className='inline-flex items-center gap-2 px-4 py-2 rounded-full bg-neutral-950/75 border border-white/10 text-xs font-medium'>
-                                            <Clock className='w-3.5 h-3.5 text-accent-600' aria-hidden='true' />
-                                            {loadingStatus && !status ? (
-                                                <span className='text-accent-600'>Syncing wheel status&hellip;</span>
-                                            ) : status && !status.booster.discord_linked ? (
-                                                <button
-                                                    type='button'
-                                                    onClick={() => setConnectModalOpen(true)}
-                                                    className='bg-transparent border-0 p-0 text-blue-400 hover:underline cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded'
-                                                >
-                                                    Link Discord to unlock your free Daily Spin &rarr;
-                                                </button>
-                                            ) : secondsLeft > 0 ? (
-                                                <span className='text-accent-600'>
-                                                    Next spin in{' '}
-                                                    <span className='text-foreground tabular-nums ml-1'>
-                                                        {formatCountdown(secondsLeft)}
+                                        <>
+                                            <div className='inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-neutral-950/60 border border-white/10 text-xs font-medium'>
+                                                <Clock className='w-3.5 h-3.5 text-accent-600' aria-hidden='true' />
+                                                {loadingStatus && !status ? (
+                                                    <span className='text-accent-600'>Syncing wheel status&hellip;</span>
+                                                ) : status && !status.booster.discord_linked ? (
+                                                    <button
+                                                        type='button'
+                                                        onClick={() => setConnectModalOpen(true)}
+                                                        className='bg-transparent border-0 p-0 text-blue-400 hover:underline cursor-pointer font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded'
+                                                    >
+                                                        Link Discord to unlock your free Daily Spin &rarr;
+                                                    </button>
+                                                ) : secondsLeft > 0 ? (
+                                                    <span className='text-accent-600'>
+                                                        Next spin in{' '}
+                                                        <span className='text-foreground tabular-nums ml-1'>
+                                                            {formatCountdown(secondsLeft)}
+                                                        </span>
                                                     </span>
-                                                </span>
+                                                ) : (
+                                                    <span className='text-foreground'>Ready to spin</span>
+                                                )}
+                                            </div>
+                                            {pointerSlice && pointerMeta ? (
+                                                <div className='inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-neutral-950/60 text-[11px] font-medium uppercase tracking-[0.12em] text-accent-700'>
+                                                    <span
+                                                        className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                        style={{ backgroundColor: pointerMeta.color }}
+                                                    />
+                                                    <span>{pointerSlice.label}</span>
+                                                    <span className='text-accent-600'>&middot; {pointerMeta.label}</span>
+                                                </div>
                                             ) : (
-                                                <span className='text-foreground'>Ready to spin</span>
+                                                <span className='text-[11px] font-medium uppercase tracking-[0.16em] text-accent-600'>
+                                                    {booster?.cooldown_hours ?? 24}H COOLDOWN
+                                                    {(status?.two_x_tokens ?? 0) > 0 && (
+                                                        <span className='ml-2 text-amber-400'>
+                                                            &middot; {status?.two_x_tokens}&times; DOUBLE READY
+                                                        </span>
+                                                    )}
+                                                </span>
                                             )}
-                                        </div>
+                                        </>
                                     )}
                                 </div>
+
+                                {/* Compact Tier Odds Strip */}
+                                {oddsSummary.length > 0 && (
+                                    <div className='mt-2.5 pt-2.5 w-full border-t border-white/[0.06] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-accent-600 tabular-nums'>
+                                        {oddsSummary.map(item => (
+                                            <span key={item.tier} className='inline-flex items-center gap-1.5'>
+                                                <span
+                                                    className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                    style={{ backgroundColor: RARITY_META[item.tier].color }}
+                                                    aria-hidden='true'
+                                                />
+                                                <span>{item.label}</span>
+                                                <span className='text-accent-700 font-medium'>{item.pct}%</span>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Right Rail: Cooldown, Booster Speedup, Recent Drops */}
@@ -728,7 +708,7 @@ export const RewardsContainer: React.FC = () => {
 
                         {/* Root Admin Test Mode & Preview Controls */}
                         {status?.is_admin && (
-                            <div className='rounded-2xl bg-[#221206]/70 border border-amber-500/35 p-4 space-y-3'>
+                            <div className='rounded-2xl bg-[#221206]/[0.70] border border-amber-500/[0.35] p-4 space-y-3'>
                                 <div className='flex flex-wrap items-center justify-between gap-3'>
                                     <div className='flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-[#F5D07A]'>
                                         <Wrench className='w-3.5 h-3.5' /> Admin Test Mode (Zero DB / Credit Writes)
@@ -746,7 +726,7 @@ export const RewardsContainer: React.FC = () => {
                                             className={`px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider border cursor-pointer transition-[background-color,border-color,color] duration-150 ${
                                                 adminTestMode
                                                     ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-                                                    : 'bg-white/5 text-slate-300 border-white/15 hover:bg-white/10'
+                                                    : 'bg-white/5 text-slate-300 border-white/[0.15] hover:bg-white/10'
                                             }`}
                                         >
                                             {adminTestMode ? 'Test Mode: ON (Unlimited Spins)' : 'Test Mode: OFF'}
@@ -818,7 +798,7 @@ export const RewardsContainer: React.FC = () => {
                                             type='button'
                                             disabled={isSpinning}
                                             onClick={() => handleAdminPreview(btn.rarity, btn.type)}
-                                            className='px-2.5 py-1 rounded-lg text-[11px] font-bold border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer transition-[background-color] duration-150 disabled:opacity-40'
+                                            className='px-2.5 py-1 rounded-lg text-[11px] font-bold border border-cyan-400/[0.35] bg-cyan-500/[0.15] text-cyan-200 hover:bg-cyan-500/25 cursor-pointer transition-[background-color] duration-150 disabled:opacity-40'
                                         >
                                             {btn.label}
                                         </button>
@@ -837,11 +817,17 @@ export const RewardsContainer: React.FC = () => {
             <AnimatePresence>
                 {result && (
                     <motion.div
+                        ref={revealDialogRef}
+                        role='dialog'
+                        aria-modal='true'
+                        aria-labelledby={revealTitleId}
+                        tabIndex={-1}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: prefersReducedMotion ? 0.14 : 0.28, ease: [0.23, 1, 0.32, 1] }}
-                        className='fixed inset-0 z-[100] bg-[#04060d]/88 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto'
+                        style={{ zIndex: REWARDS_Z.MODAL }}
+                        className='fixed inset-0 bg-[#04060d]/[0.88] backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto focus:outline-none'
                         onPointerDown={(e: React.PointerEvent<HTMLDivElement>) => {
                             backdropPointerDownRef.current = e.target === e.currentTarget
                         }}
@@ -852,6 +838,13 @@ export const RewardsContainer: React.FC = () => {
                             backdropPointerDownRef.current = false
                         }}
                     >
+                        <h2 id={revealTitleId} className='sr-only'>
+                            Daily Wheel Reward — {RARITY_META[result.rarity].label}: {result.prize_label}
+                        </h2>
+                        <div aria-live='polite' aria-atomic='true' className='sr-only'>
+                            You won a {RARITY_META[result.rarity].label} reward: {result.display_label}
+                            {result.final_bolts > 0 ? `, ${Math.round(result.final_bolts).toLocaleString()} BOLTs credited.` : '.'}
+                        </div>
                         <div className='w-full max-w-3xl my-auto' onClick={e => e.stopPropagation()}>
                             <RewardDropShowcase
                                 rarity={result.rarity}

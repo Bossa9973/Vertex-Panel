@@ -12,7 +12,7 @@ interface FormCard
 const FormCard: FormCard = ({ children, className }) => {
     return (
         <div
-            className={`rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-neutral-900/70 backdrop-blur-xl shadow-xl shadow-slate-200/50 dark:shadow-black/60 overflow-hidden ${className || ''}`}
+            className={`rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/[0.85] dark:bg-neutral-900/70 backdrop-blur-xl shadow-xl shadow-slate-200/50 dark:shadow-black/60 overflow-hidden ${className || ''}`}
         >
             {children}
         </div>

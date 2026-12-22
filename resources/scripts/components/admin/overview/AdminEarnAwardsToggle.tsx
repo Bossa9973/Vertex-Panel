@@ -155,7 +155,7 @@ export const AdminEarnAwardsToggle: React.FC = () => {
                                 /earn Community Awards & Challenges Control
                             </h3>
                             {savedNotice && (
-                                <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 backdrop-blur-md animate-pulse'>
+                                <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 backdrop-blur-md animate-pulse'>
                                     <CheckCircleIcon className='w-4 h-4' /> Saved Changes!
                                 </span>
                             )}
@@ -179,7 +179,7 @@ export const AdminEarnAwardsToggle: React.FC = () => {
                             className={`p-5 rounded-2xl border transition-all flex flex-col justify-between ${
                                 isCatEnabled
                                     ? 'bg-neutral-900/80 border-white/10 hover:border-white/20'
-                                    : 'bg-rose-950/15 border-rose-500/30 opacity-75'
+                                    : 'bg-rose-950/[0.15] border-rose-500/30 opacity-75'
                             }`}
                         >
                             <div>

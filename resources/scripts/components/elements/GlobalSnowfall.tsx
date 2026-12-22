@@ -1,8 +1,12 @@
 import React, { useEffect, useRef } from 'react'
 
+const MAX_FLAKES = 60
+const MAX_DPR = 1.5
+
 /**
- * Subtle global snowfall overlay across the Vertex dashboard.
- * Non-interactive (pointer-events-none) and respects prefers-reduced-motion.
+ * Subtle seasonal snowfall overlay mounted only on landing, rewards, and event routes.
+ * Non-interactive (pointer-events-none), stops on document.hidden & unmount,
+ * caps at 60 flakes and DPR <= 1.5, and disables automatically on prefers-reduced-motion.
  */
 export const GlobalSnowfall: React.FC = () => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -18,17 +22,24 @@ export const GlobalSnowfall: React.FC = () => {
         if (!ctx) return
 
         let raf = 0
+        let width = window.innerWidth
+        let height = window.innerHeight
+
         const resize = () => {
-            canvas.width = window.innerWidth
-            canvas.height = window.innerHeight
+            const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR)
+            width = window.innerWidth
+            height = window.innerHeight
+            canvas.width = Math.max(1, Math.round(width * dpr))
+            canvas.height = Math.max(1, Math.round(height * dpr))
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
         }
         resize()
         window.addEventListener('resize', resize)
 
-        const count = Math.min(36, Math.max(18, Math.floor(window.innerWidth / 45)))
+        const count = Math.min(MAX_FLAKES, Math.max(18, Math.floor(width / 32)))
         const flakes = Array.from({ length: count }).map(() => ({
-            x: Math.random() * canvas.width,
-            y: Math.random() * canvas.height,
+            x: Math.random() * width,
+            y: Math.random() * height,
             r: 0.8 + Math.random() * 1.6,
             vy: 0.22 + Math.random() * 0.42,
             vx: (Math.random() - 0.5) * 0.22,
@@ -36,19 +47,22 @@ export const GlobalSnowfall: React.FC = () => {
         }))
 
         const draw = () => {
-            const w = canvas.width
-            const h = canvas.height
-            ctx.clearRect(0, 0, w, h)
+            if (document.hidden) {
+                raf = 0
+                return
+            }
+
+            ctx.clearRect(0, 0, width, height)
 
             for (const f of flakes) {
                 f.y += f.vy
                 f.x += f.vx + Math.sin(f.y * 0.01) * 0.14
-                if (f.y > h + 6) {
+                if (f.y > height + 6) {
                     f.y = -6
-                    f.x = Math.random() * w
+                    f.x = Math.random() * width
                 }
-                if (f.x > w + 6) f.x = -6
-                if (f.x < -6) f.x = w + 6
+                if (f.x > width + 6) f.x = -6
+                if (f.x < -6) f.x = width + 6
 
                 ctx.beginPath()
                 ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
@@ -57,11 +71,32 @@ export const GlobalSnowfall: React.FC = () => {
             }
             raf = requestAnimationFrame(draw)
         }
-        raf = requestAnimationFrame(draw)
+
+        const start = () => {
+            if (!raf && !document.hidden) {
+                raf = requestAnimationFrame(draw)
+            }
+        }
+
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                if (raf) {
+                    cancelAnimationFrame(raf)
+                    raf = 0
+                }
+            } else {
+                start()
+            }
+        }
+
+        document.addEventListener('visibilitychange', onVisibilityChange)
+        start()
 
         return () => {
-            cancelAnimationFrame(raf)
+            if (raf) cancelAnimationFrame(raf)
+            raf = 0
             window.removeEventListener('resize', resize)
+            document.removeEventListener('visibilitychange', onVisibilityChange)
         }
     }, [])
 

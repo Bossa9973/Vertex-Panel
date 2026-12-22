@@ -116,7 +116,7 @@ const AdminUserBalanceContainer = () => {
                             </thead>
                             <tbody className='divide-y divide-gray-800/60 text-xs font-medium text-gray-200'>
                                 {filteredUsers.map(user => (
-                                    <tr key={user.id} className='hover:bg-[#1a1c20]/60 transition'>
+                                    <tr key={user.id} className='hover:bg-[#1a1c20]/[0.60] transition'>
                                         <td className='py-3.5 px-4 font-mono text-gray-500'>#{user.id}</td>
                                         <td className='py-3.5 px-4'>
                                             <div className='font-bold text-white'>{user.name}</div>

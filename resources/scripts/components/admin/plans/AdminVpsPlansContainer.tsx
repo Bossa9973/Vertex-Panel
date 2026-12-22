@@ -158,7 +158,7 @@ const AdminVpsPlansContainer = () => {
                     onClick={() => setActiveTab('platform')}
                     className={`px-4 py-2 rounded-xl text-xs md:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
                         activeTab === 'platform'
-                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-md shadow-amber-500/5'
+                            ? 'bg-amber-500/[0.15] text-amber-300 border border-amber-500/30 shadow-md shadow-amber-500/5'
                             : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800/60'
                     }`}
                 >
@@ -173,7 +173,7 @@ const AdminVpsPlansContainer = () => {
                     onClick={() => setActiveTab('reseller')}
                     className={`px-4 py-2 rounded-xl text-xs md:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
                         activeTab === 'reseller'
-                            ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-md shadow-cyan-500/5'
+                            ? 'bg-cyan-500/[0.15] text-cyan-300 border border-cyan-500/30 shadow-md shadow-cyan-500/5'
                             : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800/60'
                     }`}
                 >
@@ -188,7 +188,7 @@ const AdminVpsPlansContainer = () => {
                     onClick={() => setActiveTab('all')}
                     className={`px-4 py-2 rounded-xl text-xs md:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
                         activeTab === 'all'
-                            ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30 shadow-md shadow-blue-500/5'
+                            ? 'bg-blue-500/[0.15] text-blue-300 border border-blue-500/30 shadow-md shadow-blue-500/5'
                             : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800/60'
                     }`}
                 >
@@ -268,15 +268,15 @@ const AdminVpsPlansContainer = () => {
                                     {/* Availability Badge */}
                                     <div className='flex items-center justify-between mb-3'>
                                         {isResellerSpecific ? (
-                                            <span className='inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'>
+                                            <span className='inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/[0.15] text-cyan-300 border border-cyan-500/30'>
                                                 <CurrencyDollarIcon className='w-3 h-3 text-cyan-400' /> Reseller Only
                                             </span>
                                         ) : isPlatformSpecific ? (
-                                            <span className='inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                            <span className='inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/[0.15] text-amber-300 border border-amber-500/30'>
                                                 <BoltSvgIcon className='w-3 h-3 text-amber-400' /> Platform Only
                                             </span>
                                         ) : (
-                                            <span className='inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'>
+                                            <span className='inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-300 border border-emerald-500/30'>
                                                 <ShieldCheckIcon className='w-3 h-3 text-emerald-400' /> Shared (Platform + Reseller)
                                             </span>
                                         )}
@@ -416,7 +416,7 @@ const AdminVpsPlansContainer = () => {
                                 onClick={() => setPlanType('platform')}
                                 className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                                     planType === 'platform'
-                                        ? 'bg-amber-500/15 border-amber-500/50 text-white'
+                                        ? 'bg-amber-500/[0.15] border-amber-500/50 text-white'
                                         : 'bg-[#1c1e22] border-gray-800 text-gray-400 hover:text-white'
                                 }`}
                             >
@@ -431,7 +431,7 @@ const AdminVpsPlansContainer = () => {
                                 onClick={() => setPlanType('reseller')}
                                 className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                                     planType === 'reseller'
-                                        ? 'bg-cyan-500/15 border-cyan-500/50 text-white'
+                                        ? 'bg-cyan-500/[0.15] border-cyan-500/50 text-white'
                                         : 'bg-[#1c1e22] border-gray-800 text-gray-400 hover:text-white'
                                 }`}
                             >
@@ -446,7 +446,7 @@ const AdminVpsPlansContainer = () => {
                                 onClick={() => setPlanType('both')}
                                 className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                                     planType === 'both'
-                                        ? 'bg-emerald-500/15 border-emerald-500/50 text-white'
+                                        ? 'bg-emerald-500/[0.15] border-emerald-500/50 text-white'
                                         : 'bg-[#1c1e22] border-gray-800 text-gray-400 hover:text-white'
                                 }`}
                             >

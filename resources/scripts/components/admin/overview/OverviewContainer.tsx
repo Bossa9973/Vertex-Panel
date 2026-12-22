@@ -250,7 +250,7 @@ const OverviewContainer = () => {
 
                             <Link
                                 to='/admin/maintenance'
-                                className='px-5 py-2.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-bold text-xs rounded-xl border border-amber-500/30 transition cursor-pointer flex items-center gap-2 shrink-0 backdrop-blur-md'
+                                className='px-5 py-2.5 bg-amber-500/[0.15] hover:bg-amber-500/25 text-amber-300 font-bold text-xs rounded-xl border border-amber-500/30 transition cursor-pointer flex items-center gap-2 shrink-0 backdrop-blur-md'
                             >
                                 Manage Page Maintenance &rarr;
                             </Link>

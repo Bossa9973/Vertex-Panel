@@ -79,9 +79,9 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
         <div className='space-y-8'>
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
-                <div className='rounded-2xl bg-gradient-to-r from-cyan-950/70 via-[#0d1424] to-violet-950/70 border border-cyan-400/35 p-4 flex items-center justify-between gap-4'>
+                <div className='rounded-2xl bg-gradient-to-r from-cyan-950/70 via-[#0d1424] to-violet-950/70 border border-cyan-400/[0.35] p-4 flex items-center justify-between gap-4'>
                     <div className='flex items-center gap-3'>
-                        <div className='w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center text-cyan-300'>
+                        <div className='w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/[0.35] flex items-center justify-center text-cyan-300'>
                             <Sparkles className='w-5 h-5' />
                         </div>
                         <div>
@@ -201,7 +201,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                                 <>
                                                     <button
                                                         onClick={() => copyVoucher(code)}
-                                                        className='flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition'
+                                                        className='flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/[0.15] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition'
                                                     >
                                                         {copiedCode === code ? <Check className='w-3.5 h-3.5 text-emerald-400' /> : <Copy className='w-3.5 h-3.5' />}
                                                         <span>{code}</span>
@@ -209,7 +209,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                                     <button
                                                         onClick={() => setActiveItem(item)}
                                                         title='Inspect Interactive Voucher Ticket'
-                                                        className='py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer transition'
+                                                        className='py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/[0.15] text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer transition'
                                                     >
                                                         <Eye className='w-3.5 h-3.5' />
                                                     </button>

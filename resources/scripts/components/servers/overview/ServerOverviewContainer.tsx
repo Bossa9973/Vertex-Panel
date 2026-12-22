@@ -143,7 +143,7 @@ const ServerOverviewContainer = () => {
                         ) : (server.status === 'suspended' || server.lifecyclePhase === 'suspended_recovery') ? (
                             <div className='p-4 rounded-2xl bg-gradient-to-r from-amber-950/30 via-neutral-900/90 to-neutral-900/90 border border-amber-500/30 shadow-[0px_0px_50px_-15px_rgba(245,158,11,0.25)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
                                 <div className='flex items-center gap-3'>
-                                    <div className='p-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0'>
+                                    <div className='p-2.5 rounded-xl bg-amber-500/[0.15] text-amber-400 border border-amber-500/30 shrink-0'>
                                         <ShieldAlert className='w-6 h-6' />
                                     </div>
                                     <div>
@@ -195,7 +195,7 @@ const ServerOverviewContainer = () => {
                                             <span className='text-xs font-bold uppercase tracking-wider text-gray-400'>
                                                 Free Tier Activity Check
                                             </span>
-                                            <span className='text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-semibold'>
+                                            <span className='text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/25 font-semibold'>
                                                 Active (3-Day Cycle)
                                             </span>
                                         </div>
@@ -236,7 +236,7 @@ const ServerOverviewContainer = () => {
                                     <span className='text-xs font-bold uppercase tracking-wider text-white'>
                                         Hardware Plan & Scaling
                                     </span>
-                                    <span className='text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-semibold'>
+                                    <span className='text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/25 font-semibold'>
                                         Paid Plan Active
                                     </span>
                                 </div>
@@ -287,19 +287,19 @@ const ServerOverviewContainer = () => {
                                             Pterodactyl Panel + Wings
                                         </span>
                                         {isPteroComplete && (
-                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-semibold'>
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/25 font-semibold'>
                                                 <CheckCircle2 className='w-3 h-3' />
                                                 Active
                                             </span>
                                         )}
                                         {isPteroActive && (
-                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/25 font-semibold'>
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-500/[0.15] text-blue-300 border border-blue-500/25 font-semibold'>
                                                 <Loader2 className='w-3 h-3 animate-spin' />
                                                 Installing
                                             </span>
                                         )}
                                         {isPteroFailed && (
-                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/25 font-semibold'>
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/[0.15] text-rose-300 border border-rose-500/25 font-semibold'>
                                                 <XCircle className='w-3 h-3' />
                                                 Failed
                                             </span>
@@ -375,24 +375,24 @@ const ServerOverviewContainer = () => {
                                             Incus Discord VPS Bot
                                         </span>
                                         {incusDeploy.install_vmguard && (
-                                            <span className='text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 font-semibold'>
+                                            <span className='text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/[0.15] text-indigo-300 border border-indigo-500/25 font-semibold'>
                                                 VMGuard ({incusDeploy.vmguard_mode === 'TERMINATE_CONFIRMED' ? 'Auto-Terminate' : 'Alert-Only'})
                                             </span>
                                         )}
                                         {isIncusComplete && (
-                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-semibold'>
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/25 font-semibold'>
                                                 <CheckCircle2 className='w-3 h-3' />
                                                 Running
                                             </span>
                                         )}
                                         {isIncusActive && (
-                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 font-semibold'>
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/[0.15] text-indigo-300 border border-indigo-500/25 font-semibold'>
                                                 <Loader2 className='w-3 h-3 animate-spin' />
                                                 Installing
                                             </span>
                                         )}
                                         {isIncusFailed && (
-                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/25 font-semibold'>
+                                            <span className='inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/[0.15] text-rose-300 border border-rose-500/25 font-semibold'>
                                                 <XCircle className='w-3 h-3' />
                                                 Failed
                                             </span>

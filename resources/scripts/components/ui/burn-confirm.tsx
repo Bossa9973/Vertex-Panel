@@ -608,6 +608,21 @@ export function BurnConfirm({
         </span>
       </div>
       <canvas ref={canvasRef} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: 2, pointerEvents: "none", display: reduced || noCanvas ? "none" : "block" }} />
+      {noCanvas && !reduced && (
+        <div
+          aria-hidden="true"
+          data-webgl-fallback="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 2,
+            pointerEvents: "none",
+            background: `radial-gradient(circle at 50% 62%, ${glow}33 0%, ${colors[1]}22 38%, transparent 72%)`,
+            opacity: stage === "before" ? 0.55 : 0.85,
+            transition: "opacity 260ms ease",
+          }}
+        />
+      )}
       <div
         ref={afterRef}
         className={reduced || noCanvas ? "ls-bc-fade" : undefined}

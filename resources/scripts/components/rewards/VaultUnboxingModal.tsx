@@ -1,11 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sparkles } from 'lucide-react'
 import { AdventOpenResult, OwnedServer, RARITY_META, RewardRarity } from './types'
 import { soundEngine } from './soundEngine'
 import { GiftReveal } from '@/components/ui/gift-reveal'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
-import { formatRarityHeadline, RewardDropShowcase } from './RewardDropShowcase'
+import {
+    formatRarityHeadline,
+    preloadRewardShowcaseChunks,
+    RewardDropShowcase,
+} from './RewardDropShowcase'
+import { REWARDS_Z, useModalA11y } from './modalA11y'
 
 export interface VaultUnboxingModalProps {
     open: boolean
@@ -107,7 +112,33 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     const pressDownAtRef = useRef(0)
     const lastSoundTickRef = useRef(0)
     const phaseRef = useRef<UnboxPhase>('tension')
+    const dialogRef = useRef<HTMLDivElement | null>(null)
+    const titleId = useId()
     phaseRef.current = phase
+
+    const handleEscape = useCallback(() => {
+        onClose(false)
+    }, [onClose])
+
+    useModalA11y({
+        open: Boolean(open && result),
+        containerRef: dialogRef,
+        // Escape only allowed once revealed; never during tension/ready/unwrapping so claims stay exactly-once
+        allowEscape: phase === 'revealed',
+        onEscape: handleEscape,
+    })
+
+    useEffect(() => {
+        const onVis = () => {
+            if (document.hidden && chargeRafRef.current) {
+                cancelAnimationFrame(chargeRafRef.current)
+                chargeRafRef.current = 0
+                holdingRef.current = false
+            }
+        }
+        document.addEventListener('visibilitychange', onVis)
+        return () => document.removeEventListener('visibilitychange', onVis)
+    }, [])
 
     const clearAllAsync = useCallback(() => {
         unwrapTimersRef.current.forEach((id) => window.clearTimeout(id))
@@ -176,6 +207,10 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         if (chargeRafRef.current) return
         let last = performance.now()
         const tick = (now: number) => {
+            if (document.hidden) {
+                chargeRafRef.current = 0
+                return
+            }
             const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
             last = now
 
@@ -220,11 +255,12 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     const handlePressStart = useCallback(
         (e: React.PointerEvent) => {
             if (e.button !== 0 || phaseRef.current !== 'ready' || autoChargingRef.current) return
+            preloadRewardShowcaseChunks(result?.prize_type)
             pressDownAtRef.current = performance.now()
             holdingRef.current = true
             startChargeLoop()
         },
-        [startChargeLoop]
+        [startChargeLoop, result?.prize_type]
     )
 
     const handlePressEnd = useCallback(() => {
@@ -315,13 +351,29 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
         <>
             <AnimatePresence>
                 <motion.div
+                    ref={dialogRef}
+                    role='dialog'
+                    aria-modal='true'
+                    aria-labelledby={titleId}
+                    tabIndex={-1}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.22 }}
-                    className='fixed inset-0 z-[95] bg-[#03050a]/92 backdrop-blur-xl flex flex-col items-center justify-center p-4 overflow-y-auto'
+                    style={{ zIndex: REWARDS_Z.MODAL }}
+                    className='fixed inset-0 bg-[#03050a]/[0.92] backdrop-blur-xl flex flex-col items-center justify-center p-4 overflow-y-auto focus:outline-none'
                     onClick={phase === 'revealed' ? () => onClose(false) : undefined}
                 >
+                    <h2 id={titleId} className='sr-only'>
+                        Day {dayNumber} Vault Reveal — {meta.label}
+                    </h2>
+                    <div aria-live='polite' aria-atomic='true' className='sr-only'>
+                        {phase === 'revealed'
+                            ? `Vault unlocked: ${meta.label} reward, ${result.prize_label}${result.final_bolts > 0 ? `, plus ${Math.round(result.final_bolts).toLocaleString()} BOLTs` : ''}.`
+                            : phase === 'ready'
+                                ? `${meta.label} rarity unlocked. Hold or tap to unwrap Day ${dayNumber} vault.`
+                                : ''}
+                    </div>
                     {/* Radial Spotlight Stage */}
                     <motion.div
                         aria-hidden='true'
@@ -345,10 +397,11 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                 animate={{ opacity: 0 }}
                                 exit={{ opacity: 0 }}
                                 transition={{ duration: 0.42, ease: 'easeOut' }}
-                                className='pointer-events-none fixed inset-0 z-[98]'
                                 style={{
+                                    zIndex: REWARDS_Z.BURST,
                                     background: `radial-gradient(circle at center, #ffffff 0%, ${rarityPalette.flash} 45%, transparent 78%)`,
                                 }}
+                                className='pointer-events-none fixed inset-0'
                             />
                         )}
                     </AnimatePresence>
@@ -405,7 +458,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                             className='flex flex-col items-center'
                                         >
                                             <span
-                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em] border bg-[#080c16]/88'
+                                                className='px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em] border bg-[#080c16]/[0.88]'
                                                 style={{
                                                     color: meta.text,
                                                     borderColor: meta.border,
@@ -473,7 +526,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                             {/* Live tactile pressure fill overlay */}
                                             <span
                                                 aria-hidden='true'
-                                                className='pointer-events-none absolute inset-y-0 left-0 bg-white/45 transition-none'
+                                                className='pointer-events-none absolute inset-y-0 left-0 bg-white/[0.45] transition-none'
                                                 style={{ width: `${Math.round(charge * 100)}%` }}
                                             />
                                             <Sparkles className='relative z-10 w-4 h-4 text-[#080c16]' />

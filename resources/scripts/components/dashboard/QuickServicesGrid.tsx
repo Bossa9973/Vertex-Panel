@@ -17,10 +17,10 @@ const QuickServicesGrid = ({ onDeploy }: Props) => {
     return (
         <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6'>
             {/* Support & Community (Discord) Card */}
-            <div className={`${cardClassName} hover:border-[#5865F2]/40 transition group`}>
+            <div className={`${cardClassName} hover:border-[#5865F2]/[0.40] transition group`}>
                 <div>
                     <div className='flex items-center justify-between mb-3'>
-                        <div className='w-9 h-9 rounded-xl bg-[#5865F2]/15 border border-[#5865F2]/30 flex items-center justify-center text-[#5865F2] shadow-inner group-hover:scale-105 transition-transform'>
+                        <div className='w-9 h-9 rounded-xl bg-[#5865F2]/[0.15] border border-[#5865F2]/[0.30] flex items-center justify-center text-[#5865F2] shadow-inner group-hover:scale-105 transition-transform'>
                             <DiscordSvgIcon className='w-5 h-5 fill-current' />
                         </div>
                         <span className='flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-semibold font-mono'>
@@ -37,7 +37,7 @@ const QuickServicesGrid = ({ onDeploy }: Props) => {
                         href='https://discord.gg/freevps'
                         target='_blank'
                         rel='noreferrer'
-                        className='w-full py-2.5 px-3 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95 shadow-md shadow-[#5865F2]/25 font-sans'
+                        className='w-full py-2.5 px-3 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95 shadow-md shadow-[#5865F2]/[0.25] font-sans'
                     >
                         <DiscordSvgIcon className='w-4 h-4 fill-current' />
                         <span>Join Discord Support</span>

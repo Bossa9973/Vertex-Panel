@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { RARITY_META, RewardRarity } from './types'
+import { REWARDS_Z } from './modalA11y'
 
 interface Particle {
     x: number
@@ -105,6 +106,10 @@ export const RarityBurstOverlay: React.FC<RarityBurstOverlayProps> = ({ active, 
 
         const start = performance.now()
         const tick = (now: number) => {
+            if (document.hidden) {
+                raf = 0
+                return
+            }
             ctx.clearRect(0, 0, w, h)
             const elapsed = now - start
 
@@ -156,14 +161,29 @@ export const RarityBurstOverlay: React.FC<RarityBurstOverlayProps> = ({ active, 
 
             if (alive > 0 || elapsed < 750) {
                 raf = requestAnimationFrame(tick)
+            } else {
+                raf = 0
             }
         }
-        raf = requestAnimationFrame(tick)
+        const onVis = () => {
+            if (document.hidden) {
+                if (raf) {
+                    cancelAnimationFrame(raf)
+                    raf = 0
+                }
+            } else if (!raf) {
+                raf = requestAnimationFrame(tick)
+            }
+        }
+        document.addEventListener('visibilitychange', onVis)
+        if (!document.hidden) raf = requestAnimationFrame(tick)
 
         return () => {
-            cancelAnimationFrame(raf)
+            if (raf) cancelAnimationFrame(raf)
+            raf = 0
             if (secondWaveTimer) window.clearTimeout(secondWaveTimer)
             window.removeEventListener('resize', resize)
+            document.removeEventListener('visibilitychange', onVis)
         }
     }, [active, rarity, triggerKey, isBig, isMythic, meta.color])
 
@@ -172,7 +192,8 @@ export const RarityBurstOverlay: React.FC<RarityBurstOverlayProps> = ({ active, 
             {active && (
                 <motion.div
                     key={`burst-${triggerKey}`}
-                    className='pointer-events-none fixed inset-0 z-[90] overflow-hidden'
+                    className='pointer-events-none fixed inset-0 overflow-hidden'
+                    style={{ zIndex: REWARDS_Z.BURST }}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}

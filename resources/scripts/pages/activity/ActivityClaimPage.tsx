@@ -396,7 +396,7 @@ export const ActivityClaimPage: React.FC = () => {
     return (
         <PageContentBlock title='Activity Verification' showFlashKey='activity-claim'>
             <div className='min-h-[75vh] flex flex-col items-center justify-center py-12 px-4 font-sans'>
-                <div className='w-full max-w-lg bg-neutral-900/85 border border-neutral-800 rounded-3xl p-8 shadow-[0px_0px_120px_-20px_#0900ff] text-center relative overflow-hidden backdrop-blur-xl'>
+                <div className='w-full max-w-lg bg-neutral-900/[0.85] border border-neutral-800 rounded-3xl p-8 shadow-[0px_0px_120px_-20px_#0900ff] text-center relative overflow-hidden backdrop-blur-xl'>
                     {/* Top Accent Line */}
                     <div className='absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-blue-500 to-transparent' />
 

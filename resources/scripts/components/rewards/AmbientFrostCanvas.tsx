@@ -16,16 +16,22 @@ export const AmbientFrostCanvas: React.FC<{ className?: string }> = ({ className
         if (!ctx) return
 
         let raf = 0
+        let width = canvas.offsetWidth || 1200
+        let height = canvas.offsetHeight || 800
         const resize = () => {
-            canvas.width = canvas.offsetWidth
-            canvas.height = canvas.offsetHeight
+            const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+            width = canvas.offsetWidth || 1200
+            height = canvas.offsetHeight || 800
+            canvas.width = Math.max(1, Math.round(width * dpr))
+            canvas.height = Math.max(1, Math.round(height * dpr))
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
         }
         resize()
         window.addEventListener('resize', resize)
 
         const flakes = Array.from({ length: 48 }).map(() => ({
-            x: Math.random() * (canvas.width || 1200),
-            y: Math.random() * (canvas.height || 800),
+            x: Math.random() * width,
+            y: Math.random() * height,
             r: 0.9 + Math.random() * 2.1,
             vy: 0.25 + Math.random() * 0.55,
             vx: (Math.random() - 0.5) * 0.3,
@@ -34,19 +40,21 @@ export const AmbientFrostCanvas: React.FC<{ className?: string }> = ({ className
         }))
 
         const draw = () => {
-            const w = canvas.width
-            const h = canvas.height
-            ctx.clearRect(0, 0, w, h)
+            if (document.hidden) {
+                raf = 0
+                return
+            }
+            ctx.clearRect(0, 0, width, height)
 
             for (const f of flakes) {
                 f.y += f.vy
                 f.x += f.vx + Math.sin(f.y * 0.012) * 0.18
-                if (f.y > h + 8) {
+                if (f.y > height + 8) {
                     f.y = -8
-                    f.x = Math.random() * w
+                    f.x = Math.random() * width
                 }
-                if (f.x > w + 8) f.x = -8
-                if (f.x < -8) f.x = w + 8
+                if (f.x > width + 8) f.x = -8
+                if (f.x < -8) f.x = width + 8
 
                 ctx.beginPath()
                 ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
@@ -57,11 +65,25 @@ export const AmbientFrostCanvas: React.FC<{ className?: string }> = ({ className
             }
             raf = requestAnimationFrame(draw)
         }
-        raf = requestAnimationFrame(draw)
+
+        const onVis = () => {
+            if (document.hidden) {
+                if (raf) {
+                    cancelAnimationFrame(raf)
+                    raf = 0
+                }
+            } else if (!raf) {
+                raf = requestAnimationFrame(draw)
+            }
+        }
+        document.addEventListener('visibilitychange', onVis)
+        if (!document.hidden) raf = requestAnimationFrame(draw)
 
         return () => {
-            cancelAnimationFrame(raf)
+            if (raf) cancelAnimationFrame(raf)
+            raf = 0
             window.removeEventListener('resize', resize)
+            document.removeEventListener('visibilitychange', onVis)
         }
     }, [])
 

@@ -41,7 +41,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Daily Wheel (12 Slices — Tight Economy, Basis Points Total = 10,000)
+    | Daily Wheel (16 Slices — Tight Economy, Basis Points Total = 10,000)
     |--------------------------------------------------------------------------
     | Combined tier odds:
     |   Common:     65.00% (6500)
@@ -61,7 +61,11 @@ return [
             'legendary' => 100,
             'mythic' => 5,
         ],
-        // Visual slice order clockwise starting at 0deg (pointer sits at right/3 o'clock = 0deg or top)
+        // Visual slice order clockwise starting at 12 o'clock (index 0).
+        // Spaced across 16 wedges so no two adjacent wedges share a rarity
+        // and the Mythic Jackpot stands alone at index 0.
+        // The 4 wedges whose weights live in `tier_extras` have weight_in_tier => 0
+        // here so rollWheelPrize() never double-counts them and odds stay identical.
         'slices' => [
             [
                 'index' => 0,
@@ -87,6 +91,16 @@ return [
             ],
             [
                 'index' => 2,
+                'key' => 'two_x_token',
+                'label' => '2× Spin',
+                'short_label' => '2×',
+                'type' => 'two_x_token',
+                'rarity' => 'rare',
+                'doublable' => false,
+                'weight_in_tier' => 35,
+            ],
+            [
+                'index' => 3,
                 'key' => 'bolts_150',
                 'label' => '150 BOLTs',
                 'short_label' => '150',
@@ -97,28 +111,7 @@ return [
                 'weight_in_tier' => 45,
             ],
             [
-                'index' => 3,
-                'key' => 'two_x_token',
-                'label' => '2× Spin',
-                'short_label' => '2×',
-                'type' => 'two_x_token',
-                'rarity' => 'rare',
-                'doublable' => false,
-                'weight_in_tier' => 35,
-            ],
-            [
                 'index' => 4,
-                'key' => 'bolts_50',
-                'label' => '50 BOLTs',
-                'short_label' => '50',
-                'type' => 'bolts',
-                'rarity' => 'common',
-                'amount' => 50,
-                'doublable' => true,
-                'weight_in_tier' => 30,
-            ],
-            [
-                'index' => 5,
                 'key' => 'vps_voucher_15',
                 'label' => '-15% VPS',
                 'short_label' => '-15%',
@@ -130,7 +123,41 @@ return [
                 'weight_in_tier' => 40,
             ],
             [
+                'index' => 5,
+                'key' => 'bolts_50',
+                'label' => '50 BOLTs',
+                'short_label' => '50',
+                'type' => 'bolts',
+                'rarity' => 'common',
+                'amount' => 50,
+                'doublable' => true,
+                'weight_in_tier' => 30,
+            ],
+            [
                 'index' => 6,
+                'key' => 'vps_nano_pass',
+                'label' => 'Free VPS Nano Pass',
+                'short_label' => 'NANO',
+                'type' => 'vps_nano_pass',
+                'rarity' => 'legendary',
+                'bolt_value' => 1000,
+                'expires_days' => 30,
+                'doublable' => false,
+                'weight_in_tier' => 0,
+            ],
+            [
+                'index' => 7,
+                'key' => 'wheel_recharge',
+                'label' => 'Recharge',
+                'short_label' => 'RESET',
+                'type' => 'wheel_recharge',
+                'rarity' => 'rare',
+                'expires_days' => 14,
+                'doublable' => false,
+                'weight_in_tier' => 35,
+            ],
+            [
+                'index' => 8,
                 'key' => 'lucky_crate_small',
                 'label' => 'Crate',
                 'short_label' => '50-300',
@@ -142,18 +169,7 @@ return [
                 'weight_in_tier' => 25,
             ],
             [
-                'index' => 7,
-                'key' => 'bolts_1000',
-                'label' => '1,000 BOLTs',
-                'short_label' => '1K',
-                'type' => 'bolts',
-                'rarity' => 'legendary',
-                'amount' => 1000,
-                'doublable' => true,
-                'weight_in_tier' => 65,
-            ],
-            [
-                'index' => 8,
+                'index' => 9,
                 'key' => 'bolts_75',
                 'label' => '75 BOLTs',
                 'short_label' => '75',
@@ -164,18 +180,18 @@ return [
                 'weight_in_tier' => 20,
             ],
             [
-                'index' => 9,
-                'key' => 'wheel_recharge',
-                'label' => 'Recharge',
-                'short_label' => 'RESET',
-                'type' => 'wheel_recharge',
-                'rarity' => 'rare',
-                'expires_days' => 14,
+                'index' => 10,
+                'key' => 'site_slot_1',
+                'label' => '+1 Extra Site Slot',
+                'short_label' => '+1 SLOT',
+                'type' => 'site_slot',
+                'rarity' => 'epic',
+                'slots' => 1,
                 'doublable' => false,
-                'weight_in_tier' => 35,
+                'weight_in_tier' => 0,
             ],
             [
-                'index' => 10,
+                'index' => 11,
                 'key' => 'bolts_250',
                 'label' => '250 BOLTs',
                 'short_label' => '250',
@@ -186,7 +202,41 @@ return [
                 'weight_in_tier' => 30,
             ],
             [
-                'index' => 11,
+                'index' => 12,
+                'key' => 'bolts_1000',
+                'label' => '1,000 BOLTs',
+                'short_label' => '1K',
+                'type' => 'bolts',
+                'rarity' => 'legendary',
+                'amount' => 1000,
+                'doublable' => true,
+                'weight_in_tier' => 65,
+            ],
+            [
+                'index' => 13,
+                'key' => 'bolts_100',
+                'label' => '100 BOLTs',
+                'short_label' => '100',
+                'type' => 'bolts',
+                'rarity' => 'common',
+                'amount' => 100,
+                'doublable' => true,
+                'weight_in_tier' => 0,
+            ],
+            [
+                'index' => 14,
+                'key' => 'vps_voucher_20',
+                'label' => '-20% VPS Voucher',
+                'short_label' => '-20%',
+                'type' => 'vps_voucher',
+                'rarity' => 'epic',
+                'percent' => 20,
+                'expires_days' => 14,
+                'doublable' => false,
+                'weight_in_tier' => 0,
+            ],
+            [
+                'index' => 15,
                 'key' => 'vps_days_3',
                 'label' => '+3 Days',
                 'short_label' => '+3D',
@@ -198,7 +248,8 @@ return [
                 'weight_in_tier' => 30,
             ],
         ],
-        // Extra non-slice weighted drops merged inside Epic/Legendary/Common tiers
+        // Extra weighted drops merged inside Epic/Legendary/Common tiers,
+        // each mapped to its own dedicated wedge above (1:1 prize <-> wedge).
         'tier_extras' => [
             'common' => [
                 [
@@ -208,7 +259,7 @@ return [
                     'rarity' => 'common',
                     'amount' => 100,
                     'doublable' => true,
-                    'slice_index' => 8,
+                    'slice_index' => 13,
                     'weight_in_tier' => 15,
                 ],
             ],
@@ -221,7 +272,7 @@ return [
                     'percent' => 20,
                     'expires_days' => 14,
                     'doublable' => false,
-                    'slice_index' => 5,
+                    'slice_index' => 14,
                     'weight_in_tier' => 30,
                 ],
                 [
@@ -231,7 +282,7 @@ return [
                     'rarity' => 'epic',
                     'slots' => 1,
                     'doublable' => false,
-                    'slice_index' => 5,
+                    'slice_index' => 10,
                     'weight_in_tier' => 30,
                 ],
             ],
@@ -244,7 +295,7 @@ return [
                     'bolt_value' => 1000,
                     'expires_days' => 30,
                     'doublable' => false,
-                    'slice_index' => 7,
+                    'slice_index' => 6,
                     'weight_in_tier' => 35,
                 ],
             ],

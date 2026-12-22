@@ -172,7 +172,7 @@ export const AdminMaintenanceContainer: React.FC = () => {
                                         <ExclamationTriangleIcon className='w-4 h-4' /> Global Platform Maintenance ACTIVE
                                     </span>
                                 ) : (
-                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5'>
+                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5'>
                                         <ShieldCheckIcon className='w-4 h-4' /> Platform Online
                                     </span>
                                 )}
@@ -245,7 +245,7 @@ export const AdminMaintenanceContainer: React.FC = () => {
                                         <div className='flex items-center gap-2'>
                                             <h5 className='text-sm font-bold text-white'>{item.label}</h5>
                                             {isUnderMaintenance && (
-                                                <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                                <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/[0.15] text-amber-300 border border-amber-500/30'>
                                                     {settings.global ? 'Global Locked' : 'Maintenance Active'}
                                                 </span>
                                             )}
@@ -331,11 +331,11 @@ export const AdminMaintenanceContainer: React.FC = () => {
                                         Page Visibility (Admin-Only / 404)
                                     </h3>
                                     {hiddenCount > 0 ? (
-                                        <span className='px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                        <span className='px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/[0.15] text-amber-300 border border-amber-500/30'>
                                             {hiddenCount} Hidden from Normal Users
                                         </span>
                                     ) : (
-                                        <span className='px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'>
+                                        <span className='px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30'>
                                             All Public
                                         </span>
                                     )}
@@ -375,7 +375,7 @@ export const AdminMaintenanceContainer: React.FC = () => {
                                         key={item.key}
                                         className={`p-4 rounded-xl border transition-all flex items-start justify-between gap-4 ${
                                             isHidden
-                                                ? 'bg-amber-950/20 border-amber-500/35'
+                                                ? 'bg-amber-950/20 border-amber-500/[0.35]'
                                                 : 'bg-neutral-950/60 border-white/10 hover:border-white/20'
                                         }`}
                                     >
@@ -386,7 +386,7 @@ export const AdminMaintenanceContainer: React.FC = () => {
                                                     {item.route}
                                                 </span>
                                                 {isHidden && (
-                                                    <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                                    <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/[0.15] text-amber-300 border border-amber-500/30'>
                                                         Admin-Only (404)
                                                     </span>
                                                 )}
@@ -419,7 +419,7 @@ export const AdminMaintenanceContainer: React.FC = () => {
                                         key={item.key}
                                         className={`p-4 rounded-xl border transition-all flex items-start justify-between gap-4 ${
                                             isHidden
-                                                ? 'bg-amber-950/20 border-amber-500/35'
+                                                ? 'bg-amber-950/20 border-amber-500/[0.35]'
                                                 : 'bg-neutral-950/60 border-white/10 hover:border-white/20'
                                         }`}
                                     >
@@ -427,7 +427,7 @@ export const AdminMaintenanceContainer: React.FC = () => {
                                             <div className='flex items-center gap-2 flex-wrap'>
                                                 <h5 className='text-sm font-bold text-white'>{item.label}</h5>
                                                 {isHidden && (
-                                                    <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
+                                                    <span className='px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/[0.15] text-amber-300 border border-amber-500/30'>
                                                         Hidden
                                                     </span>
                                                 )}

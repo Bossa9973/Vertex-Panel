@@ -27,7 +27,7 @@ export default function SiteLivePreview({ templateId, config, viewport, urlLabel
 
             <div className='flex-1 overflow-y-auto p-4 flex justify-center bg-[radial-gradient(circle_at_top,rgba(37,99,235,0.12),transparent_60%)]'>
                 <div
-                    className={`h-fit min-h-full overflow-hidden rounded-xl border border-white/15 shadow-2xl transition-all duration-200 ${
+                    className={`h-fit min-h-full overflow-hidden rounded-xl border border-white/[0.15] shadow-2xl transition-all duration-200 ${
                         viewport === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'
                     }`}
                 >

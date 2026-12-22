@@ -67,11 +67,11 @@ export const AdminAppInstallToggle: React.FC = () => {
                             </h3>
                             {!loading && (
                                 enabled ? (
-                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 backdrop-blur-md'>
+                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 backdrop-blur-md'>
                                         <CheckCircleIcon className='w-4 h-4' /> Enabled & Available
                                     </span>
                                 ) : (
-                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1.5 backdrop-blur-md'>
+                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-rose-500/[0.15] text-rose-400 border border-rose-500/30 flex items-center gap-1.5 backdrop-blur-md'>
                                         <XCircleIcon className='w-4 h-4' /> Disabled & Hidden
                                     </span>
                                 )

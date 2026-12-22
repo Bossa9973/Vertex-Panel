@@ -189,8 +189,8 @@ const ActiveServicesTable = ({
                                                             <span
                                                                 className={`px-1.5 py-0.5 text-[9px] font-sans font-bold uppercase tracking-wider rounded border shrink-0 ${
                                                                     srv.ip_type === 'ipv6'
-                                                                        ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
-                                                                        : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                                                        ? 'bg-indigo-500/[0.15] text-indigo-300 border-indigo-500/30'
+                                                                        : 'bg-sky-500/[0.15] text-sky-300 border-sky-500/30'
                                                                 }`}
                                                             >
                                                                 {srv.ip_type}
@@ -313,7 +313,7 @@ const ActiveServicesTable = ({
                                                         <AlertTriangle className='w-3 h-3' /> Final 30m (GG)
                                                     </span>
                                                 ) : srv.status === 'Suspended' || srv.lifecycle_phase === 'suspended_recovery' ? (
-                                                    <span className='text-[9px] px-2 py-0.5 rounded-full border font-bold uppercase tracking-wide bg-amber-500/15 text-amber-300 border-amber-500/30 flex items-center gap-1 w-fit font-mono'>
+                                                    <span className='text-[9px] px-2 py-0.5 rounded-full border font-bold uppercase tracking-wide bg-amber-500/[0.15] text-amber-300 border-amber-500/30 flex items-center gap-1 w-fit font-mono'>
                                                         Suspended ({srv.reactivation_progress?.display || '0/3'})
                                                     </span>
                                                 ) : srv.lifecycle_phase === 'pre_suspend_critical' ? (

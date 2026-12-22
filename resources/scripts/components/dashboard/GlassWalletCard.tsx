@@ -72,14 +72,14 @@ export function GlassWalletCard({
         >
             <Card className='group relative h-56 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-neutral-900/90 via-blue-950/40 to-neutral-950/90 backdrop-blur-xl shadow-2xl transition-all duration-300 hover:border-blue-500/40 hover:shadow-blue-500/10'>
                 {/* Abstract Background Glow Shapes */}
-                <div className='absolute -right-16 -top-16 h-48 w-48 rounded-full bg-blue-600/15 blur-3xl transition-all duration-500 group-hover:bg-blue-600/25' />
+                <div className='absolute -right-16 -top-16 h-48 w-48 rounded-full bg-blue-600/[0.15] blur-3xl transition-all duration-500 group-hover:bg-blue-600/25' />
                 <div className='absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-amber-500/10 blur-3xl transition-all duration-500 group-hover:bg-amber-500/20' />
 
                 <div className='relative flex h-full flex-col justify-between p-6 z-10'>
                     {/* Header */}
                     <div className='flex items-start justify-between'>
                         <div className='flex items-center gap-3'>
-                            <div className='flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 backdrop-blur-sm shadow-sm'>
+                            <div className='flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/[0.15] text-amber-400 border border-amber-500/30 backdrop-blur-sm shadow-sm'>
                                 <BoltSvgIcon className='h-5 w-5 text-amber-400' />
                             </div>
                             <div>

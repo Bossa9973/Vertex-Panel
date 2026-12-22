@@ -69,11 +69,11 @@ export const AdminTerminalToggle: React.FC = () => {
                             </h3>
                             {!loading && (
                                 mode === 'sshx' ? (
-                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 flex items-center gap-1.5 backdrop-blur-md'>
+                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-indigo-500/[0.15] text-indigo-400 border border-indigo-500/30 flex items-center gap-1.5 backdrop-blur-md'>
                                         <SparklesIcon className='w-4 h-4 text-indigo-400' /> Only tmate Active
                                     </span>
                                 ) : (
-                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center gap-1.5 backdrop-blur-md'>
+                                    <span className='px-3 py-0.5 rounded-full text-xs font-bold bg-blue-500/[0.15] text-blue-400 border border-blue-500/30 flex items-center gap-1.5 backdrop-blur-md'>
                                         <CheckCircleIcon className='w-4 h-4 text-blue-400' /> Both (noVNC & xTerm.js)
                                     </span>
                                 )

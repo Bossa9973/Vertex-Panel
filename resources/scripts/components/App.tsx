@@ -8,7 +8,6 @@ import { getCredits } from '@/api/credits'
 
 import Spinner from '@/components/elements/Spinner'
 import ThemeProvider from '@/components/ThemeProvider'
-import GlobalSnowfall from '@/components/elements/GlobalSnowfall'
 
 import { SWRConfig } from 'swr'
 
@@ -98,7 +97,6 @@ const App = () => {
         >
             <StoreProvider store={store}>
                 <ThemeProvider>
-                    <GlobalSnowfall />
                     <NavigationProgress />
                     <UserBalanceFetcher />
                     <Spinner.Suspense>

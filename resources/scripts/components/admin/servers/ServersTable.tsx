@@ -197,7 +197,7 @@ const ServersTable = ({ query, className, nodeId, userId, tab = 'all' }: Props) 
 
             {/* ─── Floating Selection Bar ──────────────────────────────────── */}
             {selectedIds.length > 0 && (
-                <div className='fixed bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-6 py-3.5 bg-[#141619]/95 border border-red-500/30 backdrop-blur-xl rounded-2xl shadow-2xl'>
+                <div className='fixed bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-6 py-3.5 bg-[#141619]/[0.95] border border-red-500/30 backdrop-blur-xl rounded-2xl shadow-2xl'>
                     <span className='text-sm font-semibold text-stone-200'>
                         🗑 {selectedIds.length} selected
                     </span>
@@ -326,7 +326,7 @@ const ServersTable = ({ query, className, nodeId, userId, tab = 'all' }: Props) 
                                                                         <span className='truncate max-w-[200px]' title={primaryObj.address}>
                                                                             {primaryObj.address}
                                                                         </span>
-                                                                        <span className='px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0'>
+                                                                        <span className='px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-blue-500/[0.15] text-blue-300 border border-blue-500/30 shrink-0'>
                                                                             {primaryObj.type} · Primary
                                                                         </span>
                                                                     </div>

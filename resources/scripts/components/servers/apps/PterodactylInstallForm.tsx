@@ -269,7 +269,7 @@ const PterodactylInstallForm = ({
             {/* Header Card */}
             <div className='rounded-2xl border border-neutral-800 bg-gradient-to-r from-neutral-900 via-neutral-800/90 to-neutral-900 p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4'>
                 <div className='flex items-start gap-4'>
-                    <div className='w-11 h-11 rounded-xl bg-blue-500/15 border border-blue-500/35 text-blue-400 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.2)]'>
+                    <div className='w-11 h-11 rounded-xl bg-blue-500/[0.15] border border-blue-500/[0.35] text-blue-400 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.2)]'>
                         <ServerStackIcon className='w-5 h-5' />
                     </div>
                     <div>
@@ -500,7 +500,7 @@ const PterodactylInstallForm = ({
 
                         {/* Conflicts List & Overwrite Acknowledgment */}
                         {preflight.has_conflicts && preflight.conflicts.length > 0 && (
-                            <div className='rounded-xl bg-amber-500/10 border border-amber-500/35 p-4 space-y-3'>
+                            <div className='rounded-xl bg-amber-500/10 border border-amber-500/[0.35] p-4 space-y-3'>
                                 <div className='flex items-start gap-2.5'>
                                     <ExclamationTriangleIcon className='w-5 h-5 text-amber-400 shrink-0 mt-0.5' />
                                     <div>
@@ -521,7 +521,7 @@ const PterodactylInstallForm = ({
                                                 'rounded-xl px-3.5 py-2.5 border text-xs',
                                                 conflict.severity === 'error'
                                                     ? 'bg-rose-950/40 border-rose-500/30 text-rose-200'
-                                                    : 'bg-black/45 border-amber-500/25 text-amber-100'
+                                                    : 'bg-black/[0.45] border-amber-500/25 text-amber-100'
                                             )}
                                         >
                                             <div className='flex items-center gap-2'>
@@ -873,14 +873,14 @@ const PterodactylInstallForm = ({
 
                 {/* Re-install Confirmation Box */}
                 {isReinstall && (
-                    <div className='rounded-xl bg-amber-500/10 border border-amber-500/35 p-4 space-y-2.5'>
+                    <div className='rounded-xl bg-amber-500/10 border border-amber-500/[0.35] p-4 space-y-2.5'>
                         <div className='flex items-start gap-2.5'>
                             <ExclamationTriangleIcon className='w-5 h-5 text-amber-400 shrink-0 mt-0.5' />
                             <div className='text-xs text-amber-100 leading-relaxed'>
                                 <p className='font-bold text-amber-300 mb-0.5'>
                                     Reconfigure / Re-install Confirmation
                                 </p>
-                                <p className='text-amber-200/85'>
+                                <p className='text-amber-200/[0.85]'>
                                     Proceeding will reconfigure the existing Pterodactyl Panel, Wings daemon, admin password, and Cloudflare Tunnel setup on this VPS. Any previous managed Vertex Tunnel/DNS records will be cleaned up and replaced.
                                 </p>
                             </div>
@@ -904,7 +904,7 @@ const PterodactylInstallForm = ({
                     <motion.div
                         initial={{ opacity: 0, y: -4 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className='flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/35 px-3.5 py-3 text-xs text-rose-200'
+                        className='flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/[0.35] px-3.5 py-3 text-xs text-rose-200'
                     >
                         <XCircleIcon className='w-4 h-4 text-rose-400 shrink-0 mt-0.5' />
                         <span>{submitError}</span>

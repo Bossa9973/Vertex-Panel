@@ -201,7 +201,7 @@ export default function PublicTemplateGalleryPage() {
 
     return (
         <div className='min-h-screen bg-black text-white'>
-            <header className='border-b border-white/10 bg-black/85 backdrop-blur-xl'>
+            <header className='border-b border-white/10 bg-black/[0.85] backdrop-blur-xl'>
                 <div className='mx-auto flex max-w-7xl items-center justify-between px-6 py-4'>
                     <div className='flex items-center gap-2.5'>
                         <LayoutTemplate className='h-5 w-5 text-blue-500' />
@@ -304,7 +304,7 @@ export default function PublicTemplateGalleryPage() {
                                             <SiteThumbnailPreview templateId={tpl.id} config={tpl.defaults} />
                                             <div className='absolute right-3 top-3 flex items-center gap-1.5'>
                                                 {tpl.badge && (
-                                                    <span className='rounded-full border border-white/15 bg-black/75 px-2.5 py-0.5 text-[10px] font-medium text-neutral-200 backdrop-blur-md'>
+                                                    <span className='rounded-full border border-white/[0.15] bg-black/75 px-2.5 py-0.5 text-[10px] font-medium text-neutral-200 backdrop-blur-md'>
                                                         {tpl.badge}
                                                     </span>
                                                 )}
@@ -327,7 +327,7 @@ export default function PublicTemplateGalleryPage() {
                                                         e.stopPropagation()
                                                         openGuestEditor(tpl)
                                                     }}
-                                                    className='inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-neutral-900 px-3 py-2 text-xs font-medium text-neutral-200 hover:bg-neutral-800 transition'
+                                                    className='inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.15] bg-neutral-900 px-3 py-2 text-xs font-medium text-neutral-200 hover:bg-neutral-800 transition'
                                                 >
                                                     <Palette className='h-3.5 w-3.5 text-blue-400' />
                                                     <span>Try Editor</span>
@@ -379,7 +379,7 @@ export default function PublicTemplateGalleryPage() {
                                             <button
                                                 type='button'
                                                 onClick={() => openGuestEditor(previewTemplate)}
-                                                className='ml-1 rounded-xl border border-white/15 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800'
+                                                className='ml-1 rounded-xl border border-white/[0.15] bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-800'
                                             >
                                                 Try Live Editor
                                             </button>

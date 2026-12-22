@@ -175,9 +175,9 @@ const ServerTerminalBlock = () => {
             <Card className='relative flex flex-col col-span-10 md:col-span-5 font-sans overflow-hidden'>
                 {/* Active App Installation Terminal Lock Overlay (takes priority over 5-min Cloud-Init shield) */}
                 {isInstallLocked && installLock && (
-                    <div className='absolute inset-0 z-40 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-neutral-950/90 via-indigo-950/80 to-neutral-950/95 backdrop-blur-xl border border-indigo-500/35 rounded-2xl shadow-2xl transition-all duration-300 space-y-4 overflow-hidden'>
+                    <div className='absolute inset-0 z-40 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-neutral-950/90 via-indigo-950/80 to-neutral-950/95 backdrop-blur-xl border border-indigo-500/[0.35] rounded-2xl shadow-2xl transition-all duration-300 space-y-4 overflow-hidden'>
                         <div className='absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-600/20 blur-3xl pointer-events-none' />
-                        <div className='absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-blue-500/15 blur-3xl pointer-events-none' />
+                        <div className='absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-blue-500/[0.15] blur-3xl pointer-events-none' />
 
                         <div className='relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500/20 to-blue-500/20 border border-indigo-400/40 text-indigo-300 shadow-[0_0_30px_rgba(99,102,241,0.35)] backdrop-blur-md z-10'>
                             <LockClosedIcon className='h-7 w-7 text-indigo-300' />
@@ -209,10 +209,10 @@ const ServerTerminalBlock = () => {
 
                 {/* 5-minute Liquid Glass Blur Full Component Popup Overlay after Deploy */}
                 {!isInstallLocked && secondsLeft > 0 && (
-                    <div className='absolute inset-0 z-30 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-neutral-950/85 via-blue-950/70 to-neutral-950/90 backdrop-blur-xl border border-blue-500/30 rounded-2xl shadow-2xl transition-all duration-300 space-y-4 overflow-hidden'>
+                    <div className='absolute inset-0 z-30 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-neutral-950/[0.85] via-blue-950/70 to-neutral-950/90 backdrop-blur-xl border border-blue-500/30 rounded-2xl shadow-2xl transition-all duration-300 space-y-4 overflow-hidden'>
                         {/* Abstract Radial Glow Backgrounds */}
                         <div className='absolute -right-16 -top-16 h-48 w-48 rounded-full bg-blue-600/20 blur-3xl pointer-events-none' />
-                        <div className='absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-amber-500/15 blur-3xl pointer-events-none' />
+                        <div className='absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-amber-500/[0.15] blur-3xl pointer-events-none' />
 
                         {/* Animated Glass Badge Icon */}
                         <div className='relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-blue-500/20 to-amber-500/20 border border-blue-400/40 text-blue-400 shadow-[0_0_30px_rgba(59,130,246,0.3)] backdrop-blur-md animate-pulse z-10'>
@@ -251,7 +251,7 @@ const ServerTerminalBlock = () => {
                             <div>
                                 <div className='flex items-center gap-2'>
                                     <h6 className='h6'>tmate Terminal</h6>
-                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 flex items-center gap-1'>
+                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/[0.15] text-indigo-400 border border-indigo-500/30 flex items-center gap-1'>
                                         <SparklesIcon className='w-3 h-3 text-indigo-400' /> Live Session
                                     </span>
                                 </div>

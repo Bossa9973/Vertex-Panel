@@ -170,10 +170,10 @@ export default function CustomDomainModal({ opened, onClose, site, cnameTarget, 
 
     const statusBadge: Record<string, { label: string; cls: string }> = {
         none: { label: 'Not Linked', cls: 'bg-neutral-800 text-neutral-400 border-white/10' },
-        pending_dns: { label: 'Waiting for DNS', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-        verifying: { label: 'Issuing SSL', cls: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
-        active: { label: 'Active (HTTPS)', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-        error: { label: 'DNS / SSL Error', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+        pending_dns: { label: 'Waiting for DNS', cls: 'bg-amber-500/[0.15] text-amber-300 border-amber-500/30' },
+        verifying: { label: 'Issuing SSL', cls: 'bg-blue-500/[0.15] text-blue-300 border-blue-500/30' },
+        active: { label: 'Active (HTTPS)', cls: 'bg-emerald-500/[0.15] text-emerald-300 border-emerald-500/30' },
+        error: { label: 'DNS / SSL Error', cls: 'bg-rose-500/[0.15] text-rose-300 border-rose-500/30' },
     }
     const badge = statusBadge[site.custom_domain_status] || statusBadge.none
     const hostLabel = extractCnameHostLabel(domainInput || site.custom_domain || 'www.yourdomain.com')
@@ -211,7 +211,7 @@ export default function CustomDomainModal({ opened, onClose, site, cnameTarget, 
                             key={idx}
                             className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-medium ${
                                 s.done
-                                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                                    ? 'border-emerald-500/[0.35] bg-emerald-500/[0.15] text-emerald-300'
                                     : 'border-white/10 bg-neutral-900/60 text-neutral-400'
                             }`}
                         >

@@ -1367,16 +1367,21 @@ var ShaderMount2 = forwardRef(
     maxPixelCount,
     mipmaps,
     style,
+    fallbackBack,
+    fallbackFront,
     ...divProps
   }, forwardedRef) {
     const [isInitialized, setIsInitialized] = useState(false);
+    const [webglFailed, setWebglFailed] = useState(false);
     const divRef = useRef2(null);
     const shaderMountRef = useRef2(null);
     const webGlContextAttributesRef = useRef2(webGlContextAttributes);
     useEffect(() => {
+      let cancelled = false;
       const initShader = async () => {
-        const uniforms = await processUniforms(uniformsProp);
-        if (divRef.current && !shaderMountRef.current) {
+        try {
+          const uniforms = await processUniforms(uniformsProp);
+          if (cancelled || !divRef.current || shaderMountRef.current) return;
           shaderMountRef.current = new ShaderMount(
             divRef.current,
             fragmentShader,
@@ -1389,10 +1394,15 @@ var ShaderMount2 = forwardRef(
             mipmaps
           );
           setIsInitialized(true);
+        } catch (err) {
+          if (!cancelled) {
+            setWebglFailed(true);
+          }
         }
       };
       initShader();
       return () => {
+        cancelled = true;
         shaderMountRef.current?.dispose();
         shaderMountRef.current = null;
       };
@@ -1423,15 +1433,23 @@ var ShaderMount2 = forwardRef(
       shaderMountRef.current?.setFrame(frame);
     }, [frame, isInitialized]);
     const mergedRef = useMergeRefs([divRef, forwardedRef]);
+    const resolvedStyle = width !== void 0 || height !== void 0 ? {
+      width: typeof width === "string" && isNaN(+width) === false ? +width : width,
+      height: typeof height === "string" && isNaN(+height) === false ? +height : height,
+      ...style
+    } : style;
+    const fallbackStyle = webglFailed ? {
+      backgroundColor: fallbackBack || "#1e3a8a",
+      backgroundImage: `radial-gradient(circle at 28% 22%, ${fallbackFront || "#93c5fd"}66 0%, transparent 56%), radial-gradient(circle at 78% 76%, ${fallbackFront || "#93c5fd"}44 0%, transparent 58%), radial-gradient(${fallbackFront || "#ffffff"}33 1px, transparent 1px)`,
+      backgroundSize: "100% 100%, 100% 100%, 6px 6px",
+      ...resolvedStyle
+    } : resolvedStyle;
     return /* @__PURE__ */ jsx(
       "div",
       {
         ref: mergedRef,
-        style: width !== void 0 || height !== void 0 ? {
-          width: typeof width === "string" && isNaN(+width) === false ? +width : width,
-          height: typeof height === "string" && isNaN(+height) === false ? +height : height,
-          ...style
-        } : style,
+        "data-webgl-fallback": webglFailed ? "true" : void 0,
+        style: fallbackStyle,
         ...divProps
       }
     );
@@ -1587,7 +1605,7 @@ var Dithering = memo(function DitheringImpl({
     u_worldWidth: worldWidth,
     u_worldHeight: worldHeight
   };
-  return /* @__PURE__ */ jsx2(ShaderMount2, { ...props, speed, frame, fragmentShader: ditheringFragmentShader, uniforms });
+  return /* @__PURE__ */ jsx2(ShaderMount2, { ...props, speed, frame, fragmentShader: ditheringFragmentShader, uniforms, fallbackBack: colorBack, fallbackFront: colorFront });
 });
 
 import { memo as memo2 } from "react";
@@ -1857,13 +1875,31 @@ function useDrift(speed) {
     let raf = 0;
     let start = 0;
     const tick = (now) => {
+      if (document.hidden) {
+        raf = 0;
+        return;
+      }
       if (!start) start = now;
       const t = (now - start) / 1e3 * speed;
       setOffset({ x: 0.06 * Math.sin(0.37 * t), y: 0.045 * Math.cos(0.23 * t) });
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const onVis = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (!document.hidden) raf = requestAnimationFrame(tick);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [active, speed]);
   return active ? offset : { x: 0, y: 0 };
 }

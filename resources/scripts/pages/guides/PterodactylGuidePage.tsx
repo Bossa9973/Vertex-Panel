@@ -271,7 +271,7 @@ export default function PterodactylGuidePage() {
     return (
         <div className='min-h-screen w-full min-w-0 overflow-x-clip flex flex-col font-sans text-stone-100'>
             {/* Top navigation bar */}
-            <header className='sticky top-0 z-40 w-full bg-black/85 backdrop-blur-md border-b border-neutral-800/80'>
+            <header className='sticky top-0 z-40 w-full bg-black/[0.85] backdrop-blur-md border-b border-neutral-800/80'>
                 <div className='max-w-6xl w-full mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3'>
                     <div className='flex items-center gap-2.5 sm:gap-3 min-w-0'>
                         <Link
@@ -839,7 +839,7 @@ export default function PterodactylGuidePage() {
                                                     {route.example}
                                                 </p>
                                             </div>
-                                            <span className='inline-flex items-center px-2 py-0.5 rounded-md bg-neutral-900 border border-emerald-500/25 text-emerald-400/85 font-mono text-[11px] font-semibold shrink-0'>
+                                            <span className='inline-flex items-center px-2 py-0.5 rounded-md bg-neutral-900 border border-emerald-500/25 text-emerald-400/[0.85] font-mono text-[11px] font-semibold shrink-0'>
                                                 HTTP
                                             </span>
                                         </div>
@@ -872,7 +872,7 @@ export default function PterodactylGuidePage() {
                                                         {route.example}
                                                     </td>
                                                     <td className='py-3.5 px-4 whitespace-nowrap'>
-                                                        <span className='inline-flex items-center px-2 py-0.5 rounded-md bg-neutral-900 border border-emerald-500/25 text-emerald-400/85 font-mono text-[11px] font-semibold'>
+                                                        <span className='inline-flex items-center px-2 py-0.5 rounded-md bg-neutral-900 border border-emerald-500/25 text-emerald-400/[0.85] font-mono text-[11px] font-semibold'>
                                                             HTTP
                                                         </span>
                                                         <span className='ml-1.5 text-[11px] text-stone-400 font-medium'>

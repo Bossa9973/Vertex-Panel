@@ -250,7 +250,7 @@ export const AccountContainer: React.FC = () => {
             {/* OAuth callback flash banners */}
             {flashSuccess && (
                 <div
-                    className='flex items-start gap-3 mb-5 rounded-xl px-5 py-4 bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-sm font-medium font-sans shadow'
+                    className='flex items-start gap-3 mb-5 rounded-xl px-5 py-4 bg-emerald-500/[0.15] border border-emerald-500/40 text-emerald-300 text-sm font-medium font-sans shadow'
                     role='alert'
                 >
                     <CheckCircleIcon className='w-5 h-5 flex-shrink-0 mt-0.5' />
@@ -260,7 +260,7 @@ export const AccountContainer: React.FC = () => {
             )}
             {flashError && (
                 <div
-                    className='flex items-start gap-3 mb-5 rounded-xl px-5 py-4 bg-red-500/15 border border-red-500/40 text-red-300 text-sm font-medium font-sans shadow'
+                    className='flex items-start gap-3 mb-5 rounded-xl px-5 py-4 bg-red-500/[0.15] border border-red-500/40 text-red-300 text-sm font-medium font-sans shadow'
                     role='alert'
                 >
                     <svg xmlns='http://www.w3.org/2000/svg' className='w-5 h-5 flex-shrink-0 mt-0.5' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth={2}><circle cx='12' cy='12' r='10'/><line x1='12' y1='8' x2='12' y2='12'/><line x1='12' y1='16' x2='12' y2='16'/></svg>
@@ -338,7 +338,7 @@ export const AccountContainer: React.FC = () => {
                     {/* Profile Information Settings */}
                     <div className={`rounded-2xl p-6 md:p-8 border backdrop-blur-xl shadow-lg transition-all ${isDark ? 'bg-neutral-900/70 border-white/10' : 'bg-white/80 border-slate-200'}`}>
                         <div className='flex items-center gap-3 mb-6 pb-4 border-b border-slate-200/50 dark:border-white/10'>
-                            <div className='w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/25 flex items-center justify-center text-blue-400 shrink-0'>
+                            <div className='w-10 h-10 rounded-xl bg-blue-500/[0.15] border border-blue-500/25 flex items-center justify-center text-blue-400 shrink-0'>
                                 <UserIcon className='w-5 h-5' />
                             </div>
                             <div>
@@ -392,7 +392,7 @@ export const AccountContainer: React.FC = () => {
                     {/* Linked Authentication Methods Section */}
                     <div className={`rounded-2xl p-6 md:p-8 border backdrop-blur-xl shadow-lg transition-all ${isDark ? 'bg-neutral-900/70 border-white/10' : 'bg-white/80 border-slate-200'}`}>
                         <div className='flex items-center gap-3 mb-6 pb-4 border-b border-slate-200/50 dark:border-white/10'>
-                            <div className='w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0'>
+                            <div className='w-10 h-10 rounded-xl bg-amber-500/[0.15] border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0'>
                                 <LockClosedIcon className='w-5 h-5' />
                             </div>
                             <div>
@@ -417,7 +417,7 @@ export const AccountContainer: React.FC = () => {
                                             </span>
                                         </div>
                                         {primaryProvider === 'email' && (
-                                            <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30'>
+                                            <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/[0.15] text-amber-400 border border-amber-500/30'>
                                                 Original
                                             </span>
                                         )}
@@ -456,7 +456,7 @@ export const AccountContainer: React.FC = () => {
                                             </span>
                                         </div>
                                         {primaryProvider === 'google' && (
-                                            <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30'>
+                                            <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/[0.15] text-amber-400 border border-amber-500/30'>
                                                 Original
                                             </span>
                                         )}
@@ -505,7 +505,7 @@ export const AccountContainer: React.FC = () => {
                                             </span>
                                         </div>
                                         {primaryProvider === 'discord' && (
-                                            <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30'>
+                                            <span className='px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/[0.15] text-amber-400 border border-amber-500/30'>
                                                 Original
                                             </span>
                                         )}
@@ -546,7 +546,7 @@ export const AccountContainer: React.FC = () => {
                 <div className={`relative overflow-hidden rounded-2xl border backdrop-blur-xl shadow-xl ${isDark ? 'bg-neutral-900/70 border-white/10' : 'bg-white/80 border-slate-200'}`}>
                     <div className='p-6 md:p-8'>
                         <div className='flex items-center gap-3 mb-6'>
-                            <div className='p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/25'>
+                            <div className='p-2.5 rounded-xl bg-amber-500/[0.15] border border-amber-500/25'>
                                 <GiftIcon className='w-5 h-5 text-amber-400' />
                             </div>
                             <div>
@@ -559,7 +559,7 @@ export const AccountContainer: React.FC = () => {
                             /* ── No Discord linked ── */
                             <div className={`rounded-xl p-5 border flex flex-col sm:flex-row items-start sm:items-center gap-4 ${isDark ? 'bg-neutral-950/60 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
                                 <div className='flex items-center gap-3 flex-1'>
-                                    <div className='w-10 h-10 rounded-full bg-[#5865F2]/15 border border-[#5865F2]/30 flex items-center justify-center flex-shrink-0'>
+                                    <div className='w-10 h-10 rounded-full bg-[#5865F2]/[0.15] border border-[#5865F2]/[0.30] flex items-center justify-center flex-shrink-0'>
                                         <DiscordSvgIcon className='w-5 h-5 fill-[#5865F2]' />
                                     </div>
                                     <div>

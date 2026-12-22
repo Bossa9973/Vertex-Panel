@@ -44,7 +44,7 @@ const IpPrivacyCell = ({ row }: { row: User }) => {
                 title={hidden ? 'IP address is hidden in audit logs. Click to make visible.' : 'IP address is visible in audit logs. Click to hide.'}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer active:scale-95 disabled:opacity-50 ${
                     hidden
-                        ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/25'
+                        ? 'bg-amber-500/[0.15] border-amber-500/30 text-amber-300 hover:bg-amber-500/25'
                         : 'bg-neutral-800 border-white/10 text-gray-400 hover:text-white hover:border-white/20'
                 }`}
             >

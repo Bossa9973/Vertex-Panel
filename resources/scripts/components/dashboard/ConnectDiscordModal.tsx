@@ -100,12 +100,12 @@ export const ConnectDiscordModal: React.FC<Props> = ({
                 </div>
 
                 {/* 2. Glow Layer */}
-                <div className='absolute left-1/2 top-[-100px] -translate-x-1/2 w-96 h-96 bg-[#5865F2]/20 rounded-full blur-[100px] pointer-events-none z-0' />
+                <div className='absolute left-1/2 top-[-100px] -translate-x-1/2 w-96 h-96 bg-[#5865F2]/[0.20] rounded-full blur-[100px] pointer-events-none z-0' />
 
                 {/* Close Button */}
                 <button
                     onClick={onClose}
-                    className='absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-gray-300 hover:text-white transition cursor-pointer z-20'
+                    className='absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/[0.15] flex items-center justify-center text-gray-300 hover:text-white transition cursor-pointer z-20'
                 >
                     <XMarkIcon className='w-4 h-4' />
                 </button>
@@ -113,7 +113,7 @@ export const ConnectDiscordModal: React.FC<Props> = ({
                 <div className='relative z-10 flex flex-col justify-between h-full'>
                     {/* Header */}
                     <div className='text-center max-w-md mx-auto mb-6'>
-                        <div className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#5865F2]/15 text-[#5865F2] border border-[#5865F2]/30 mb-3 shadow-[0_0_15px_rgba(88,101,242,0.2)]'>
+                        <div className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#5865F2]/[0.15] text-[#5865F2] border border-[#5865F2]/[0.30] mb-3 shadow-[0_0_15px_rgba(88,101,242,0.2)]'>
                             <SparklesIcon className='w-3.5 h-3.5' /> Community Rewards
                         </div>
                         <h2 className='text-2xl font-extrabold text-white tracking-tight mb-2'>
@@ -138,14 +138,14 @@ export const ConnectDiscordModal: React.FC<Props> = ({
                     </div>
 
                     {error && (
-                        <div className='mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold text-center'>
+                        <div className='mb-4 p-3 rounded-xl bg-rose-500/[0.15] border border-rose-500/30 text-rose-300 text-xs font-semibold text-center'>
                             {error}
                         </div>
                     )}
 
                     {/* OAuth 1-Click Button */}
                     <div className='mb-6 p-6 rounded-2xl bg-neutral-900/80 border border-white/10 backdrop-blur-md shadow-lg text-center space-y-4'>
-                        <div className='w-12 h-12 rounded-2xl bg-[#5865F2]/20 border border-[#5865F2]/30 flex items-center justify-center text-[#5865F2] mx-auto shadow-inner'>
+                        <div className='w-12 h-12 rounded-2xl bg-[#5865F2]/[0.20] border border-[#5865F2]/[0.30] flex items-center justify-center text-[#5865F2] mx-auto shadow-inner'>
                             <ShieldCheckIcon className='w-6 h-6' />
                         </div>
                         <div>
@@ -160,7 +160,7 @@ export const ConnectDiscordModal: React.FC<Props> = ({
                             <button
                                 type='button'
                                 onClick={handleOAuthClick}
-                                className='w-full py-3 px-6 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-bold shadow-lg shadow-[#5865F2]/30 transition cursor-pointer flex items-center justify-center gap-2 active:scale-95'
+                                className='w-full py-3 px-6 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-bold shadow-lg shadow-[#5865F2]/[0.30] transition cursor-pointer flex items-center justify-center gap-2 active:scale-95'
                             >
                                 Authorize via Discord <ArrowRightIcon className='w-4 h-4' />
                             </button>

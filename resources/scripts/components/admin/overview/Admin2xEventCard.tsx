@@ -82,13 +82,13 @@ export const Admin2xEventCard: React.FC = () => {
     return (
         <div className='col-span-12 bg-neutral-900/70 border border-white/10 rounded-2xl p-6 shadow-xl shadow-purple-950/20 backdrop-blur-xl hover:border-white/20 transition-all font-sans relative overflow-hidden'>
             {/* Ambient background glow */}
-            <div className={`absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none transition-all duration-700 ${isActive ? 'bg-purple-600/15' : 'bg-blue-600/5'}`} />
+            <div className={`absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none transition-all duration-700 ${isActive ? 'bg-purple-600/[0.15]' : 'bg-blue-600/5'}`} />
 
             <div className='relative z-10'>
                 {/* Header */}
                 <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-800 pb-4'>
                     <div className='flex items-center gap-3.5'>
-                        <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-inner ${isActive ? 'bg-purple-500/15 border-purple-500/30 text-purple-400' : 'bg-gray-800/40 border-gray-700/40 text-gray-400'}`}>
+                        <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-inner ${isActive ? 'bg-purple-500/[0.15] border-purple-500/30 text-purple-400' : 'bg-gray-800/40 border-gray-700/40 text-gray-400'}`}>
                             <SparklesIcon className='w-6 h-6 animate-pulse' />
                         </div>
                         <div>
@@ -97,7 +97,7 @@ export const Admin2xEventCard: React.FC = () => {
                                     2X Multiplier Event Center
                                 </h2>
                                 {isActive ? (
-                                    <span className='inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'>
+                                    <span className='inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30'>
                                         <span className='w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping' />
                                         LIVE NOW
                                     </span>
@@ -128,7 +128,7 @@ export const Admin2xEventCard: React.FC = () => {
                             <button
                                 type='button'
                                 onClick={() => setConfirmStop(true)}
-                                className='px-4 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-bold text-xs rounded-xl border border-rose-500/30 transition cursor-pointer flex items-center gap-1.5 shrink-0'
+                                className='px-4 py-2 bg-rose-500/[0.15] hover:bg-rose-500/25 text-rose-300 font-bold text-xs rounded-xl border border-rose-500/30 transition cursor-pointer flex items-center gap-1.5 shrink-0'
                             >
                                 <StopCircleIcon className='w-4 h-4' />
                                 Stop Event

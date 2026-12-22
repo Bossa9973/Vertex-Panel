@@ -214,7 +214,7 @@ const IncusBotInstallForm = ({
                 <div className='rounded-2xl border border-amber-500/40 bg-amber-950/20 p-5 space-y-3.5'>
                     <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
                         <div className='flex items-start gap-3'>
-                            <div className='w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0'>
+                            <div className='w-10 h-10 rounded-xl bg-amber-500/[0.15] border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0'>
                                 <LockClosedIcon className='w-5 h-5' />
                             </div>
                             <div>
@@ -226,7 +226,7 @@ const IncusBotInstallForm = ({
                                 </p>
                             </div>
                         </div>
-                        <span className='px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/35 shrink-0 w-fit'>
+                        <span className='px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/[0.35] shrink-0 w-fit'>
                             {adUnlock.display} Links
                         </span>
                     </div>
@@ -312,16 +312,16 @@ const IncusBotInstallForm = ({
                         {preflight.can_install ? (
                             <div className='flex flex-wrap items-center gap-2'>
                                 {preflight.will_auto_start ? (
-                                    <span className='px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold'>
+                                    <span className='px-2.5 py-1 rounded-lg bg-amber-500/[0.15] border border-amber-500/30 text-amber-300 font-semibold'>
                                         VPS Stopped — will auto-start &amp; verify OS before installing
                                     </span>
                                 ) : (
-                                    <span className='px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold'>
+                                    <span className='px-2.5 py-1 rounded-lg bg-emerald-500/[0.15] border border-emerald-500/30 text-emerald-300 font-semibold'>
                                         OS Ready: {preflight.os_pretty_name || preflight.os_id}
                                     </span>
                                 )}
                                 {preflight.incus_installed && (
-                                    <span className='px-2.5 py-1 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300 font-medium'>
+                                    <span className='px-2.5 py-1 rounded-lg bg-blue-500/[0.15] border border-blue-500/30 text-blue-300 font-medium'>
                                         Incus already installed
                                     </span>
                                 )}
@@ -334,7 +334,7 @@ const IncusBotInstallForm = ({
                                 )}
                             </div>
                         ) : (
-                            <div className='rounded-xl border border-rose-500/35 bg-rose-500/10 p-3.5 space-y-2'>
+                            <div className='rounded-xl border border-rose-500/[0.35] bg-rose-500/10 p-3.5 space-y-2'>
                                 <p className='text-rose-200 font-semibold flex items-center gap-1.5'>
                                     <ExclamationTriangleIcon className='w-4 h-4 text-rose-400 shrink-0' />
                                     {preflight.blocking_reason || 'VPS is not ready for installation.'}
@@ -374,13 +374,13 @@ const IncusBotInstallForm = ({
                         <CommandLineIcon className='w-4 h-4 text-indigo-400' />
                         Discord Bot &amp; VMGuard Configuration
                     </h3>
-                    <span className='text-[10px] px-2.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-semibold'>
+                    <span className='text-[10px] px-2.5 py-0.5 rounded-md bg-indigo-500/[0.15] text-indigo-300 border border-indigo-500/30 font-semibold'>
                         Port Forwarding Locked OFF · tmate Enabled
                     </span>
                 </div>
 
                 {submitError && (
-                    <div className='rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 font-medium'>
+                    <div className='rounded-xl border border-rose-500/[0.35] bg-rose-500/10 px-4 py-3 text-xs text-rose-300 font-medium'>
                         {submitError}
                     </div>
                 )}

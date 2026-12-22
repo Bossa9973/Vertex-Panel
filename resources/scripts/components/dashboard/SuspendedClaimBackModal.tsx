@@ -224,7 +224,7 @@ export const SuspendedClaimBackModal: React.FC<Props> = ({ opened, server, onClo
 
     return (
         <AnimatePresence>
-            <div className='fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl overflow-y-auto'>
+            <div className='fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/[0.85] backdrop-blur-xl overflow-y-auto'>
                 <motion.div
                     initial={{ opacity: 0, scale: 0.96, y: 12 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -241,7 +241,7 @@ export const SuspendedClaimBackModal: React.FC<Props> = ({ opened, server, onClo
                         className={`absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r ${
                             isFinalCritical
                                 ? 'from-transparent via-rose-500/50 to-transparent animate-pulse'
-                                : 'from-transparent via-white/15 to-transparent'
+                                : 'from-transparent via-white/[0.15] to-transparent'
                         }`}
                     />
 
@@ -354,7 +354,7 @@ export const SuspendedClaimBackModal: React.FC<Props> = ({ opened, server, onClo
                                             isDone
                                                 ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400 font-medium'
                                                 : isCurrent
-                                                  ? 'bg-blue-600/15 border-blue-500/40 text-blue-200 font-semibold ring-1 ring-blue-500/30 shadow-sm'
+                                                  ? 'bg-blue-600/[0.15] border-blue-500/40 text-blue-200 font-semibold ring-1 ring-blue-500/30 shadow-sm'
                                                   : 'bg-white/[0.02] border-white/[0.04] text-zinc-500 font-normal'
                                         }`}
                                     >
@@ -400,7 +400,7 @@ export const SuspendedClaimBackModal: React.FC<Props> = ({ opened, server, onClo
                         <div className='p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-3'>
                             <div className='flex items-center justify-between mb-1'>
                                 <span className='text-xs font-semibold text-zinc-200 flex items-center gap-2'>
-                                    <span className='w-5 h-5 rounded-full bg-blue-500/15 text-blue-400 text-[10px] font-bold flex items-center justify-center border border-blue-500/30'>
+                                    <span className='w-5 h-5 rounded-full bg-blue-500/[0.15] text-blue-400 text-[10px] font-bold flex items-center justify-center border border-blue-500/30'>
                                         {currentStepNumber}
                                     </span>
                                     Open Sponsored Link #{currentStepNumber}
@@ -463,7 +463,7 @@ export const SuspendedClaimBackModal: React.FC<Props> = ({ opened, server, onClo
                         </div>
                     ) : (
                         <div className='py-8 text-center space-y-3'>
-                            <div className='w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto shadow-lg shadow-emerald-950/50'>
+                            <div className='w-14 h-14 rounded-full bg-emerald-500/[0.15] border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto shadow-lg shadow-emerald-950/50'>
                                 <CheckCircle2 className='w-7 h-7' />
                             </div>
                             <h4 className='text-base font-bold text-zinc-100'>Server Unsuspended &amp; Booting!</h4>

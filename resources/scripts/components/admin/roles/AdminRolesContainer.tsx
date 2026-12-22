@@ -64,7 +64,7 @@ const PermissionToggle = ({ permKey, meta, checked, onChange, disabled }: Permis
         } ${
             checked
                 ? 'bg-blue-500/10 border-blue-500/40'
-                : 'bg-neutral-900/60 border-white/8 hover:border-white/20'
+                : 'bg-neutral-900/60 border-white/[0.08] hover:border-white/20'
         }`}
     >
         <input
@@ -182,13 +182,13 @@ const RoleFormModal = ({ opened, onClose, onSaved, permissions, editing }: RoleF
                             <p className='text-xs text-gray-400'>Configure name, colour and permissions</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className='w-8 h-8 rounded-full bg-white/8 hover:bg-white/15 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer'>
+                    <button onClick={onClose} className='w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer'>
                         <XMarkIcon className='w-4 h-4' />
                     </button>
                 </div>
 
                 {error && (
-                    <div className='mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs'>
+                    <div className='mb-4 p-3 rounded-xl bg-rose-500/[0.15] border border-rose-500/30 text-rose-300 text-xs'>
                         {error}
                     </div>
                 )}
@@ -263,7 +263,7 @@ const RoleFormModal = ({ opened, onClose, onSaved, permissions, editing }: RoleF
                 </div>
 
                 {/* Footer */}
-                <div className='flex justify-end gap-3 pt-4 border-t border-white/8'>
+                <div className='flex justify-end gap-3 pt-4 border-t border-white/[0.08]'>
                     <button onClick={onClose} className='px-5 py-2.5 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition cursor-pointer'>Cancel</button>
                     <button
                         onClick={handleSubmit}
@@ -386,7 +386,7 @@ const AdminRolesContainer = () => {
                 {isCeo && (
                     <button
                         onClick={() => { setEditing(null); setFormOpen(true) }}
-                        className='flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 transition cursor-pointer'
+                        className='flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-500/[0.15] hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 transition cursor-pointer'
                     >
                         <PlusIcon className='w-4 h-4' /> New Role
                     </button>
@@ -394,7 +394,7 @@ const AdminRolesContainer = () => {
             </div>
 
             {/* Tabs */}
-            <div className='flex gap-1 mb-6 bg-neutral-900/60 border border-white/8 rounded-xl p-1 w-fit'>
+            <div className='flex gap-1 mb-6 bg-neutral-900/60 border border-white/[0.08] rounded-xl p-1 w-fit'>
                 {(['roles', 'assignments'] as const).map(tab => (
                     <button
                         key={tab}
@@ -413,7 +413,7 @@ const AdminRolesContainer = () => {
             {loading ? (
                 <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>
                     {[1,2,3].map(i => (
-                        <div key={i} className='h-52 rounded-2xl bg-neutral-900/60 border border-white/8 animate-pulse' />
+                        <div key={i} className='h-52 rounded-2xl bg-neutral-900/60 border border-white/[0.08] animate-pulse' />
                     ))}
                 </div>
             ) : activeTab === 'roles' ? (
@@ -430,7 +430,7 @@ const AdminRolesContainer = () => {
                             {roles.map(role => (
                                 <div
                                     key={role.id}
-                                    className='bg-neutral-900/70 border border-white/8 rounded-2xl p-5 flex flex-col gap-4 hover:border-white/15 transition-all shadow-xl shadow-black/20'
+                                    className='bg-neutral-900/70 border border-white/[0.08] rounded-2xl p-5 flex flex-col gap-4 hover:border-white/[0.15] transition-all shadow-xl shadow-black/20'
                                 >
                                     {/* Header */}
                                     <div className='flex items-start justify-between gap-2'>
@@ -456,12 +456,12 @@ const AdminRolesContainer = () => {
                                     {/* Permissions preview */}
                                     <div className='flex flex-wrap gap-1.5'>
                                         {role.permissions.slice(0, 6).map(p => (
-                                            <span key={p} className='px-2 py-0.5 rounded-lg bg-white/5 border border-white/8 text-[10px] font-mono text-gray-400'>
+                                            <span key={p} className='px-2 py-0.5 rounded-lg bg-white/5 border border-white/[0.08] text-[10px] font-mono text-gray-400'>
                                                 {p}
                                             </span>
                                         ))}
                                         {role.permissions.length > 6 && (
-                                            <span className='px-2 py-0.5 rounded-lg bg-white/5 border border-white/8 text-[10px] text-gray-500'>
+                                            <span className='px-2 py-0.5 rounded-lg bg-white/5 border border-white/[0.08] text-[10px] text-gray-500'>
                                                 +{role.permissions.length - 6} more
                                             </span>
                                         )}
@@ -472,10 +472,10 @@ const AdminRolesContainer = () => {
 
                                     {/* Actions */}
                                     {isCeo && (
-                                        <div className='flex gap-2 mt-auto pt-3 border-t border-white/6'>
+                                        <div className='flex gap-2 mt-auto pt-3 border-t border-white/[0.06]'>
                                             <button
                                                 onClick={() => { setEditing(role); setFormOpen(true) }}
-                                                className='flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-white/5 hover:bg-white/10 border border-white/8 text-gray-300 hover:text-white transition cursor-pointer'
+                                                className='flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-white/5 hover:bg-white/10 border border-white/[0.08] text-gray-300 hover:text-white transition cursor-pointer'
                                             >
                                                 <PencilSquareIcon className='w-3.5 h-3.5' /> Edit
                                             </button>
@@ -495,8 +495,8 @@ const AdminRolesContainer = () => {
                 </div>
             ) : (
                 /* ── ASSIGNMENTS TAB ── */
-                <div className='bg-neutral-900/70 border border-white/8 rounded-2xl overflow-hidden shadow-xl'>
-                    <div className='flex items-center gap-3 p-5 border-b border-white/8'>
+                <div className='bg-neutral-900/70 border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl'>
+                    <div className='flex items-center gap-3 p-5 border-b border-white/[0.08]'>
                         <UserGroupIcon className='w-5 h-5 text-indigo-400' />
                         <div>
                             <h2 className='text-sm font-extrabold text-white'>Admin User Assignments</h2>
@@ -529,7 +529,7 @@ const AdminRolesContainer = () => {
                                             title={u.hide_ip_in_audit ? 'IP is hidden in audit logs. Click to make visible.' : 'IP is visible in audit logs. Click to hide.'}
                                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer active:scale-95 disabled:opacity-50 ${
                                                 u.hide_ip_in_audit
-                                                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/25'
+                                                    ? 'bg-amber-500/[0.15] border-amber-500/30 text-amber-300 hover:bg-amber-500/25'
                                                     : 'bg-neutral-800 border-white/10 text-gray-400 hover:text-white hover:border-white/20'
                                             }`}
                                         >
@@ -548,7 +548,7 @@ const AdminRolesContainer = () => {
                                     )}
 
                                     {u.is_super_admin ? (
-                                        <span className='flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold'>
+                                        <span className='flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/[0.15] border border-amber-500/30 text-amber-300 text-[11px] font-bold'>
                                             <CheckBadgeIcon className='w-3.5 h-3.5' /> Super Admin
                                         </span>
                                     ) : (
@@ -621,7 +621,7 @@ const AdminRolesContainer = () => {
             >
                 {confirmDelete && (
                     <div className='p-6'>
-                        <div className='w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center mb-4'>
+                        <div className='w-12 h-12 rounded-2xl bg-rose-500/[0.15] border border-rose-500/30 flex items-center justify-center mb-4'>
                             <TrashIcon className='w-6 h-6 text-rose-400' />
                         </div>
                         <h3 className='text-base font-extrabold text-white mb-1'>Delete "{confirmDelete.name}"?</h3>
@@ -630,13 +630,13 @@ const AdminRolesContainer = () => {
                             This cannot be undone.
                         </p>
                         <div className='flex gap-3'>
-                            <button onClick={() => setConfirmDelete(null)} className='flex-1 py-2.5 rounded-xl text-xs font-bold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/8 transition cursor-pointer'>
+                            <button onClick={() => setConfirmDelete(null)} className='flex-1 py-2.5 rounded-xl text-xs font-bold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/[0.08] transition cursor-pointer'>
                                 Cancel
                             </button>
                             <button
                                 onClick={() => handleDelete(confirmDelete)}
                                 disabled={deletingId === confirmDelete.id}
-                                className='flex-1 py-2.5 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 hover:text-rose-300 transition cursor-pointer disabled:opacity-50'
+                                className='flex-1 py-2.5 rounded-xl text-xs font-bold bg-rose-500/[0.15] hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 hover:text-rose-300 transition cursor-pointer disabled:opacity-50'
                             >
                                 {deletingId === confirmDelete.id ? 'Deleting...' : 'Delete Role'}
                             </button>
@@ -663,7 +663,7 @@ const AdminRolesContainer = () => {
             >
                 {confirmRevoke && (
                     <div className='p-6'>
-                        <div className='w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center mb-4'>
+                        <div className='w-12 h-12 rounded-2xl bg-rose-500/[0.15] border border-rose-500/30 flex items-center justify-center mb-4'>
                             <UserMinusIcon className='w-6 h-6 text-rose-400' />
                         </div>
                         <h3 className='text-base font-extrabold text-white mb-1'>Revoke Admin Permissions?</h3>
@@ -675,7 +675,7 @@ const AdminRolesContainer = () => {
                             <button
                                 onClick={() => setConfirmRevoke(null)}
                                 disabled={revoking}
-                                className='flex-1 py-2.5 rounded-xl text-xs font-bold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/8 transition cursor-pointer'
+                                className='flex-1 py-2.5 rounded-xl text-xs font-bold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/[0.08] transition cursor-pointer'
                             >
                                 Cancel
                             </button>

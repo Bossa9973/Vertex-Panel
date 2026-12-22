@@ -101,8 +101,8 @@ const ServerTerminalContainer = () => {
         >
             <div className='grid place-items-center w-full mt-20'>
                 {lockedMessage ? (
-                    <div className='max-w-md w-full rounded-2xl border border-indigo-500/35 bg-neutral-900/90 p-6 text-center space-y-4 shadow-2xl'>
-                        <div className='mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-500/15 border border-indigo-400/40 text-indigo-300'>
+                    <div className='max-w-md w-full rounded-2xl border border-indigo-500/[0.35] bg-neutral-900/90 p-6 text-center space-y-4 shadow-2xl'>
+                        <div className='mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-500/[0.15] border border-indigo-400/40 text-indigo-300'>
                             <LockClosedIcon className='h-6 w-6' />
                         </div>
                         <div className='space-y-1.5'>

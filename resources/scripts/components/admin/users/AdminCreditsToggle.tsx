@@ -80,11 +80,11 @@ export const AdminCreditsToggle: React.FC = () => {
                             <div className='flex items-center gap-2'>
                                 <span className='font-bold text-sm text-white'>Top Up BOLTs Balance</span>
                                 {topupEnabled ? (
-                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1'>
+                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 flex items-center gap-1'>
                                         <CheckCircleIcon className='w-3 h-3' /> Enabled
                                     </span>
                                 ) : (
-                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1'>
+                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/[0.15] text-rose-400 border border-rose-500/30 flex items-center gap-1'>
                                         <LockClosedIcon className='w-3 h-3' /> Disabled
                                     </span>
                                 )}
@@ -119,11 +119,11 @@ export const AdminCreditsToggle: React.FC = () => {
                             <div className='flex items-center gap-2'>
                                 <span className='font-bold text-sm text-white'>Client Referral Code</span>
                                 {referralEnabled ? (
-                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1'>
+                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 flex items-center gap-1'>
                                         <CheckCircleIcon className='w-3 h-3' /> Enabled
                                     </span>
                                 ) : (
-                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1'>
+                                    <span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/[0.15] text-rose-400 border border-rose-500/30 flex items-center gap-1'>
                                         <LockClosedIcon className='w-3 h-3' /> Disabled
                                     </span>
                                 )}

@@ -95,7 +95,7 @@ const IncusBotDeployCard = ({
             {/* Header + Action bar */}
             <div className='rounded-2xl border border-neutral-800 bg-neutral-900/75 backdrop-blur-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
                 <div className='flex items-start gap-3.5'>
-                    <div className='w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0'>
+                    <div className='w-11 h-11 rounded-xl bg-indigo-500/[0.15] border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0'>
                         <CommandLineIcon className='w-5 h-5' />
                     </div>
                     <div>
@@ -104,17 +104,17 @@ const IncusBotDeployCard = ({
                                 Incus VPS Discord Bot + VMGuard
                             </h2>
                             {done && (
-                                <span className='text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold'>
+                                <span className='text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30 font-semibold'>
                                     Running
                                 </span>
                             )}
                             {active && (
-                                <span className='text-[10px] px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 font-semibold'>
+                                <span className='text-[10px] px-2.5 py-0.5 rounded-full bg-blue-500/[0.15] text-blue-300 border border-blue-500/30 font-semibold'>
                                     Installing…
                                 </span>
                             )}
                             {failed && (
-                                <span className='text-[10px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold'>
+                                <span className='text-[10px] px-2.5 py-0.5 rounded-full bg-rose-500/[0.15] text-rose-300 border border-rose-500/30 font-semibold'>
                                     Failed
                                 </span>
                             )}
@@ -240,7 +240,7 @@ const IncusBotDeployCard = ({
 
             {/* Failure Diagnostics */}
             {failed && (
-                <div className='rounded-2xl border border-rose-500/35 bg-neutral-900/90 p-5 space-y-3'>
+                <div className='rounded-2xl border border-rose-500/[0.35] bg-neutral-900/90 p-5 space-y-3'>
                     <div className='flex items-center justify-between gap-2'>
                         <div className='flex items-center gap-2 text-rose-300 font-semibold text-sm'>
                             <XCircleIcon className='w-5 h-5 text-rose-400 shrink-0' />
@@ -262,7 +262,7 @@ const IncusBotDeployCard = ({
 
             {/* Live Deployment Summary */}
             {done && (
-                <div className='rounded-2xl border border-indigo-500/35 bg-gradient-to-r from-neutral-900 via-neutral-800/90 to-neutral-900 p-6 space-y-4'>
+                <div className='rounded-2xl border border-indigo-500/[0.35] bg-gradient-to-r from-neutral-900 via-neutral-800/90 to-neutral-900 p-6 space-y-4'>
                     <div className='flex items-center gap-2'>
                         <ShieldCheckIcon className='w-5 h-5 text-emerald-400' />
                         <h3 className='text-sm font-bold text-white'>
@@ -308,7 +308,7 @@ const IncusBotDeployCard = ({
                         </div>
                     </div>
 
-                    <div className='p-4 rounded-xl bg-black/45 border border-neutral-800 text-xs text-gray-400 space-y-1.5 leading-relaxed'>
+                    <div className='p-4 rounded-xl bg-black/[0.45] border border-neutral-800 text-xs text-gray-400 space-y-1.5 leading-relaxed'>
                         <p className='font-semibold text-gray-200'>Quick Start in Discord</p>
                         <ul className='list-disc list-inside space-y-1'>
                             <li>

@@ -56,22 +56,22 @@ export const DashboardRewardsStrip: React.FC = () => {
                 to='/rewards'
                 className='group relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-r from-[#120e1f] via-[#0b0f1b] to-[#1a1308] p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-amber-400/60 transition-[border-color,box-shadow] duration-200 shadow-[0_14px_36px_rgba(0,0,0,0.45)]'
             >
-                <div className='pointer-events-none absolute -right-10 -top-10 w-40 h-40 rounded-full bg-amber-500/15 blur-2xl' />
+                <div className='pointer-events-none absolute -right-10 -top-10 w-40 h-40 rounded-full bg-amber-500/[0.15] blur-2xl' />
                 <div className='relative z-10 flex items-center gap-3.5 min-w-0'>
-                    <div className='w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-[#F5D07A] shrink-0 group-hover:scale-105 transition-transform duration-200'>
+                    <div className='w-11 h-11 rounded-xl bg-amber-500/[0.15] border border-amber-400/40 flex items-center justify-center text-[#F5D07A] shrink-0 group-hover:scale-105 transition-transform duration-200'>
                         <Sparkles className='w-5 h-5' />
                     </div>
                     <div className='min-w-0'>
                         <div className='flex items-center gap-2 flex-wrap'>
                             <span className='text-sm font-black text-white tracking-tight'>Daily Wheelspin</span>
                             {spinReady && (
-                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 inline-flex items-center gap-1'>
+                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/[0.15] text-emerald-300 border border-emerald-400/40 inline-flex items-center gap-1'>
                                     <span className='w-1.5 h-1.5 rounded-full bg-emerald-400' />
                                     Spin Ready
                                 </span>
                             )}
                             {wheel && (wheel.booster?.effective_boosts ?? 0) > 0 && (
-                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-cyan-500/15 text-cyan-200 border border-cyan-400/35 inline-flex items-center gap-1'>
+                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-cyan-500/[0.15] text-cyan-200 border border-cyan-400/[0.35] inline-flex items-center gap-1'>
                                     <Flame className='w-2.5 h-2.5' /> {wheel.booster.cooldown_hours}h
                                 </span>
                             )}
@@ -96,23 +96,23 @@ export const DashboardRewardsStrip: React.FC = () => {
             {!hideEvent && (
             <Link
                 to='/events/2027'
-                className='group relative overflow-hidden rounded-2xl border border-sky-400/30 bg-gradient-to-r from-[#0a1426] via-[#0b1120] to-[#111c33] p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-sky-300/65 transition-[border-color,box-shadow] duration-200 shadow-[0_14px_36px_rgba(0,0,0,0.45)]'
+                className='group relative overflow-hidden rounded-2xl border border-sky-400/30 bg-gradient-to-r from-[#0a1426] via-[#0b1120] to-[#111c33] p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-sky-300/[0.65] transition-[border-color,box-shadow] duration-200 shadow-[0_14px_36px_rgba(0,0,0,0.45)]'
             >
-                <div className='pointer-events-none absolute -right-10 -top-10 w-40 h-40 rounded-full bg-sky-400/15 blur-2xl' />
+                <div className='pointer-events-none absolute -right-10 -top-10 w-40 h-40 rounded-full bg-sky-400/[0.15] blur-2xl' />
                 <div className='relative z-10 flex items-center gap-3.5 min-w-0'>
-                    <div className='w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-300/40 flex items-center justify-center text-sky-200 shrink-0 group-hover:scale-105 transition-transform duration-200'>
+                    <div className='w-11 h-11 rounded-xl bg-sky-500/[0.15] border border-sky-300/40 flex items-center justify-center text-sky-200 shrink-0 group-hover:scale-105 transition-transform duration-200'>
                         <Snowflake className='w-5 h-5' />
                     </div>
                     <div className='min-w-0'>
                         <div className='flex items-center gap-2 flex-wrap'>
                             <span className='text-sm font-black text-white tracking-tight'>11 Days to 2027</span>
                             {openableDay ? (
-                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-sky-400/20 text-sky-100 border border-sky-300/45 inline-flex items-center gap-1'>
+                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-sky-400/20 text-sky-100 border border-sky-300/[0.45] inline-flex items-center gap-1'>
                                     <span className='w-1.5 h-1.5 rounded-full bg-sky-300' />
                                     Day {openableDay.day} Open
                                 </span>
                             ) : (
-                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-200 border border-amber-400/35'>
+                                <span className='px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-500/[0.15] text-amber-200 border border-amber-400/[0.35]'>
                                     Dec 21–31
                                 </span>
                             )}

@@ -486,21 +486,45 @@ export function TearTicket({
         s.bx += s.bv * dt;
         const busy = paint(now);
         const moving = Math.abs(s.bx) > 0.02 || Math.abs(s.bv) > 0.5;
-        if (s.phase !== 'idle' || moving || busy) s.raf = requestAnimationFrame(step);
+        if (!document.hidden && (s.phase !== 'idle' || moving || busy)) s.raf = requestAnimationFrame(step);
         else {
-            s.bx = 0;
-            s.bv = 0;
-            paint(now);
+            if (!document.hidden) {
+                s.bx = 0;
+                s.bv = 0;
+                paint(now);
+            }
             s.raf = 0;
         }
     };
 
     const run = () => {
         const s = sim.current;
-        if (s.raf) return;
+        if (s.raf || document.hidden) return;
         s.last = performance.now();
         s.raf = requestAnimationFrame(step);
     };
+
+    useEffect(() => {
+        const onVis = () => {
+            const s = sim.current;
+            if (document.hidden && s.raf) {
+                cancelAnimationFrame(s.raf);
+                s.raf = 0;
+            } else if (!document.hidden && s.phase !== 'idle') {
+                run();
+            }
+        };
+        document.addEventListener('visibilitychange', onVis);
+        return () => {
+            document.removeEventListener('visibilitychange', onVis);
+            const s = sim.current;
+            if (s.raf) {
+                cancelAnimationFrame(s.raf);
+                s.raf = 0;
+            }
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const reset = () => {
         const s = sim.current;

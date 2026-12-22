@@ -20,21 +20,26 @@ interface WheelCanvas3DProps {
 }
 
 /**
- * Resilient canonical 12-slice fallback matching config/rewards.php.
+ * Resilient canonical 16-slice fallback matching config/rewards.php.
+ * Spaced so no two adjacent wedges share a rarity and the Mythic Jackpot stands alone at index 0.
  */
 export const DEFAULT_WHEEL_SLICES: WheelSlice[] = [
     { index: 0, key: 'bolts_8000', label: '8,000 BOLTs', short_label: '8K', type: 'bolts', rarity: 'mythic' },
     { index: 1, key: 'bolts_25', label: '25 BOLTs', short_label: '25', type: 'bolts', rarity: 'common' },
-    { index: 2, key: 'bolts_150', label: '150 BOLTs', short_label: '150', type: 'bolts', rarity: 'uncommon' },
-    { index: 3, key: 'two_x_token', label: '2× Spin', short_label: '2×', type: 'two_x_token', rarity: 'rare' },
-    { index: 4, key: 'bolts_50', label: '50 BOLTs', short_label: '50', type: 'bolts', rarity: 'common' },
-    { index: 5, key: 'vps_voucher_15', label: '-15% VPS', short_label: '-15%', type: 'vps_voucher', rarity: 'epic' },
-    { index: 6, key: 'lucky_crate_small', label: 'Crate', short_label: '50-300', type: 'lucky_crate', rarity: 'uncommon' },
-    { index: 7, key: 'bolts_1000', label: '1,000 BOLTs', short_label: '1K', type: 'bolts', rarity: 'legendary' },
-    { index: 8, key: 'bolts_75', label: '75 BOLTs', short_label: '75', type: 'bolts', rarity: 'common' },
-    { index: 9, key: 'wheel_recharge', label: 'Recharge', short_label: 'RESET', type: 'wheel_recharge', rarity: 'rare' },
-    { index: 10, key: 'bolts_250', label: '250 BOLTs', short_label: '250', type: 'bolts', rarity: 'uncommon' },
-    { index: 11, key: 'vps_days_3', label: '+3 Days', short_label: '+3D', type: 'vps_days', rarity: 'rare' },
+    { index: 2, key: 'two_x_token', label: '2× Spin', short_label: '2×', type: 'two_x_token', rarity: 'rare' },
+    { index: 3, key: 'bolts_150', label: '150 BOLTs', short_label: '150', type: 'bolts', rarity: 'uncommon' },
+    { index: 4, key: 'vps_voucher_15', label: '-15% VPS', short_label: '-15%', type: 'vps_voucher', rarity: 'epic' },
+    { index: 5, key: 'bolts_50', label: '50 BOLTs', short_label: '50', type: 'bolts', rarity: 'common' },
+    { index: 6, key: 'vps_nano_pass', label: 'Free VPS Nano Pass', short_label: 'NANO', type: 'vps_nano_pass', rarity: 'legendary' },
+    { index: 7, key: 'wheel_recharge', label: 'Recharge', short_label: 'RESET', type: 'wheel_recharge', rarity: 'rare' },
+    { index: 8, key: 'lucky_crate_small', label: 'Crate', short_label: '50-300', type: 'lucky_crate', rarity: 'uncommon' },
+    { index: 9, key: 'bolts_75', label: '75 BOLTs', short_label: '75', type: 'bolts', rarity: 'common' },
+    { index: 10, key: 'site_slot_1', label: '+1 Extra Site Slot', short_label: '+1 SLOT', type: 'site_slot', rarity: 'epic' },
+    { index: 11, key: 'bolts_250', label: '250 BOLTs', short_label: '250', type: 'bolts', rarity: 'uncommon' },
+    { index: 12, key: 'bolts_1000', label: '1,000 BOLTs', short_label: '1K', type: 'bolts', rarity: 'legendary' },
+    { index: 13, key: 'bolts_100', label: '100 BOLTs', short_label: '100', type: 'bolts', rarity: 'common' },
+    { index: 14, key: 'vps_voucher_20', label: '-20% VPS Voucher', short_label: '-20%', type: 'vps_voucher', rarity: 'epic' },
+    { index: 15, key: 'vps_days_3', label: '+3 Days', short_label: '+3D', type: 'vps_days', rarity: 'rare' },
 ]
 
 // Canonical Vertex "V" mark path from elements/Logo.tsx
@@ -209,6 +214,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
         const pointerRef = useRef<HTMLDivElement | null>(null)
         const rafRef = useRef<number | null>(null)
         const handoffTimerRef = useRef<number | null>(null)
+        const visCleanupRef = useRef<(() => void) | null>(null)
 
         const [winSlice, setWinSlice] = useState<number | null>(null)
 
@@ -216,6 +222,8 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
             return () => {
                 if (rafRef.current) cancelAnimationFrame(rafRef.current)
                 if (handoffTimerRef.current) window.clearTimeout(handoffTimerRef.current)
+                visCleanupRef.current?.()
+                visCleanupRef.current = null
             }
         }, [])
 
@@ -226,8 +234,14 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                     return new Promise(resolve => {
                         if (rafRef.current) cancelAnimationFrame(rafRef.current)
                         if (handoffTimerRef.current) window.clearTimeout(handoffTimerRef.current)
+                        visCleanupRef.current?.()
+                        visCleanupRef.current = null
 
-                        const clampedIdx = ((Math.round(sliceIndex) % sliceCount) + sliceCount) % sliceCount
+                        const matchedPos = safeSlices.findIndex(s => s.index === sliceIndex)
+                        const clampedIdx =
+                            matchedPos >= 0
+                                ? matchedPos
+                                : ((Math.round(sliceIndex) % sliceCount) + sliceCount) % sliceCount
                         const targetSlice = safeSlices[clampedIdx] ?? safeSlices[0]
 
                         setWinSlice(null)
@@ -271,6 +285,10 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                         let flapVel = 0
 
                         const frame = (now: number) => {
+                            if (document.hidden) {
+                                rafRef.current = null
+                                return
+                            }
                             const dt = Math.min(0.032, Math.max(0.004, (now - lastNow) / 1000))
                             lastNow = now
 
@@ -327,6 +345,9 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             if (rawT < 1) {
                                 rafRef.current = requestAnimationFrame(frame)
                             } else {
+                                rafRef.current = null
+                                visCleanupRef.current?.()
+                                visCleanupRef.current = null
                                 if (pointerRef.current) {
                                     pointerRef.current.style.transform = 'translateX(-50%) rotate(0deg)'
                                 }
@@ -340,7 +361,23 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             }
                         }
 
-                        rafRef.current = requestAnimationFrame(frame)
+                        const onVisChange = () => {
+                            if (document.hidden) {
+                                if (rafRef.current) {
+                                    cancelAnimationFrame(rafRef.current)
+                                    rafRef.current = null
+                                }
+                            } else if (!rafRef.current) {
+                                lastNow = performance.now()
+                                rafRef.current = requestAnimationFrame(frame)
+                            }
+                        }
+                        document.addEventListener('visibilitychange', onVisChange)
+                        visCleanupRef.current = () => document.removeEventListener('visibilitychange', onVisChange)
+
+                        if (!document.hidden) {
+                            rafRef.current = requestAnimationFrame(frame)
+                        }
                     })
                 },
             }),
@@ -350,11 +387,11 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
         const isHubDimmed = (!canSpin && !isSpinning) || isOffline
 
         return (
-            <div className='relative flex flex-col items-center justify-center pt-5 pb-2 select-none w-full'>
+            <div className='relative flex flex-col items-center justify-center pt-3 pb-1 select-none w-full'>
                 {/* Soft radial blue glow behind wheel (~20% opacity), nothing else */}
                 <div
                     aria-hidden='true'
-                    className='pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] sm:w-[520px] sm:h-[520px] lg:w-[600px] lg:h-[600px] rounded-full z-0'
+                    className='pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] h-[360px] sm:w-[460px] sm:h-[460px] lg:w-[min(580px,70vh)] lg:h-[min(580px,70vh)] rounded-full z-0'
                     style={{
                         background: 'radial-gradient(circle, rgba(45,168,255,0.2) 0%, rgba(45,168,255,0) 68%)',
                     }}
@@ -362,8 +399,8 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
 
                 {/* Wheel + Physical Stand (NO global opacity/desaturation filter on wheel) */}
                 <div className='relative z-10 flex flex-col items-center'>
-                    {/* Main Circular Wheel (~520px on desktop) */}
-                    <div className='relative z-10 w-[320px] h-[320px] sm:w-[440px] sm:h-[440px] lg:w-[520px] lg:h-[520px] shrink-0 rounded-full'>
+                    {/* Main Circular Wheel (fits above the fold at 1440x900 & 1366x768) */}
+                    <div className='relative z-10 w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] lg:w-[min(520px,62vh)] lg:h-[min(520px,62vh)] shrink-0 rounded-full'>
                         {/* Layer 1A: Thick Saturated Glossy Blue Rim (~7% of wheel radius = 19px on r=260) */}
                         <svg
                             viewBox='0 0 520 520'

@@ -452,7 +452,7 @@ export default function PublicPaymentCheckoutContainer() {
                                             onClick={() => handleSelectCoin(c.id)}
                                             className={`p-2 rounded-xl text-center border transition flex flex-col items-center justify-center ${
                                                 active
-                                                    ? 'bg-cyan-500/15 border-cyan-500 text-white shadow-lg shadow-cyan-500/10'
+                                                    ? 'bg-cyan-500/[0.15] border-cyan-500 text-white shadow-lg shadow-cyan-500/10'
                                                     : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                                             }`}
                                         >

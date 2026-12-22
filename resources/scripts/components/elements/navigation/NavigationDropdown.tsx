@@ -52,7 +52,7 @@ const NavigationDropdown = ({ logout, onClose, visible, routes = [] }: Props) =>
                 <div
                     className={`inset-x-0 ${
                         isAdminArea ? 'top-[80px]' : 'top-[56px]'
-                    } pt-1.5 bottom-0 block fixed bg-[#0a0c14]/95 backdrop-blur-2xl z-[3000] overflow-y-auto`}
+                    } pt-1.5 bottom-0 block fixed bg-[#0a0c14]/[0.95] backdrop-blur-2xl z-[3000] overflow-y-auto`}
                 >
                     <ContentContainer>
                         <div className='flex flex-col w-full py-3 divide-y divide-white/10'>

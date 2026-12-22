@@ -115,7 +115,7 @@ const AdminUserHistoryContainer = () => {
                                             <tr
                                                 key={u.id}
                                                 onClick={() => handleSelectUser(u.id)}
-                                                className='hover:bg-[#1a1c20]/80 transition cursor-pointer group'
+                                                className='hover:bg-[#1a1c20]/[0.80] transition cursor-pointer group'
                                             >
                                                 <td className='py-3.5 px-4'>
                                                     <div className='font-bold text-white group-hover:text-blue-400 transition'>
@@ -136,7 +136,7 @@ const AdminUserHistoryContainer = () => {
                                                 </td>
                                                 <td className='py-3.5 px-4 font-mono text-[11px] text-gray-400'>
                                                     {u.discord_id ? (
-                                                        <span className='text-[#5865F2] bg-[#5865F2]/10 px-2 py-0.5 rounded border border-[#5865F2]/20'>
+                                                        <span className='text-[#5865F2] bg-[#5865F2]/[0.10] px-2 py-0.5 rounded border border-[#5865F2]/[0.20]'>
                                                             {u.discord_username || u.discord_id}
                                                         </span>
                                                     ) : (

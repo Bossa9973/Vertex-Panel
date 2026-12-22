@@ -525,7 +525,7 @@ const CopyTemplatesModal = ({
                                     onClick={() => setCopyMode('merge')}
                                     className={`p-3 rounded-xl border text-left transition-all ${
                                         copyMode === 'merge'
-                                            ? 'bg-blue-600/15 border-blue-500 text-white'
+                                            ? 'bg-blue-600/[0.15] border-blue-500 text-white'
                                             : 'bg-neutral-900/60 border-neutral-800 text-gray-400 hover:text-white'
                                     }`}
                                 >
@@ -542,7 +542,7 @@ const CopyTemplatesModal = ({
                                     onClick={() => setCopyMode('replace')}
                                     className={`p-3 rounded-xl border text-left transition-all ${
                                         copyMode === 'replace'
-                                            ? 'bg-rose-600/15 border-rose-500 text-white'
+                                            ? 'bg-rose-600/[0.15] border-rose-500 text-white'
                                             : 'bg-neutral-900/60 border-neutral-800 text-gray-400 hover:text-white'
                                     }`}
                                 >

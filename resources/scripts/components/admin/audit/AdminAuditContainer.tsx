@@ -158,7 +158,7 @@ const AdminAuditContainer = () => {
                 {/* Metrics Grid */}
                 {stats && (
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8'>
-                        <div className='p-5 rounded-2xl bg-[#0c0f18]/80 border border-blue-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
+                        <div className='p-5 rounded-2xl bg-[#0c0f18]/[0.80] border border-blue-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
                             <div className='p-3 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20'>
                                 <DocumentTextIcon className='w-6 h-6' />
                             </div>
@@ -169,7 +169,7 @@ const AdminAuditContainer = () => {
                             </div>
                         </div>
 
-                        <div className='p-5 rounded-2xl bg-[#0c0f18]/80 border border-emerald-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
+                        <div className='p-5 rounded-2xl bg-[#0c0f18]/[0.80] border border-emerald-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
                             <div className='p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'>
                                 <ShieldCheckIcon className='w-6 h-6' />
                             </div>
@@ -180,7 +180,7 @@ const AdminAuditContainer = () => {
                             </div>
                         </div>
 
-                        <div className='p-5 rounded-2xl bg-[#0c0f18]/80 border border-cyan-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
+                        <div className='p-5 rounded-2xl bg-[#0c0f18]/[0.80] border border-cyan-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
                             <div className='p-3 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20'>
                                 <ServerIcon className='w-6 h-6' />
                             </div>
@@ -191,7 +191,7 @@ const AdminAuditContainer = () => {
                             </div>
                         </div>
 
-                        <div className='p-5 rounded-2xl bg-[#0c0f18]/80 border border-amber-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
+                        <div className='p-5 rounded-2xl bg-[#0c0f18]/[0.80] border border-amber-500/20 flex items-center gap-4 shadow-lg backdrop-blur-md'>
                             <div className='p-3 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20'>
                                 <BoltSvgIcon className='w-6 h-6' />
                             </div>
@@ -205,7 +205,7 @@ const AdminAuditContainer = () => {
                 )}
 
                 {/* Main Filter & Tabs Container */}
-                <div className='bg-[#0c0f18]/90 border border-blue-500/20 rounded-2xl p-6 shadow-xl backdrop-blur-md'>
+                <div className='bg-[#0c0f18]/[0.90] border border-blue-500/20 rounded-2xl p-6 shadow-xl backdrop-blur-md'>
                     {/* Navigation Tabs */}
                     <div className='flex items-center gap-2 border-b border-gray-800 pb-4 mb-6 overflow-x-auto scrollbar-none'>
                         <button
@@ -328,7 +328,7 @@ const AdminAuditContainer = () => {
                     <div className='overflow-x-auto rounded-xl border border-gray-800/80'>
                         <table className='w-full text-left text-sm border-collapse'>
                             <thead>
-                                <tr className='bg-[#121624]/90 text-gray-400 font-semibold text-xs uppercase tracking-wider border-b border-gray-800'>
+                                <tr className='bg-[#121624]/[0.90] text-gray-400 font-semibold text-xs uppercase tracking-wider border-b border-gray-800'>
                                     <th className='py-3.5 px-4'>Time</th>
                                     <th className='py-3.5 px-4'>Actor</th>
                                     <th className='py-3.5 px-4'>Event</th>

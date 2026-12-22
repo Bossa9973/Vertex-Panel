@@ -1067,7 +1067,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess, freePass = null }: Props) 
                         />
 
                         {isFreePass && (
-                            <div className='mx-auto mt-2 max-w-2xl rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-center text-xs text-emerald-200 flex flex-wrap items-center justify-center gap-2'>
+                            <div className='mx-auto mt-2 max-w-2xl rounded-xl border border-emerald-500/[0.35] bg-emerald-500/10 px-3.5 py-2 text-center text-xs text-emerald-200 flex flex-wrap items-center justify-center gap-2'>
                                 <LockClosedIcon className='w-3.5 h-3.5 text-emerald-400 shrink-0' />
                                 <span>
                                     <strong className='text-emerald-300'>FREE VPS NANO PASS ACTIVE</strong> — Plan locked to{' '}
@@ -1623,7 +1623,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess, freePass = null }: Props) 
                                             <div className={cn(
                                                 'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-colors',
                                                 installPterodactyl
-                                                    ? 'bg-blue-500/15 border-blue-500/40 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.25)]'
+                                                    ? 'bg-blue-500/[0.15] border-blue-500/40 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.25)]'
                                                     : 'bg-neutral-800/90 border-neutral-700/80 text-blue-400/80 group-hover:border-blue-500/30 group-hover:text-blue-400'
                                             )}>
                                                 <ServerStackIcon className='w-5 h-5' />
@@ -1675,7 +1675,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess, freePass = null }: Props) 
                                                     initial={{ opacity: 0, y: -8 }}
                                                     animate={{ opacity: 1, y: 0 }}
                                                     exit={{ opacity: 0, y: -8 }}
-                                                    className='flex items-start gap-3.5 rounded-2xl border border-amber-500/35 bg-neutral-900/90 backdrop-blur-sm p-4 shadow-lg'
+                                                    className='flex items-start gap-3.5 rounded-2xl border border-amber-500/[0.35] bg-neutral-900/90 backdrop-blur-sm p-4 shadow-lg'
                                                 >
                                                     <div className='w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0 mt-0.5'>
                                                         <ExclamationTriangleIcon className='w-4 h-4 text-amber-400' />
@@ -1967,7 +1967,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess, freePass = null }: Props) 
                                             <div className={cn(
                                                 'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-colors',
                                                 installIncusBot
-                                                    ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-400 shadow-[0_0_15px_rgba(99,102,241,0.25)]'
+                                                    ? 'bg-indigo-500/[0.15] border-indigo-500/40 text-indigo-400 shadow-[0_0_15px_rgba(99,102,241,0.25)]'
                                                     : 'bg-neutral-800/90 border-neutral-700/80 text-indigo-400/80 group-hover:border-indigo-500/30 group-hover:text-indigo-400'
                                             )}>
                                                 <CommandLineIcon className='w-5 h-5' />
@@ -2022,7 +2022,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess, freePass = null }: Props) 
                                                     initial={{ opacity: 0, y: -8 }}
                                                     animate={{ opacity: 1, y: 0 }}
                                                     exit={{ opacity: 0, y: -8 }}
-                                                    className='flex items-start gap-3.5 rounded-2xl border border-amber-500/35 bg-neutral-900/90 backdrop-blur-sm p-4 shadow-lg'
+                                                    className='flex items-start gap-3.5 rounded-2xl border border-amber-500/[0.35] bg-neutral-900/90 backdrop-blur-sm p-4 shadow-lg'
                                                 >
                                                     <div className='w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0 mt-0.5'>
                                                         <ExclamationTriangleIcon className='w-4 h-4 text-amber-400' />
@@ -2082,7 +2082,7 @@ const VpsDeployModal = ({ opened, onClose, onSuccess, freePass = null }: Props) 
 
                                                         {/* 3-Link Shrinkme Ad Unlock Gate (Free non-admin users) */}
                                                         {incusAdUnlock && !incusAdUnlock.unlocked && (
-                                                            <div className='rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 space-y-3'>
+                                                            <div className='rounded-xl border border-amber-500/[0.35] bg-amber-950/20 p-4 space-y-3'>
                                                                 <div className='flex items-start justify-between gap-3'>
                                                                     <div className='flex items-start gap-2.5'>
                                                                         <LockClosedIcon className='w-4 h-4 text-amber-400 shrink-0 mt-0.5' />

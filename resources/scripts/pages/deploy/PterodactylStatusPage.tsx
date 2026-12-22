@@ -221,7 +221,7 @@ export default function PterodactylStatusPage() {
                     <motion.div
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className='mb-6 rounded-2xl border border-rose-500/35 bg-neutral-900/90 p-5 space-y-3'
+                        className='mb-6 rounded-2xl border border-rose-500/[0.35] bg-neutral-900/90 p-5 space-y-3'
                     >
                         <div className='flex items-center justify-between gap-2'>
                             <div className='flex items-center gap-2 text-rose-300 font-semibold text-sm'>

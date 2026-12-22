@@ -103,9 +103,9 @@ export default function ShrinkmeUnlockModal({ opened, onClose, initialStatus, on
                                 key={idx}
                                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 font-medium ${
                                     done
-                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                        ? 'border-emerald-500/40 bg-emerald-500/[0.15] text-emerald-300'
                                         : current
-                                        ? 'border-blue-500/40 bg-blue-500/15 text-blue-300'
+                                        ? 'border-blue-500/40 bg-blue-500/[0.15] text-blue-300'
                                         : 'border-white/10 bg-neutral-900/60 text-neutral-500'
                                 }`}
                             >

@@ -201,7 +201,7 @@ export const EarnBoltsContainer: React.FC = () => {
                                             <span className='inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/40 animate-pulse'>
                                                 🔥 2X REWARDS ACTIVE
                                             </span>
-                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-gray-200 border border-white/15'>
+                                            <span className='inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-gray-200 border border-white/[0.15]'>
                                                 {activeEvent.reward_type === 'both' ? 'Invites & Boosts Doubled' : `${activeEvent.reward_type.toUpperCase()} Doubled`}
                                             </span>
                                         </div>
@@ -416,7 +416,7 @@ export const EarnBoltsContainer: React.FC = () => {
                     <div className='relative'>
                         {!discordId && (
                             <div className='absolute inset-0 z-20 flex flex-col items-center justify-center p-6 bg-black/80 backdrop-blur-md rounded-2xl border border-white/[0.06] text-center font-sans'>
-                                <div className='w-12 h-12 rounded-xl bg-[#5865F2]/20 border border-[#5865F2]/40 flex items-center justify-center text-[#5865F2] mb-3 shadow-lg'>
+                                <div className='w-12 h-12 rounded-xl bg-[#5865F2]/[0.20] border border-[#5865F2]/[0.40] flex items-center justify-center text-[#5865F2] mb-3 shadow-lg'>
                                     <UserGroupIcon className='w-6 h-6' />
                                 </div>
                                 <h3 className='text-lg font-bold text-white tracking-tight mb-1'>
@@ -594,7 +594,7 @@ export const EarnBoltsContainer: React.FC = () => {
                         <div className='relative bg-[#0c0f18] text-white rounded-[24px] overflow-hidden p-6 md:p-8 font-sans'>
                             <button
                                 onClick={() => setWarningTask(null)}
-                                className='absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-gray-300 hover:text-white transition cursor-pointer z-20'
+                                className='absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/[0.15] flex items-center justify-center text-gray-300 hover:text-white transition cursor-pointer z-20'
                             >
                                 <XMarkIcon className='w-4 h-4' />
                             </button>
@@ -623,7 +623,7 @@ export const EarnBoltsContainer: React.FC = () => {
                                     return (
                                         <div className='space-y-3 mb-6'>
                                             {qualifiesForHigher ? (
-                                                <div className='p-4 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs leading-relaxed'>
+                                                <div className='p-4 rounded-xl bg-amber-500/[0.15] border border-amber-500/30 text-amber-200 text-xs leading-relaxed'>
                                                     <strong className='font-bold text-amber-300 block mb-1'>
                                                         ⚠️ Higher Reward Available: You have {cur} {warningTask.category}!
                                                     </strong>

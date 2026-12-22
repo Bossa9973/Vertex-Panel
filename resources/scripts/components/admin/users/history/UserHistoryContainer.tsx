@@ -183,7 +183,7 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                             <h2 className='text-xl font-extrabold text-white'>{user.name}</h2>
                             <span className='font-mono text-xs text-gray-500'>#{user.id}</span>
                             {user.root_admin ? (
-                                <span className='px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center gap-1'>
+                                <span className='px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/[0.15] border border-amber-500/30 text-amber-400 flex items-center gap-1'>
                                     <ShieldCheckIcon className='w-3 h-3' /> Admin
                                 </span>
                             ) : (
@@ -195,7 +195,7 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                         <div className='flex items-center gap-3 mt-1 text-xs text-gray-400 font-mono flex-wrap'>
                             <span>{user.email}</span>
                             {user.discord_id && (
-                                <span className='flex items-center gap-1 text-[#5865F2] bg-[#5865F2]/10 px-2 py-0.5 rounded-md border border-[#5865F2]/20'>
+                                <span className='flex items-center gap-1 text-[#5865F2] bg-[#5865F2]/[0.10] px-2 py-0.5 rounded-md border border-[#5865F2]/[0.20]'>
                                     Discord: {user.discord_username || user.discord_id}
                                 </span>
                             )}
@@ -363,7 +363,7 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                     onClick={() => setActiveTab('discord')}
                     className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
                         activeTab === 'discord'
-                            ? 'bg-[#5865F2] text-white shadow-lg shadow-[#5865F2]/20'
+                            ? 'bg-[#5865F2] text-white shadow-lg shadow-[#5865F2]/[0.20]'
                             : 'bg-[#181a1f] text-gray-400 hover:text-white hover:bg-gray-800'
                     }`}
                 >
@@ -458,7 +458,7 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                                     {filteredTransactions.map(tx => {
                                         const isPositive = tx.amount > 0
                                         return (
-                                            <tr key={tx.id} className='hover:bg-[#1a1c20]/60 transition'>
+                                            <tr key={tx.id} className='hover:bg-[#1a1c20]/[0.60] transition'>
                                                 <td className='py-3 px-4'>
                                                     <span
                                                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
@@ -535,15 +535,15 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                                 </thead>
                                 <tbody className='divide-y divide-gray-800/60 text-xs font-medium text-gray-200'>
                                     {promo_history.map((p, idx) => (
-                                        <tr key={idx} className='hover:bg-[#1a1c20]/60 transition'>
+                                        <tr key={idx} className='hover:bg-[#1a1c20]/[0.60] transition'>
                                             <td className='py-3 px-4 font-mono font-bold text-amber-400'>{p.code}</td>
                                             <td className='py-3 px-4 font-mono font-bold text-white'>{p.amount.toFixed(0)} BOLTs</td>
                                             <td className='py-3 px-4'>
                                                 <span
                                                     className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                                         p.used
-                                                            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                                            : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                                                            ? 'bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30'
+                                                            : 'bg-amber-500/[0.15] text-amber-400 border border-amber-500/30'
                                                     }`}
                                                 >
                                                     {p.used ? 'Claimed' : 'Unclaimed'}
@@ -612,12 +612,12 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                                             <span
                                                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                                     isHealthy
-                                                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                                        ? 'bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30'
                                                         : isSuspended
-                                                        ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                                                        ? 'bg-rose-500/[0.15] text-rose-400 border border-rose-500/30'
                                                         : isExpired
-                                                        ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                                                        : 'bg-blue-500/15 text-blue-400 border border-blue-500/30'
+                                                        ? 'bg-amber-500/[0.15] text-amber-400 border border-amber-500/30'
+                                                        : 'bg-blue-500/[0.15] text-blue-400 border border-blue-500/30'
                                                 }`}
                                             >
                                                 {srv.status}
@@ -701,18 +701,18 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                                     {server_history.map(ev => {
                                         const badge = ev.status_badge || 'Event'
                                         return (
-                                            <tr key={ev.id} className='hover:bg-[#1a1c20]/60 transition'>
+                                            <tr key={ev.id} className='hover:bg-[#1a1c20]/[0.60] transition'>
                                                 <td className='py-3 px-4'>
                                                     <span
                                                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                                             badge === 'Deployed'
-                                                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                                                ? 'bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30'
                                                                 : badge === 'Deleted'
-                                                                ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                                                                ? 'bg-rose-500/[0.15] text-rose-400 border border-rose-500/30'
                                                                 : badge === 'Renewed'
-                                                                ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30'
+                                                                ? 'bg-blue-500/[0.15] text-blue-400 border border-blue-500/30'
                                                                 : badge === 'Suspended'
-                                                                ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                                                                ? 'bg-amber-500/[0.15] text-amber-400 border border-amber-500/30'
                                                                 : 'bg-gray-800 text-gray-300 border border-gray-700'
                                                         }`}
                                                     >
@@ -756,7 +756,7 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                             <p className='text-xs text-gray-400'>Tracked Discord messages, Nitro server boosts, and invite conversions.</p>
                         </div>
                         {discord?.discord_id ? (
-                            <span className='px-3 py-1 rounded-xl text-xs font-mono font-bold bg-[#5865F2]/10 text-[#5865F2] border border-[#5865F2]/20'>
+                            <span className='px-3 py-1 rounded-xl text-xs font-mono font-bold bg-[#5865F2]/[0.10] text-[#5865F2] border border-[#5865F2]/[0.20]'>
                                 Discord Snowflake: {discord.discord_id}
                             </span>
                         ) : (
@@ -975,12 +975,12 @@ const UserHistoryContainer = ({ userId: propUserId }: Props) => {
                                         <span
                                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                                 !txDetails.server.server_exists || txDetails.server.status === 'deleted'
-                                                    ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                                                    ? 'bg-rose-500/[0.15] text-rose-400 border border-rose-500/30'
                                                     : txDetails.server.status === 'suspended'
-                                                    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                                                    ? 'bg-amber-500/[0.15] text-amber-400 border border-amber-500/30'
                                                     : txDetails.server.status === 'expired'
-                                                    ? 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30'
-                                                    : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                                    ? 'bg-yellow-500/[0.15] text-yellow-400 border border-yellow-500/30'
+                                                    : 'bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30'
                                             }`}
                                         >
                                             {!txDetails.server.server_exists || txDetails.server.status === 'deleted' ? '🗑️ Deleted' : txDetails.server.status}

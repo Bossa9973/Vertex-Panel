@@ -308,7 +308,7 @@ export default function ClaimPublishModal({
                                         active
                                             ? 'bg-blue-600 text-white shadow-sm'
                                             : isDone
-                                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                                            ? 'bg-emerald-500/[0.15] text-emerald-300 border border-emerald-500/25'
                                             : 'text-neutral-500'
                                     }`}
                                 >
@@ -333,7 +333,7 @@ export default function ClaimPublishModal({
                                         ? 'border-emerald-500/60'
                                         : slugCheck && !slugCheck.available
                                         ? 'border-rose-500/60'
-                                        : 'border-white/15 focus-within:border-blue-500/70'
+                                        : 'border-white/[0.15] focus-within:border-blue-500/70'
                                 }`}
                             >
                                 <input
@@ -474,9 +474,9 @@ export default function ClaimPublishModal({
                                         key={idx}
                                         className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 font-medium ${
                                             done
-                                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                                ? 'border-emerald-500/40 bg-emerald-500/[0.15] text-emerald-300'
                                                 : current
-                                                ? 'border-blue-500/40 bg-blue-500/15 text-blue-300'
+                                                ? 'border-blue-500/40 bg-blue-500/[0.15] text-blue-300'
                                                 : 'border-white/10 bg-neutral-900/60 text-neutral-500'
                                         }`}
                                     >
@@ -584,7 +584,7 @@ export default function ClaimPublishModal({
                                         onClose()
                                         onOpenCustomDomain(liveSite)
                                     }}
-                                    className='inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-neutral-900 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-neutral-800'
+                                    className='inline-flex items-center gap-1.5 rounded-xl border border-white/[0.15] bg-neutral-900 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-neutral-800'
                                 >
                                     <Globe className='h-3.5 w-3.5 text-blue-400' />
                                     <span>Connect Custom Domain</span>

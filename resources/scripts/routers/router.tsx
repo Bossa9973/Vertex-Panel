@@ -4,15 +4,24 @@ import { lazyLoad } from '@/routers/helpers'
 import AuthenticatedRoutes from '@/routers/middleware/AuthenticatedRoutes'
 import GuestRoutes from '@/routers/middleware/GuestRoutes'
 import { ReactNode, lazy, useEffect } from 'react'
-import { Outlet, RouteObject, createBrowserRouter } from 'react-router-dom'
+import { Outlet, RouteObject, createBrowserRouter, useLocation } from 'react-router-dom'
 
 import { NotFound } from '@/components/elements/ScreenBlock'
 import NavigationBar from '@/components/elements/navigation/NavigationBar'
+import GlobalSnowfall from '@/components/elements/GlobalSnowfall'
 
 import NavigationBarProvider from '@/components/NavigationBarProvider'
 
 
 import GlobalBackground from '@/components/ui/GlobalBackground'
+
+const SNOWFALL_ROUTE_PATTERNS = [/^\/$/, /^\/dashboard\/?$/, /^\/rewards(?:\/|$)/, /^\/events(?:\/|$)/]
+
+const RouteSnowfall = () => {
+    const { pathname } = useLocation()
+    const shouldMount = SNOWFALL_ROUTE_PATTERNS.some(re => re.test(pathname))
+    return shouldMount ? <GlobalSnowfall /> : null
+}
 
 export type Route = {
     handle?: Handle
@@ -88,6 +97,7 @@ const router = createBrowserRouter([
                 <NavigationBarProvider>
                     <div className='bg-black relative min-h-screen text-slate-900 dark:text-stone-100 selection:bg-blue-500/30'>
                         <GlobalBackground />
+                        <RouteSnowfall />
                         <div className='relative z-50'>
                             <NavigationBar />
                         </div>

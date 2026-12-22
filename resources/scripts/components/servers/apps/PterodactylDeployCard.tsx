@@ -190,10 +190,10 @@ const PterodactylDeployCard = ({
                             className={cn(
                                 'w-11 h-11 rounded-xl border flex items-center justify-center shrink-0',
                                 isComplete
-                                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                                    ? 'bg-emerald-500/[0.15] border-emerald-500/[0.35] text-emerald-400'
                                     : isFailed
-                                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
-                                    : 'bg-blue-500/15 border-blue-500/35 text-blue-400'
+                                    ? 'bg-rose-500/[0.15] border-rose-500/[0.35] text-rose-400'
+                                    : 'bg-blue-500/[0.15] border-blue-500/[0.35] text-blue-400'
                             )}
                         >
                             <ServerStackIcon className='w-5 h-5' />
@@ -204,13 +204,13 @@ const PterodactylDeployCard = ({
                                     Pterodactyl Panel + Wings
                                 </h2>
                                 {isComplete && (
-                                    <span className='inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'>
+                                    <span className='inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/[0.15] text-emerald-400 border border-emerald-500/30'>
                                         <span className='w-1.5 h-1.5 rounded-full bg-emerald-400' />
                                         Active
                                     </span>
                                 )}
                                 {isActive && (
-                                    <span className='inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30'>
+                                    <span className='inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/[0.15] text-blue-300 border border-blue-500/30'>
                                         <ArrowPathIcon className='w-3 h-3 animate-spin' />
                                         {status === 'pending'
                                             ? 'Queued'
@@ -220,7 +220,7 @@ const PterodactylDeployCard = ({
                                     </span>
                                 )}
                                 {isFailed && (
-                                    <span className='inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30'>
+                                    <span className='inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/[0.15] text-rose-300 border border-rose-500/30'>
                                         <XCircleIcon className='w-3 h-3' />
                                         Failed
                                     </span>
@@ -365,7 +365,7 @@ const PterodactylDeployCard = ({
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className='rounded-2xl border border-rose-500/35 bg-neutral-900/90 p-5 space-y-4'
+                    className='rounded-2xl border border-rose-500/[0.35] bg-neutral-900/90 p-5 space-y-4'
                 >
                     <div className='flex flex-wrap items-center justify-between gap-2'>
                         <div className='flex items-center gap-2 text-rose-300 font-semibold text-sm'>
@@ -381,7 +381,7 @@ const PterodactylDeployCard = ({
                     </pre>
 
                     {resumeError && (
-                        <div className='flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/35 px-3.5 py-2.5 text-xs text-rose-200'>
+                        <div className='flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/[0.35] px-3.5 py-2.5 text-xs text-rose-200'>
                             <XCircleIcon className='w-4 h-4 text-rose-400 shrink-0 mt-0.5' />
                             <span>{resumeError}</span>
                         </div>

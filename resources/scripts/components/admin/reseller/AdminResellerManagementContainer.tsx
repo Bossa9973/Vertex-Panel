@@ -523,7 +523,7 @@ export default function AdminResellerManagementContainer() {
                                     >
                                         <div>
                                             <div className="flex items-center justify-between mb-2">
-                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/[0.15] text-cyan-300 border border-cyan-500/30">
                                                     {isShared ? 'Shared (Platform + Reseller)' : 'Reseller Wholesale Exclusive'}
                                                 </span>
                                                 <span className="text-[10px] text-slate-500 font-mono">#{plan.id}</span>

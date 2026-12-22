@@ -352,12 +352,14 @@ class RewardService
 
         $candidates = [];
         foreach ($wheelCfg['slices'] as $slice) {
-            if ($slice['rarity'] === $rarity) {
+            if ($slice['rarity'] === $rarity && (int) ($slice['weight_in_tier'] ?? 0) > 0) {
                 $candidates[] = array_merge($slice, ['slice_index' => $slice['index']]);
             }
         }
         foreach (($wheelCfg['tier_extras'][$rarity] ?? []) as $extra) {
-            $candidates[] = $extra;
+            if ((int) ($extra['weight_in_tier'] ?? 0) > 0) {
+                $candidates[] = $extra;
+            }
         }
 
         $chosen = $this->pickWeightedEntry($candidates, 'weight_in_tier');
@@ -1075,18 +1077,30 @@ class RewardService
 
         // Optional explicit component-type preview override for Admin Test Mode
         if ($prizeType && in_array($prizeType, ['bolts', 'vps_voucher', 'wheel_recharge', 'vps_nano_pass', 'vps_days'], true)) {
+            $wheelCfg = $this->resolveWheelConfig();
+            $findSliceIndex = function (string $key, int $fallback = 0) use ($wheelCfg): int {
+                foreach (($wheelCfg['slices'] ?? []) as $s) {
+                    if (($s['key'] ?? '') === $key) {
+                        return (int) ($s['index'] ?? $fallback);
+                    }
+                }
+                return $fallback;
+            };
+
             $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null];
             $mockLabel = '250 BOLTs';
             $mockRarity = $forcedRarity ?: 'epic';
             $mockBolts = 0.0;
             $mockSlice = 0;
+            $mockKey = 'preview_' . $prizeType;
 
             if ($prizeType === 'bolts') {
                 $mockRarity = $forcedRarity ?: 'mythic';
                 $mockBolts = $mockRarity === 'mythic' ? 8000.0 : ($mockRarity === 'legendary' ? 1000.0 : 250.0);
                 $mockLabel = number_format($mockBolts) . ' BOLTs';
                 $mockDelivery = ['kind' => 'bolts', 'amount' => $mockBolts];
-                $mockSlice = $mockRarity === 'mythic' ? 0 : ($mockRarity === 'legendary' ? 7 : 10);
+                $mockKey = $mockRarity === 'mythic' ? 'bolts_8000' : ($mockRarity === 'legendary' ? 'bolts_1000' : 'bolts_250');
+                $mockSlice = $findSliceIndex($mockKey, 0);
             } elseif ($prizeType === 'vps_voucher') {
                 $pct = $mode === 'wheel'
                     ? 15
@@ -1099,23 +1113,27 @@ class RewardService
                     'discount_percent' => $pct,
                     'expires_days' => $pct >= 25 ? 21 : 14,
                 ];
-                $mockSlice = 5;
+                $mockKey = $pct === 20 ? 'vps_voucher_20' : 'vps_voucher_15';
+                $mockSlice = $findSliceIndex($mockKey, 4);
             } elseif ($prizeType === 'wheel_recharge') {
                 $mockRarity = $forcedRarity ?: 'rare';
                 $mockLabel = 'Wheel Recharge Token';
                 $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'expires_days' => 14];
-                $mockSlice = 9;
+                $mockKey = 'wheel_recharge';
+                $mockSlice = $findSliceIndex($mockKey, 7);
             } elseif ($prizeType === 'vps_nano_pass') {
                 $mockRarity = $forcedRarity ?: 'legendary';
                 $mockLabel = 'Free VPS Nano Pass (1 Month)';
                 $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'bolt_value' => 1000, 'expires_days' => 30];
-                $mockSlice = 7;
+                $mockKey = 'vps_nano_pass';
+                $mockSlice = $findSliceIndex($mockKey, 6);
             } elseif ($prizeType === 'vps_days') {
                 $mockRarity = $forcedRarity ?: 'epic';
                 $days = in_array($mockRarity, ['epic', 'legendary', 'mythic'], true) ? 7 : 3;
                 $mockLabel = "+{$days} Free VPS Days";
                 $mockDelivery = ['kind' => 'inventory', 'inventory_id' => null, 'days' => $days, 'expires_days' => 30];
-                $mockSlice = 11;
+                $mockKey = 'vps_days_3';
+                $mockSlice = $findSliceIndex($mockKey, 15);
             }
 
             if ($mode === 'advent') {
@@ -1124,7 +1142,7 @@ class RewardService
                     'mode' => 'advent',
                     'day_number' => $dayNumber,
                     'is_recovery' => false,
-                    'prize_key' => 'preview_' . $prizeType,
+                    'prize_key' => $mockKey,
                     'prize_label' => $mockLabel,
                     'prize_type' => $prizeType,
                     'rarity' => $mockRarity,
@@ -1142,7 +1160,7 @@ class RewardService
                 'preview' => true,
                 'mode' => 'wheel',
                 'slice_index' => $mockSlice,
-                'prize_key' => 'preview_' . $prizeType,
+                'prize_key' => $mockKey,
                 'prize_label' => $mockLabel,
                 'display_label' => $mockLabel,
                 'prize_type' => $prizeType,
