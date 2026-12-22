@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import NumberFlow from '@number-flow/react'
@@ -73,6 +73,7 @@ export const Advent2027Container: React.FC = () => {
     const [status, setStatus] = useState<AdventStatusResponse | null>(null)
     const [loading, setLoading] = useState(true)
     const [openingDay, setOpeningDay] = useState<number | null>(null)
+    const openInFlightRef = useRef(false)
     const [recentlyOpened, setRecentlyOpened] = useState<{ day: number; rarity: RewardRarity } | null>(null)
     const [countdownTo2027, setCountdownTo2027] = useState(0)
     const [nextDropSec, setNextDropSec] = useState(0)
@@ -133,7 +134,7 @@ export const Advent2027Container: React.FC = () => {
     const toggleMute = () => setMuted(soundEngine.toggleMute())
 
     const handleVaultClick = async (day: AdventDay) => {
-        if (openingDay !== null) return
+        if (openingDay !== null || openInFlightRef.current) return
 
         // Admin Test Mode: allow opening ANY vault (even locked/missed/opened) with zero DB writes
         if (status?.is_admin && adminTestMode) {
@@ -149,6 +150,7 @@ export const Advent2027Container: React.FC = () => {
             return
         }
 
+        openInFlightRef.current = true
         setOpeningDay(day.day)
         try {
             const res = await http.post(`/api/client/events/2027/open/${day.day}`)
@@ -170,6 +172,7 @@ export const Advent2027Container: React.FC = () => {
                 color: 'red',
             })
         } finally {
+            openInFlightRef.current = false
             setOpeningDay(null)
         }
     }

@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react'
 import { useStoreState } from '@/state'
 import { getInitials } from '@/util/helpers'
 import { CpuChipIcon, ArrowLeftOnRectangleIcon, UserIcon } from '@heroicons/react/24/outline'
 import { BoltSvgIcon } from '@/components/elements/BoltSvgIcon'
 import { Avatar } from '@mantine/core'
+import NumberFlow from '@number-flow/react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 
@@ -21,29 +23,62 @@ const UserDropdown = ({ logout }: Props) => {
     const navigate = useNavigate()
     const { t: tAuth } = useTranslation('auth')
     const { t: tStrings } = useTranslation('strings')
+    const [boltsPulse, setBoltsPulse] = useState(false)
+
+    useEffect(() => {
+        let timer: number | null = null
+        const onPulse = () => {
+            setBoltsPulse(true)
+            if (timer) window.clearTimeout(timer)
+            timer = window.setTimeout(() => setBoltsPulse(false), 520)
+        }
+        window.addEventListener('vertex:bolts-pulse', onPulse)
+        return () => {
+            window.removeEventListener('vertex:bolts-pulse', onPulse)
+            if (timer) window.clearTimeout(timer)
+        }
+    }, [])
 
     const adminLabel = tStrings('admin_cp') && !tStrings('admin_cp').includes('admin_cp') ? tStrings('admin_cp') : 'Admin Control Panel'
     const signOutLabel = tAuth('sign_out') && !tAuth('sign_out').includes('sign_out') ? tAuth('sign_out') : 'Sign Out'
 
     if (!user) return null
 
+    const pulseClasses = boltsPulse
+        ? 'scale-110 ring-2 ring-blue-400 border-blue-400'
+        : 'scale-100'
+
     return (
         <div className='hidden sm:flex items-center space-x-3.5'>
             {/* BOLT Balance Badge — Blue Liquid Glass */}
             {hideBilling ? (
-                <div className='flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-950/80 via-blue-900/40 to-neutral-950/90 text-white font-bold text-xs border border-blue-500/40 shadow-md shadow-blue-950/50 backdrop-blur-md font-sans'>
+                <div
+                    data-bolts-counter='true'
+                    className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-950/80 via-blue-900/40 to-neutral-950/90 text-white font-bold text-xs border border-blue-500/40 shadow-md shadow-blue-950/50 backdrop-blur-md font-sans transition-transform duration-300 ${pulseClasses}`}
+                >
                     <BoltSvgIcon className='w-4 h-4 text-blue-400 shrink-0' />
-                    <span className='font-sans font-extrabold tracking-tight text-white'>{(user.credits ?? 0).toFixed(2)}</span>
+                    <span className='font-sans font-extrabold tracking-tight text-white tabular-nums'>
+                        <NumberFlow
+                            value={user.credits ?? 0}
+                            format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                        />
+                    </span>
                     <span className='text-[10px] font-extrabold text-blue-400 font-sans tracking-wide uppercase'>BOLTs</span>
                 </div>
             ) : (
                 <Link
                     to='/credits'
-                    className='flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-950/80 via-blue-900/40 to-neutral-950/90 hover:from-blue-900/90 hover:to-indigo-950/90 text-white font-bold text-xs transition-all border border-blue-500/40 hover:border-blue-400 shadow-md shadow-blue-950/50 backdrop-blur-md cursor-pointer active:scale-95 group font-sans'
+                    data-bolts-counter='true'
+                    className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-950/80 via-blue-900/40 to-neutral-950/90 hover:from-blue-900/90 hover:to-indigo-950/90 text-white font-bold text-xs transition-all duration-300 border border-blue-500/40 hover:border-blue-400 shadow-md shadow-blue-950/50 backdrop-blur-md cursor-pointer active:scale-95 group font-sans ${pulseClasses}`}
                     title='Click to top up account BOLTs'
                 >
                     <BoltSvgIcon className='w-4 h-4 text-blue-400 shrink-0 group-hover:scale-110 transition-transform' />
-                    <span className='font-sans font-extrabold tracking-tight text-white'>{(user.credits ?? 0).toFixed(2)}</span>
+                    <span className='font-sans font-extrabold tracking-tight text-white tabular-nums'>
+                        <NumberFlow
+                            value={user.credits ?? 0}
+                            format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                        />
+                    </span>
                     <span className='text-[10px] font-extrabold text-blue-400 font-sans tracking-wide uppercase'>BOLTs</span>
                 </Link>
             )}

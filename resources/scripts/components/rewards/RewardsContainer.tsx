@@ -38,6 +38,7 @@ import { RarityBurstOverlay } from './RarityBurstOverlay'
 import { preloadRewardShowcaseChunks, RewardDropShowcase } from './RewardDropShowcase'
 import { LootBagTab } from './LootBagTab'
 import { REWARDS_Z, useModalA11y } from './modalA11y'
+import { launchBoltsFlyChip } from './BoltsFlyChip'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
@@ -50,6 +51,7 @@ export const RewardsContainer: React.FC = () => {
     const wheelRef = useRef<WheelCanvas3DHandle | null>(null)
     const backdropPointerDownRef = useRef(false)
     const revealDialogRef = useRef<HTMLDivElement | null>(null)
+    const spinInFlightRef = useRef(false)
     const revealTitleId = useId()
 
     const [activeTab, setActiveTab] = useState<'wheel' | 'bag'>('wheel')
@@ -181,7 +183,7 @@ export const RewardsContainer: React.FC = () => {
     }
 
     const handleSpin = async () => {
-        if (isSpinning || !status) return
+        if (isSpinning || spinInFlightRef.current || !status) return
 
         // Admin Test Mode: unlimited read-only CSPRNG preview spins bypassing cooldown & Discord gate
         if (status.is_admin && adminTestMode) {
@@ -198,6 +200,7 @@ export const RewardsContainer: React.FC = () => {
             return
         }
 
+        spinInFlightRef.current = true
         try {
             preloadRewardShowcaseChunks()
             const res = await http.post('/api/client/rewards/wheel/spin')
@@ -218,6 +221,8 @@ export const RewardsContainer: React.FC = () => {
         } catch (err: any) {
             const msg = err?.response?.data?.message || 'Unable to spin right now.'
             notify({ title: 'Spin Unavailable', message: msg, color: 'red' })
+        } finally {
+            spinInFlightRef.current = false
         }
     }
 
@@ -307,9 +312,15 @@ export const RewardsContainer: React.FC = () => {
     }
 
     const closeReveal = useCallback(() => {
+        if (result && result.final_bolts > 0) {
+            launchBoltsFlyChip(
+                `+${Math.round(result.final_bolts).toLocaleString()} BOLTs`,
+                RARITY_META[result.rarity].color
+            )
+        }
         setResult(null)
         setBurstActive(false)
-    }, [])
+    }, [result])
 
     useModalA11y({
         open: Boolean(result),

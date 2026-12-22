@@ -14,11 +14,13 @@ export interface GiftRevealProps {
     color?: string;
     ribbonColor?: string;
     glowColor?: string;
-    size?: number;
+    size?: number | string;
     speed?: number;
     label?: string;
     shaking?: boolean;
-    /** 0..1 pressure charge level driving squash compression and lid seam light leak. */
+    /** Show radial SVG charge progress ring around the box when charging. */
+    showChargeRing?: boolean;
+    /** 0..1 pressure charge level driving --charge, squash compression, jitter, and lid seam light leak. */
     charge?: number;
     onOpen?: () => void;
     onClose?: () => void;
@@ -54,6 +56,7 @@ export function GiftReveal({
     speed = 1,
     label = 'Open',
     shaking = false,
+    showChargeRing = false,
     charge = 0,
     onOpen,
     onClose,
@@ -79,18 +82,50 @@ export function GiftReveal({
         else onClose?.();
     }, [trigger, isLocked, isOpen, isControlled, onOpenChange, onOpen, onClose]);
 
+    const resolvedSize = typeof size === 'number' ? `${size}px` : size;
+    const ringRadius = 112;
+    const ringCirc = 2 * Math.PI * ringRadius;
     const cssVars = {
-        '--gr-size': `${size}px`,
+        '--gr-size': resolvedSize,
         '--gr-color': color,
         '--gr-ribbon': ribbonColor,
         '--gr-glow': glowColor,
         '--gr-speed': Math.max(0.2, speed),
         '--gr-charge': clampedCharge.toFixed(3),
+        '--charge': clampedCharge.toFixed(3),
     } as React.CSSProperties;
 
     const innerVisual = (
         <>
             <div className='gr-aura' aria-hidden='true' />
+            {showChargeRing && !isOpen && (
+                <svg
+                    className='gr-charge-ring'
+                    viewBox='0 0 248 248'
+                    aria-hidden='true'
+                >
+                    <circle
+                        cx='124'
+                        cy='124'
+                        r={ringRadius}
+                        fill='none'
+                        stroke='rgba(255,255,255,0.10)'
+                        strokeWidth='4'
+                    />
+                    <circle
+                        cx='124'
+                        cy='124'
+                        r={ringRadius}
+                        fill='none'
+                        stroke={glowColor}
+                        strokeWidth='5'
+                        strokeLinecap='round'
+                        strokeDasharray={ringCirc}
+                        strokeDashoffset={ringCirc * (1 - clampedCharge)}
+                        transform='rotate(-90 124 124)'
+                    />
+                </svg>
+            )}
             <div className='gr-shadow' aria-hidden='true' />
             <div className='gr-beam' aria-hidden='true' />
             <div className='gr-sparks' aria-hidden='true'>

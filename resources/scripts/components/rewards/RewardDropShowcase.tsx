@@ -481,8 +481,10 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const [burningBusy, setBurningBusy] = useState(false)
     const [daysRedeemed, setDaysRedeemed] = useState(false)
     const [selectedServerId, setSelectedServerId] = useState<number>(servers[0]?.id ?? 0)
+    const [foilTilt, setFoilTilt] = useState({ rx: 0, ry: 0, px: 50, py: 50, hovering: false })
     const stageHostRef = useRef<HTMLDivElement>(null)
     const [stageWidth, setStageWidth] = useState(680)
+    const isFoilTier = rarity === 'legendary' || rarity === 'mythic'
 
     useEffect(() => {
         if (servers.length > 0 && !selectedServerId) {
@@ -490,10 +492,53 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
         }
     }, [servers, selectedServerId])
 
+    // 900ms tabular-nums BOLT count-up (extended 2.2s dramatic counter for Mythic 8,000)
     useEffect(() => {
-        const t = setTimeout(() => setDisplayBolts(Math.round(finalBolts)), 140)
-        return () => clearTimeout(t)
-    }, [finalBolts])
+        const target = Math.round(finalBolts)
+        if (target <= 0 || reduced) {
+            setDisplayBolts(target)
+            return
+        }
+        const duration = isMythic ? 2200 : 900
+        const t0 = performance.now()
+        let raf = 0
+        const step = (now: number) => {
+            if (document.hidden) {
+                setDisplayBolts(target)
+                return
+            }
+            const p = Math.min(1, (now - t0) / duration)
+            const eased = 1 - Math.pow(1 - p, 3)
+            setDisplayBolts(Math.round(target * eased))
+            if (p < 1) {
+                raf = requestAnimationFrame(step)
+            } else {
+                setDisplayBolts(target)
+            }
+        }
+        raf = requestAnimationFrame(step)
+        return () => cancelAnimationFrame(raf)
+    }, [finalBolts, isMythic, reduced])
+
+    const handleFoilPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isFoilTier || reduced) return
+        const rect = e.currentTarget.getBoundingClientRect()
+        if (!rect.width || !rect.height) return
+        const nx = (e.clientX - rect.left) / rect.width
+        const ny = (e.clientY - rect.top) / rect.height
+        setFoilTilt({
+            rx: (0.5 - ny) * 10,
+            ry: (nx - 0.5) * 10,
+            px: nx * 100,
+            py: ny * 100,
+            hovering: true,
+        })
+    }
+
+    const handleFoilPointerLeave = () => {
+        if (!isFoilTier) return
+        setFoilTilt({ rx: 0, ry: 0, px: 50, py: 50, hovering: false })
+    }
 
     useEffect(() => {
         const el = stageHostRef.current
@@ -618,6 +663,8 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     return (
         <motion.div
             ref={stageHostRef}
+            onPointerMove={isFoilTier ? handleFoilPointerMove : undefined}
+            onPointerLeave={isFoilTier ? handleFoilPointerLeave : undefined}
             initial={
                 reduced
                     ? { opacity: 0 }
@@ -625,14 +672,20 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                           opacity: 0,
                           y: fromGiftBox ? 64 : 26,
                           scale: fromGiftBox ? 0.82 : 0.92,
-                          rotateY: isHigh && isBoltsFamily ? -72 : 0,
+                          rotateY: isHigh ? -64 : -24,
                       }
             }
-            animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
+            animate={{
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                rotateY: isFoilTier && !reduced ? foilTilt.ry : 0,
+                rotateX: isFoilTier && !reduced ? foilTilt.rx : 0,
+            }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 240, damping: 23, mass: 0.9 }}
-            style={{ perspective: '1200px' }}
-            className='relative w-full max-w-[720px] mx-auto flex flex-col items-center'
+            style={{ perspective: '1200px', transformStyle: 'preserve-3d' }}
+            className='relative w-full max-w-[720px] mx-auto flex flex-col items-center overflow-visible'
         >
             {/* Soft Directional Ambient Halo */}
             <div
@@ -642,6 +695,37 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                     background: `radial-gradient(circle, ${meta.glow} 0%, transparent 66%)`,
                 }}
             />
+
+            {/* Single Shine Pass on Enter (runs once, transform/opacity only) */}
+            {!reduced && (
+                <div aria-hidden='true' className='pointer-events-none absolute inset-0 overflow-hidden rounded-3xl z-30'>
+                    <motion.div
+                        initial={{ x: '-130%', opacity: 0.85 }}
+                        animate={{ x: '230%', opacity: 0 }}
+                        transition={{ duration: 0.95, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className='absolute inset-y-0 w-1/3 -skew-x-12'
+                        style={{
+                            background:
+                                'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                        }}
+                    />
+                </div>
+            )}
+
+            {/* Legendary / Mythic Pointer-Tilt Specular Foil Sheen */}
+            {isFoilTier && !reduced && (
+                <div
+                    aria-hidden='true'
+                    className='pointer-events-none absolute inset-0 rounded-3xl z-20 transition-opacity duration-200'
+                    style={{
+                        opacity: foilTilt.hovering ? 0.55 : 0,
+                        background: isMythic
+                            ? `radial-gradient(circle at ${foilTilt.px}% ${foilTilt.py}%, rgba(255,255,255,0.38), rgba(251,191,36,0.22) 26%, rgba(244,63,94,0.16) 46%, transparent 72%)`
+                            : `radial-gradient(circle at ${foilTilt.px}% ${foilTilt.py}%, rgba(255,255,255,0.32), rgba(245,158,11,0.20) 32%, transparent 70%)`,
+                        mixBlendMode: 'screen',
+                    }}
+                />
+            )}
 
             {/* Single Clean Status Pill */}
             <div className='relative z-10 mb-3 flex items-center justify-center'>
