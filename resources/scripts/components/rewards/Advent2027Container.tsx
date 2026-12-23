@@ -19,6 +19,7 @@ import {
     Clock,
     Calendar,
     ExternalLink,
+    Package,
 } from 'lucide-react'
 import PageContentBlock from '@/components/elements/PageContentBlock'
 import DiscordSvgIcon from '@/components/elements/DiscordSvgIcon'
@@ -40,6 +41,8 @@ import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
 import { soundEngine } from './soundEngine'
 import { getPrizeIcon } from './prizeIcons'
 import { VaultUnboxingModal } from './VaultUnboxingModal'
+import { RecentDrops } from './RecentDrops'
+import { useSeasonalTheme } from './useSeasonalTheme'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
@@ -67,6 +70,7 @@ export const Advent2027Container: React.FC = () => {
     const { isHiddenFromCurrentUser } = usePageVisibility()
     const hideRewardsLink = isHiddenFromCurrentUser('rewards')
     const prefersReducedMotion = Boolean(useReducedMotion())
+    const { christmas } = useSeasonalTheme()
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
 
     const [status, setStatus] = useState<AdventStatusResponse | null>(null)
@@ -294,9 +298,12 @@ export const Advent2027Container: React.FC = () => {
 
     return (
         <PageContentBlock title='11 Days to 2027'>
-            <div className='font-sans space-y-6 pb-8'>
+            <div
+                data-season={christmas ? 'christmas' : undefined}
+                className='font-sans space-y-6 pb-8'
+            >
                 {/* Top Navigation Row */}
-                <div className='flex items-center justify-between gap-4'>
+                <div className='relative flex items-center justify-between gap-4 pb-3 border-b border-white/10'>
                     {!hideRewardsLink ? (
                         <Link
                             to='/rewards'
@@ -327,6 +334,9 @@ export const Advent2027Container: React.FC = () => {
                             <Volume2 className='w-4 h-4' aria-hidden='true' />
                         )}
                     </button>
+                    {christmas && (
+                        <div className='xmas-hairline absolute bottom-[-1px] left-0 right-0' aria-hidden='true' />
+                    )}
                 </div>
 
                 {/* Hero & Stats */}
@@ -362,9 +372,9 @@ export const Advent2027Container: React.FC = () => {
                         </div>
                     </div>
 
-                    {/* 4-Cell Stats Card with Dividers + 11-Segment Progress Bar Merged into Bottom Edge */}
+                    {/* Stats Card with Dividers + 11-Segment Progress Bar Merged into Bottom Edge */}
                     <div className='rounded-2xl border border-white/10 bg-neutral-900/60 overflow-hidden'>
-                        <dl className='grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]'>
+                        <dl className='grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]'>
                             <div className='p-4 sm:px-6 sm:py-4 space-y-2'>
                                 <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
                                     <Clock className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
@@ -379,7 +389,7 @@ export const Advent2027Container: React.FC = () => {
                                     <Calendar className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
                                     <span>Days to 2027</span>
                                 </dt>
-                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
+                                <dd className='text-xl sm:text-2xl font-semibold leading-8 text-foreground tabular-nums whitespace-nowrap'>
                                     {formatCountdown(countdownTo2027)}
                                 </dd>
                             </div>
@@ -399,6 +409,15 @@ export const Advent2027Container: React.FC = () => {
                                 </dt>
                                 <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
                                     <NumberFlow value={Math.round(status?.total_bolts_won ?? 0)} />
+                                </dd>
+                            </div>
+                            <div className='p-4 sm:px-6 sm:py-4 space-y-2 col-span-2 lg:col-span-1'>
+                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
+                                    <Package className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
+                                    <span>Items won</span>
+                                </dt>
+                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
+                                    {status?.items_won ?? 0}
                                 </dd>
                             </div>
                         </dl>
@@ -499,6 +518,7 @@ export const Advent2027Container: React.FC = () => {
                                 const hoverLiftClass = isInteractiveCard
                                     ? 'hover:-translate-y-0.5 motion-reduce:hover:translate-y-0'
                                     : ''
+                                const showChristmasDay5 = christmas && isChristmasDay && !isOpened
 
                                 return (
                                     <motion.div
@@ -511,10 +531,16 @@ export const Advent2027Container: React.FC = () => {
                                                     : undefined
                                         }
                                         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                                        className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-4 min-h-[176px] transition-[transform,border-color,background-color] duration-200 motion-reduce:transition-none ${cardStateClasses} ${hoverLiftClass} ${
+                                        className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-4 min-h-[176px] transition-[transform,border-color,background-color] duration-200 motion-reduce:transition-none ${cardStateClasses} ${
+                                            showChristmasDay5 ? 'xmas-day5-card' : ''
+                                        } ${hoverLiftClass} ${
                                             isPeak ? 'col-span-1 sm:col-span-2 lg:col-span-2' : ''
                                         }`}
                                     >
+                                        {/* Day 5 Christmas ribbon (2px red band with 6px gold center) */}
+                                        {showChristmasDay5 && (
+                                            <div className='xmas-day5-ribbon' aria-hidden='true' />
+                                        )}
                                         {/* Subtle Rare/Epic/Legendary/Mythic Light Sweep on Reveal */}
                                         {showRareSweep && !prefersReducedMotion && (
                                             <motion.div
@@ -546,9 +572,13 @@ export const Advent2027Container: React.FC = () => {
                                                     </span>
                                                 )}
                                                 {isChristmasDay && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
-                                                        Christmas
-                                                    </span>
+                                                    showChristmasDay5 ? (
+                                                        <span className='xmas-day5-label'>Christmas</span>
+                                                    ) : !isOpened ? (
+                                                        <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
+                                                            Christmas
+                                                        </span>
+                                                    ) : null
                                                 )}
                                                 {isSurge && (
                                                     <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/10 border border-blue-500/25 text-blue-300'>
@@ -772,11 +802,14 @@ export const Advent2027Container: React.FC = () => {
                     )}
                 </section>
 
-                {/* Boost Discord Banner */}
-                <aside
-                    role='status'
-                    className='rounded-2xl border border-white/10 border-l-2 border-l-blue-500 bg-neutral-900/60 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4'
-                >
+                {/* Secondary Area: Boost Banner + Loot Table (left) | Live Drops (right 320px on desktop) */}
+                <div className='grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start'>
+                    <div className='space-y-6 min-w-0'>
+                        {/* Boost Discord Banner */}
+                        <aside
+                            role='status'
+                            className='rounded-2xl border border-white/10 border-l-2 border-l-blue-500 bg-neutral-900/60 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4'
+                        >
                     <div className='flex items-start gap-3.5 min-w-0'>
                         <div className='w-10 h-10 rounded-xl bg-neutral-950/60 border border-white/10 flex items-center justify-center text-blue-400 shrink-0'>
                             <DiscordSvgIcon className='w-5 h-5 fill-current' />
@@ -953,6 +986,12 @@ export const Advent2027Container: React.FC = () => {
                         )}
                     </section>
                 )}
+                    </div>
+
+                    <aside className='rounded-2xl border border-white/10 bg-neutral-900/40 px-5 py-5'>
+                        <RecentDrops limit={6} compact />
+                    </aside>
+                </div>
 
                 {/* Collapsed Admin Dev Panel (Root admins only) */}
                 {status?.is_admin && (

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import { Sparkles } from 'lucide-react'
 import { AdventOpenResult, OwnedServer, RARITY_META, RewardRarity } from './types'
 import { soundEngine } from './soundEngine'
@@ -90,7 +90,6 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     onActivateFreeVps,
     onRedeemVpsDays,
 }) => {
-    const prefersReducedMotion = Boolean(useReducedMotion())
     const [phase, setPhase] = useState<UnboxPhase>('tension')
     const [charge, setCharge] = useState(0)
     const [boxOpen, setBoxOpen] = useState(false)
@@ -360,31 +359,22 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: prefersReducedMotion ? 0 : 0.25, ease: [0.23, 1, 0.32, 1] }}
-                    className='fixed inset-0 z-[95] bg-[#04060d]/[0.20] backdrop-blur-xl flex flex-col items-center justify-center p-4 overflow-y-auto'
+                    transition={{ duration: 0.22 }}
+                    className='fixed inset-0 z-[95] bg-[#03050a]/92 backdrop-blur-xl overflow-y-auto'
                     onClick={phase === 'revealed' ? () => onClose(false) : undefined}
                 >
-                    {/* Explicit dark edge vignette (keeps blurred page gently visible around edges) */}
-                    <div
-                        aria-hidden='true'
-                        className='pointer-events-none fixed inset-0'
-                        style={{
-                            background: 'radial-gradient(transparent 35%, rgba(0, 0, 0, 0.75) 100%)',
-                        }}
-                    />
-
-                    {/* Rarity Radial Glow Layer behind box & ticket */}
+                    {/* Radial Spotlight Stage */}
                     <motion.div
                         aria-hidden='true'
                         className='pointer-events-none fixed inset-0'
                         animate={{
                             background:
                                 phase === 'tension'
-                                    ? 'radial-gradient(circle at center, rgba(56,189,248,0.22) 0%, transparent 56%)'
-                                    : `radial-gradient(circle at center, ${meta.glow} 0%, transparent 54%)`,
-                            opacity: phase === 'tension' ? 0.75 : 0.62 + charge * 0.28,
+                                    ? 'radial-gradient(circle at center, rgba(56,189,248,0.16) 0%, rgba(3,5,10,0.86) 54%, rgba(2,4,8,0.98) 100%)'
+                                    : `radial-gradient(circle at center, ${meta.glow} 0%, rgba(3,5,10,0.78) 48%, rgba(2,4,8,0.97) 100%)`,
+                            opacity: phase === 'tension' ? 0.92 : 0.58 + charge * 0.28,
                         }}
-                        transition={{ duration: prefersReducedMotion ? 0 : 0.35 }}
+                        transition={{ duration: 0.35 }}
                     />
 
                     {/* Stage 2 & Stage 3 Impact Flashes */}
@@ -412,8 +402,13 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                                 : { x: 0, y: 0 }
                         }
                         transition={{ duration: 0.38 }}
-                        className='relative z-10 w-full max-w-3xl flex flex-col items-center justify-center my-auto min-h-[500px]'
-                        onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                        style={{ minHeight: '100dvh' }}
+                        className={
+                            cardMounted
+                                ? 'relative z-10 w-full flex flex-col items-center justify-center'
+                                : 'relative z-10 w-full max-w-3xl mx-auto flex flex-col items-center justify-center p-4'
+                        }
+                        onClick={phase === 'revealed' ? undefined : (e: React.MouseEvent) => e.stopPropagation()}
                     >
                         {/* LAYER 1: Optically Centered 3D GiftReveal Box with Pressure Squash & Smooth Full-Length Unwrap */}
                         {phase !== 'revealed' && (

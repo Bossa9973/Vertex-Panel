@@ -11,6 +11,203 @@
     --radius-l: 16px;
 }
 
+/* Reveal screen rhythm & viewport-safe scaling */
+.rr-reveal-stage {
+    --gap: clamp(16px, 3vh, 32px);
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap);
+    padding: clamp(24px, 6vh, 56px) 16px calc(max(32px, 6vh) + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+}
+
+.rr-ticket-slot {
+    max-height: min(46vh, 420px);
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.rr-ticket-slot--spinpass {
+    max-width: 460px;
+    height: min(46vh, 420px);
+}
+
+/* Keep the entire reveal column (eyebrow → ticket → summary → buttons → 3-row notes)
+   unclipped inside shorter laptops and mobile phones while preserving symmetric --gap. */
+@media (max-height: 860px) {
+    .rr-reveal-stage {
+        --gap: clamp(14px, 2.2vh, 22px);
+        padding: clamp(20px, 3vh, 32px) 16px calc(max(24px, 3.5vh) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .rr-ticket-slot--spinpass {
+        height: min(39vh, 320px);
+    }
+
+    .rr-ticket-slot {
+        max-height: min(39vh, 320px);
+    }
+}
+
+@media (max-height: 700px) {
+    .rr-reveal-stage {
+        --gap: 12px;
+        padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .rr-ticket-slot--spinpass {
+        height: min(35vh, 236px);
+    }
+
+    .rr-ticket-slot {
+        max-height: min(35vh, 236px);
+    }
+
+    .rr-notes-row {
+        padding: 8px 14px;
+    }
+}
+
+.rr-notes-box {
+    width: 100%;
+    max-width: 420px;
+    border-radius: var(--radius-m);
+    border: 1px solid var(--line);
+    background-color: var(--glass);
+    overflow: hidden;
+    position: relative;
+}
+
+.rr-notes-row {
+    padding: 10px 16px;
+}
+
+/* Live drops feed row entry animation (disabled on reduced motion) */
+@keyframes rr-drop-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.rr-drop-enter {
+    animation: rr-drop-in 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rr-drop-enter {
+        animation: none;
+    }
+}
+
+/* Seasonal Christmas Accent Layer (strictly scoped to data-season="christmas") */
+[data-season="christmas"] {
+    --xmas-green: #1F6B4E;
+    --xmas-green-ink: #8FD3B2;
+    --xmas-red: #B3263E;
+    --xmas-red-ink: #F2A3B0;
+    --xmas-gold: #EBCB6F;
+    --xmas-gradient: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(179, 38, 62, 0.4) 24%,
+        rgba(235, 203, 111, 0.6) 50%,
+        rgba(31, 107, 78, 0.4) 76%,
+        transparent 100%
+    );
+}
+
+[data-season="christmas"] .xmas-hairline {
+    height: 1px;
+    width: 100%;
+    background: var(--xmas-gradient);
+    pointer-events: none;
+}
+
+[data-season="christmas"] .xmas-panel-top {
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(
+        90deg,
+        rgba(179, 38, 62, 0.65) 0%,
+        rgba(235, 203, 111, 0.85) 50%,
+        rgba(31, 107, 78, 0.65) 100%
+    );
+    pointer-events: none;
+}
+
+[data-season="christmas"] .xmas-notes-ribbon {
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(
+        90deg,
+        rgba(179, 38, 62, 0.55) 0%,
+        rgba(235, 203, 111, 0.75) 50%,
+        rgba(31, 107, 78, 0.55) 100%
+    );
+    pointer-events: none;
+}
+
+[data-season="christmas"] .xmas-day5-card {
+    border-color: rgba(179, 38, 62, 0.4);
+}
+
+[data-season="christmas"] .xmas-day5-ribbon {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--xmas-red);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 12;
+}
+
+[data-season="christmas"] .xmas-day5-ribbon::after {
+    content: '';
+    width: 6px;
+    height: 2px;
+    background: var(--xmas-gold);
+}
+
+[data-season="christmas"] .xmas-day5-label {
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--xmas-red-ink);
+}
+
+[data-season="christmas"] .xmas-dot-gold {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--xmas-gold);
+    flex-shrink: 0;
+}
+
+[data-season="christmas"] .xmas-dot-green {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--xmas-green);
+    flex-shrink: 0;
+}
+
 /* Per-rarity accent tokens (--accent-ink >= 7:1 contrast on --accent) */
 .r-common {
     --accent: #D5DAE5;

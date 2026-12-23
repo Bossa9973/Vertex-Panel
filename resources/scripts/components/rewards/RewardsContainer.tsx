@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 
 import { Link } from 'react-router-dom'
 import { Popover } from '@headlessui/react'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
+import NumberFlow from '@number-flow/react'
 import {
     Volume2,
     VolumeX,
@@ -33,6 +34,8 @@ import { DEFAULT_WHEEL_SLICES, WheelCanvas3D, WheelCanvas3DHandle } from './Whee
 import { RarityBurstOverlay } from './RarityBurstOverlay'
 import { RewardDropShowcase } from './RewardDropShowcase'
 import { LootBagTab } from './LootBagTab'
+import { RecentDrops } from './RecentDrops'
+import { useSeasonalTheme } from './useSeasonalTheme'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
@@ -41,6 +44,7 @@ export const RewardsContainer: React.FC = () => {
     const { isHiddenFromCurrentUser } = usePageVisibility()
     const hideEventLink = isHiddenFromCurrentUser('event_2027')
     const prefersReducedMotion = useReducedMotion()
+    const { christmas } = useSeasonalTheme()
     const updateCredits = useStoreActions(actions => actions.user.updateCredits)
     const wheelRef = useRef<WheelCanvas3DHandle | null>(null)
     const backdropPointerDownRef = useRef(false)
@@ -339,6 +343,9 @@ export const RewardsContainer: React.FC = () => {
     )
     const pointerMeta = pointerSlice ? RARITY_META[pointerSlice.rarity] ?? RARITY_META.common : null
     const mythicCap = status?.mythic_bolts_cap ?? 8000
+    const wheelSpinsCount = Math.max(0, Number(status?.wheel_spins_count ?? 0))
+    const wheelTotalBoltsWon = Math.max(0, Number(status?.wheel_total_bolts_won ?? 0))
+    const wheelItemsWon = Math.max(0, Number(status?.wheel_items_won ?? 0))
     const oddsSummary = status?.odds_bps
         ? (['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as RewardRarity[])
               .filter(tier => typeof status.odds_bps[tier] === 'number')
@@ -352,6 +359,7 @@ export const RewardsContainer: React.FC = () => {
     return (
         <PageContentBlock title='Rewards & Daily Wheel'>
             <motion.div
+                data-season={christmas ? 'christmas' : undefined}
                 animate={
                     screenShake && !prefersReducedMotion
                         ? { x: [-7, 7, -5, 5, -2, 2, 0], y: [2, -2, 3, -1, 0] }
@@ -361,14 +369,14 @@ export const RewardsContainer: React.FC = () => {
                 className='space-y-8 pb-12 font-sans'
             >
                 {/* Header: Single row — underline tabs left, event link + audio toggle right */}
-                <div className='flex items-center justify-between gap-4 border-b border-white/10'>
-                    <div className='flex items-center gap-6' role='tablist' aria-label='Rewards sections'>
+                <div className='relative flex items-center justify-between gap-3 sm:gap-4 border-b border-white/10'>
+                    <div className='flex items-center gap-4 sm:gap-6 shrink-0' role='tablist' aria-label='Rewards sections'>
                         <button
                             type='button'
                             role='tab'
                             aria-selected={activeTab === 'wheel'}
                             onClick={() => setActiveTab('wheel')}
-                            className={`relative pb-3.5 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm ${
+                            className={`relative pb-3.5 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap bg-transparent border-t-0 border-x-0 px-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm ${
                                 activeTab === 'wheel'
                                     ? 'text-foreground border-b-2 border-foreground -mb-px'
                                     : 'text-accent-600 hover:text-neutral-300 border-b-2 border-transparent -mb-px'
@@ -388,7 +396,7 @@ export const RewardsContainer: React.FC = () => {
                             role='tab'
                             aria-selected={activeTab === 'bag'}
                             onClick={() => setActiveTab('bag')}
-                            className={`relative pb-3.5 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm ${
+                            className={`relative pb-3.5 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap bg-transparent border-t-0 border-x-0 px-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm ${
                                 activeTab === 'bag'
                                     ? 'text-foreground border-b-2 border-foreground -mb-px'
                                     : 'text-accent-600 hover:text-neutral-300 border-b-2 border-transparent -mb-px'
@@ -410,18 +418,20 @@ export const RewardsContainer: React.FC = () => {
                         </button>
                     </div>
 
-                    <div className='flex items-center gap-4 pb-3'>
+                    <div className='flex items-center gap-2.5 sm:gap-4 pb-3 shrink-0'>
                         {!hideEventLink && (
                             <Link
                                 to='/events/2027'
-                                className='inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-300 hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm'
+                                className='inline-flex items-center gap-1.5 text-[12px] sm:text-[13px] font-medium text-neutral-300 hover:text-foreground transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm'
                             >
+                                {christmas && <span className='xmas-dot-gold' aria-hidden='true' />}
                                 <Snowflake
                                     className='w-3.5 h-3.5 text-sky-400/90 shrink-0'
                                     strokeWidth={1.75}
                                     aria-hidden='true'
                                 />
-                                <span>11 Days to 2027</span>
+                                <span className='hidden sm:inline'>11 Days to 2027</span>
+                                <span className='sm:hidden'>2027 Event</span>
                                 <ArrowUpRight
                                     className='w-3.5 h-3.5 text-accent-600 shrink-0'
                                     strokeWidth={1.75}
@@ -434,7 +444,7 @@ export const RewardsContainer: React.FC = () => {
                             onClick={toggleMute}
                             title={muted ? 'Unmute SFX' : 'Mute SFX'}
                             aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-                            className='p-1.5 -mr-1.5 rounded-lg text-accent-600 hover:text-foreground transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
+                            className='p-1.5 -mr-1.5 rounded-lg bg-transparent border-0 text-accent-600 hover:text-foreground transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
                         >
                             {muted ? (
                                 <VolumeX className='w-4 h-4' strokeWidth={1.75} aria-hidden='true' />
@@ -443,6 +453,9 @@ export const RewardsContainer: React.FC = () => {
                             )}
                         </button>
                     </div>
+                    {christmas && (
+                        <div className='xmas-hairline absolute bottom-[-1px] left-0 right-0' aria-hidden='true' />
+                    )}
                 </div>
 
                 {activeTab === 'bag' ? (
@@ -581,11 +594,12 @@ export const RewardsContainer: React.FC = () => {
                             </div>
 
                             {/* Right: Single Quiet Side Panel (sole bordered surface) */}
-                            <aside className='rounded-2xl border border-white/10 bg-neutral-900/40 divide-y divide-white/10'>
+                            <aside className='rounded-2xl border border-white/10 bg-neutral-900/40 overflow-hidden divide-y divide-white/10'>
+                                {christmas && <div className='xmas-panel-top' aria-hidden='true' />}
                                 {/* a. Timer section */}
                                 <div className='px-6 py-5'>
                                     <div className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600'>
-                                        Next spin
+                                        {christmas ? 'Next spin \u00b7 Holiday event' : 'Next spin'}
                                     </div>
                                     <div className='mt-2'>
                                         {loadingStatus && !status ? (
@@ -639,7 +653,37 @@ export const RewardsContainer: React.FC = () => {
                                     </div>
                                 </div>
 
-                                {/* c. Boost section */}
+                                {/* c. Your winnings section (hidden when N = 0) */}
+                                {wheelSpinsCount > 0 && (
+                                    <div className='px-6 py-5'>
+                                        <div className='grid grid-cols-2 gap-4'>
+                                            <div>
+                                                <div className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600'>
+                                                    BOLTs won
+                                                </div>
+                                                <div className='mt-1.5 text-[28px] leading-none font-semibold font-sans tabular-nums text-foreground'>
+                                                    <NumberFlow value={Math.round(wheelTotalBoltsWon)} />
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600'>
+                                                    Items won
+                                                </div>
+                                                <div className='mt-1.5 text-[28px] leading-none font-semibold font-sans tabular-nums text-foreground'>
+                                                    {wheelItemsWon}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div
+                                            className='mt-2.5 text-[12px] tabular-nums'
+                                            style={{ color: 'var(--ink-3)' }}
+                                        >
+                                            From {wheelSpinsCount.toLocaleString()} {wheelSpinsCount === 1 ? 'spin' : 'spins'}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* d. Boost section */}
                                 <div className='px-6 py-5'>
                                     {booster?.is_blacklisted ? (
                                         <p className='flex items-start gap-2 text-[13px] leading-relaxed text-neutral-300'>
@@ -672,48 +716,9 @@ export const RewardsContainer: React.FC = () => {
                                     )}
                                 </div>
 
-                                {/* d. Recent drops section */}
+                                {/* e. Recent drops section */}
                                 <div className='px-6 py-5'>
-                                    <div className='flex items-center justify-between'>
-                                        <span className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600'>
-                                            Recent drops
-                                        </span>
-                                        <span className='inline-flex items-center gap-1.5 text-[11px] font-medium text-accent-600'>
-                                            <span
-                                                className='w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0'
-                                                aria-hidden='true'
-                                            />
-                                            <span>Live</span>
-                                        </span>
-                                    </div>
-
-                                    {(status?.recent_wins ?? []).length === 0 ? (
-                                        <p className='mt-3 text-[13px] text-accent-600'>
-                                            Drops appear here as people spin.
-                                        </p>
-                                    ) : (
-                                        <div className='mt-2.5'>
-                                            {(status?.recent_wins ?? []).slice(0, 5).map(w => {
-                                                const meta = RARITY_META[w.rarity] || RARITY_META.common
-                                                return (
-                                                    <div
-                                                        key={w.id}
-                                                        className='h-8 flex items-center justify-between gap-3 text-[13px]'
-                                                    >
-                                                        <span className='text-neutral-300 truncate'>{w.username}</span>
-                                                        <span className='inline-flex items-center gap-2 text-foreground tabular-nums shrink-0'>
-                                                            <span
-                                                                className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                                style={{ backgroundColor: meta.color }}
-                                                                aria-hidden='true'
-                                                            />
-                                                            <span>{w.prize_label}</span>
-                                                        </span>
-                                                    </div>
-                                                )
-                                            })}
-                                        </div>
-                                    )}
+                                    <RecentDrops limit={6} />
                                 </div>
                             </aside>
                         </div>
@@ -834,11 +839,12 @@ export const RewardsContainer: React.FC = () => {
             <AnimatePresence>
                 {result && (
                     <motion.div
+                        data-season={christmas ? 'christmas' : undefined}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: prefersReducedMotion ? 0.14 : 0.28, ease: [0.23, 1, 0.32, 1] }}
-                        className='fixed inset-0 z-[100] bg-[#04060d]/88 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto'
+                        className='fixed inset-0 z-[100] bg-[#04060d]/88 backdrop-blur-xl overflow-y-auto'
                         onPointerDown={(e: React.PointerEvent<HTMLDivElement>) => {
                             backdropPointerDownRef.current = e.target === e.currentTarget
                         }}
@@ -849,26 +855,24 @@ export const RewardsContainer: React.FC = () => {
                             backdropPointerDownRef.current = false
                         }}
                     >
-                        <div className='w-full max-w-3xl my-auto' onClick={e => e.stopPropagation()}>
-                            <RewardDropShowcase
-                                rarity={result.rarity}
-                                prizeLabel={result.prize_label}
-                                prizeType={result.prize_type}
-                                finalBolts={result.final_bolts}
-                                baseBolts={result.base_bolts}
-                                multiplierApplied={result.multiplier_applied}
-                                sourceTag='DAILY WHEEL'
-                                serial={`#W${result.spin_id ?? '99'}`}
-                                notice={result.token_notice}
-                                delivery={result.delivery}
-                                isPreview={Boolean(result.preview)}
-                                servers={inventory?.servers ?? []}
-                                onClose={() => closeReveal()}
-                                onBurnRecharge={handleBurnRecharge}
-                                onActivateFreeVps={handleActivateFreeVps}
-                                onRedeemVpsDays={handleRedeemVpsDays}
-                            />
-                        </div>
+                        <RewardDropShowcase
+                            rarity={result.rarity}
+                            prizeLabel={result.prize_label}
+                            prizeType={result.prize_type}
+                            finalBolts={result.final_bolts}
+                            baseBolts={result.base_bolts}
+                            multiplierApplied={result.multiplier_applied}
+                            sourceTag='DAILY WHEEL'
+                            serial={`#W${result.spin_id ?? '99'}`}
+                            notice={result.token_notice}
+                            delivery={result.delivery}
+                            isPreview={Boolean(result.preview)}
+                            servers={inventory?.servers ?? []}
+                            onClose={() => closeReveal()}
+                            onBurnRecharge={handleBurnRecharge}
+                            onActivateFreeVps={handleActivateFreeVps}
+                            onRedeemVpsDays={handleRedeemVpsDays}
+                        />
                     </motion.div>
                 )}
             </AnimatePresence>

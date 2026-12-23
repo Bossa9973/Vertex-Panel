@@ -1,10 +1,12 @@
 import { NotificationProps, showNotification } from '@mantine/notifications'
+import { resolveChristmasSeason } from '@/components/rewards/useSeasonalTheme'
 
 const useNotify = () => {
     return (props: Omit<NotificationProps, 'style'>) => {
         const isError = props.color === 'red'
         const isSuccess = props.color === 'green' || props.color === 'emerald'
-        const leftAccent = isError ? '#EF4444' : isSuccess ? '#10B981' : 'rgba(255, 255, 255, 0.10)'
+        const successColor = resolveChristmasSeason() ? '#1F6B4E' : '#10B981'
+        const leftAccent = isError ? '#EF4444' : isSuccess ? successColor : 'rgba(255, 255, 255, 0.10)'
 
         return showNotification({
             ...props,

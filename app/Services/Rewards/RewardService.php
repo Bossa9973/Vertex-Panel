@@ -10,6 +10,7 @@ use Convoy\Models\User;
 use Convoy\Models\UserBadge;
 use Convoy\Models\UserRewardInventory;
 use Convoy\Models\WheelSpin;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -369,6 +370,9 @@ class RewardService
             'max_doublable_bolts' => (int) (config('rewards.max_doublable_bolts') ?: 1000),
             'mythic_bolts_cap' => (int) (config('rewards.mythic_bolts_cap') ?: 8000),
             'recent_wins' => [],
+            'wheel_total_bolts_won' => 0.0,
+            'wheel_items_won' => 0,
+            'wheel_spins_count' => 0,
             'is_admin' => $isAdmin,
             'degraded' => true,
         ];
@@ -478,6 +482,8 @@ class RewardService
             Log::warning('[rewards] two_x_tokens lookup failed: ' . $e->getMessage());
         }
 
+        $wheelTotals = $this->getUserWheelTotals($user->id);
+
         return [
             'booster' => $booster,
             'cooldown' => $cooldown,
@@ -488,6 +494,9 @@ class RewardService
             'max_doublable_bolts' => (int) (config('rewards.max_doublable_bolts') ?: 1000),
             'mythic_bolts_cap' => (int) (config('rewards.mythic_bolts_cap') ?: 8000),
             'recent_wins' => $recentWins,
+            'wheel_total_bolts_won' => $wheelTotals['wheel_total_bolts_won'],
+            'wheel_items_won' => $wheelTotals['wheel_items_won'],
+            'wheel_spins_count' => $wheelTotals['wheel_spins_count'],
             'is_admin' => (bool) ($user->root_admin ?? false),
         ];
     }
@@ -722,6 +731,7 @@ class RewardService
 
         $days = [];
         $totalBoltsWon = 0.0;
+        $itemsWon = 0;
         $nextUnlockAt = null;
 
         for ($day = 1; $day <= $totalDays; $day++) {
@@ -734,6 +744,9 @@ class RewardService
             if ($claim) {
                 $state = 'opened';
                 $totalBoltsWon += (float) $claim->final_bolts;
+                if (!in_array((string) $claim->prize_type, ['bolts', 'lucky_crate'], true)) {
+                    $itemsWon++;
+                }
             } elseif ($now->lessThan($unlockAt)) {
                 $state = 'locked';
                 if ($nextUnlockAt === null) {
@@ -781,6 +794,7 @@ class RewardService
             'opened_count' => $claims->count(),
             'total_days' => $totalDays,
             'total_bolts_won' => (float) $totalBoltsWon,
+            'items_won' => (int) $itemsWon,
             'recoveries_used' => $recoveriesUsed,
             'max_recoveries' => $maxRecoveries,
             'can_use_recovery' => $canUseRecovery,
@@ -1445,6 +1459,149 @@ class RewardService
         } catch (\Throwable $e) {
             Log::warning('[rewards] Discord jackpot webhook failed: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Read-only per-user Daily Wheel aggregates (no fake monetary value for items).
+     */
+    protected function getUserWheelTotals(int $userId): array
+    {
+        try {
+            if (!Schema::hasTable('wheel_spins')) {
+                return [
+                    'wheel_total_bolts_won' => 0.0,
+                    'wheel_items_won' => 0,
+                    'wheel_spins_count' => 0,
+                ];
+            }
+
+            $base = WheelSpin::query()->where('user_id', $userId);
+            $spinsCount = (int) (clone $base)->count();
+            $boltsWon = $spinsCount > 0 ? (float) (clone $base)->sum('final_bolts') : 0.0;
+            $itemsWon = $spinsCount > 0
+                ? (int) (clone $base)->whereNotIn('prize_type', ['bolts', 'lucky_crate'])->count()
+                : 0;
+
+            return [
+                'wheel_total_bolts_won' => $boltsWon,
+                'wheel_items_won' => $itemsWon,
+                'wheel_spins_count' => $spinsCount,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] getUserWheelTotals failed: ' . $e->getMessage());
+            return [
+                'wheel_total_bolts_won' => 0.0,
+                'wheel_items_won' => 0,
+                'wheel_spins_count' => 0,
+            ];
+        }
+    }
+
+    /**
+     * Read-only global live drops feed across wheel_spins and advent_claims.
+     * Cached for 10s; strictly omits IPs, hashes, emails, Discord IDs, and metadata.
+     */
+    public function getLiveDropsFeed(int $limit = 20): array
+    {
+        $safeLimit = max(1, min(20, $limit));
+
+        return Cache::remember("rewards:live_feed:v1:{$safeLimit}", 10, function () use ($safeLimit) {
+            $items = [];
+
+            $formatIso = static function ($ts): string {
+                if ($ts instanceof \DateTimeInterface) {
+                    return Carbon::instance($ts)->utc()->toIso8601String();
+                }
+                if ($ts) {
+                    try {
+                        return Carbon::parse((string) $ts)->utc()->toIso8601String();
+                    } catch (\Throwable $e) {
+                        // fall through
+                    }
+                }
+                return Carbon::now('UTC')->toIso8601String();
+            };
+
+            try {
+                if (Schema::hasTable('wheel_spins')) {
+                    $spins = WheelSpin::query()
+                        ->select(['id', 'user_id', 'prize_label', 'prize_type', 'rarity', 'final_bolts', 'spun_at'])
+                        ->with('user:id,name')
+                        ->orderByDesc('spun_at')
+                        ->limit($safeLimit)
+                        ->get();
+
+                    foreach ($spins as $spin) {
+                        $isBoltPrize = in_array((string) $spin->prize_type, ['bolts', 'lucky_crate'], true)
+                            && (float) ($spin->final_bolts ?? 0) > 0;
+                        $at = $formatIso($spin->spun_at);
+
+                        $items[] = [
+                            'id' => 'wheel-' . $spin->id,
+                            'source' => 'wheel',
+                            'user' => $this->maskFeedName($spin->user?->name),
+                            'prize_label' => (string) ($spin->prize_label ?? 'Reward'),
+                            'rarity' => (string) ($spin->rarity ?? 'common'),
+                            'bolts' => $isBoltPrize ? (float) $spin->final_bolts : null,
+                            'at' => $at,
+                            '_sort' => Carbon::parse($at)->getTimestampMs(),
+                        ];
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('[rewards] live feed wheel_spins query failed: ' . $e->getMessage());
+            }
+
+            try {
+                if (Schema::hasTable('advent_claims')) {
+                    $claims = AdventClaim::query()
+                        ->select(['id', 'user_id', 'prize_label', 'prize_type', 'rarity', 'final_bolts', 'claimed_at'])
+                        ->with('user:id,name')
+                        ->orderByDesc('claimed_at')
+                        ->limit($safeLimit)
+                        ->get();
+
+                    foreach ($claims as $claim) {
+                        $isBoltPrize = in_array((string) $claim->prize_type, ['bolts', 'lucky_crate'], true)
+                            && (float) ($claim->final_bolts ?? 0) > 0;
+                        $at = $formatIso($claim->claimed_at);
+
+                        $items[] = [
+                            'id' => 'advent-' . $claim->id,
+                            'source' => 'advent',
+                            'user' => $this->maskFeedName($claim->user?->name),
+                            'prize_label' => (string) ($claim->prize_label ?? 'Reward'),
+                            'rarity' => (string) ($claim->rarity ?? 'common'),
+                            'bolts' => $isBoltPrize ? (float) $claim->final_bolts : null,
+                            'at' => $at,
+                            '_sort' => Carbon::parse($at)->getTimestampMs(),
+                        ];
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('[rewards] live feed advent_claims query failed: ' . $e->getMessage());
+            }
+
+            usort($items, static fn (array $a, array $b) => $b['_sort'] <=> $a['_sort']);
+            $sliced = array_slice($items, 0, $safeLimit);
+
+            return array_values(array_map(static function (array $row) {
+                unset($row['_sort']);
+                return $row;
+            }, $sliced));
+        });
+    }
+
+    /**
+     * Feed privacy mask: first 2 characters + "•••". Never uses email or Discord ID.
+     */
+    protected function maskFeedName(?string $name): string
+    {
+        $clean = trim((string) ($name ?? ''));
+        if ($clean === '') {
+            return 'Us•••';
+        }
+        return mb_substr($clean, 0, 2, 'UTF-8') . '•••';
     }
 
     protected function maskName(?string $name): string

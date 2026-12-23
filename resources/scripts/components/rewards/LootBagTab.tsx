@@ -7,6 +7,7 @@ import useNotify from '@/util/useNotify'
 import { InventoryItem, OwnedServer, RARITY_META, UserBadge } from './types'
 import { getPrizeIcon } from './prizeIcons'
 import { RewardDropShowcase } from './RewardDropShowcase'
+import { useSeasonalTheme } from './useSeasonalTheme'
 import './rewards-reveal.css'
 
 interface LootBagTabProps {
@@ -33,6 +34,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     onSwitchToWheel,
 }) => {
     const notify = useNotify()
+    const { christmas } = useSeasonalTheme()
     const [copiedCode, setCopiedCode] = useState<string | null>(null)
     const [activeItem, setActiveItem] = useState<InventoryItem | null>(null)
 
@@ -90,7 +92,10 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     }
 
     return (
-        <div className='rewards-reveal-root space-y-6 font-sans'>
+        <div
+            data-season={christmas ? 'christmas' : undefined}
+            className='rewards-reveal-root space-y-6 font-sans'
+        >
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
                 <div
@@ -218,6 +223,15 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                                 <span className='text-[11px] font-medium' style={{ color: 'var(--ink-3)' }}>
                                                     {item.source === 'advent_2027' ? '2027 Event' : 'Wheel'}
                                                 </span>
+                                                {christmas && item.source === 'advent_2027' && (
+                                                    <span
+                                                        className='inline-flex items-center gap-1.5 text-[11px] font-medium'
+                                                        style={{ color: 'var(--ink-2)' }}
+                                                    >
+                                                        <span className='xmas-dot-green' aria-hidden='true' />
+                                                        <span>Holiday</span>
+                                                    </span>
+                                                )}
                                             </div>
                                             <h4
                                                 className='text-[15px] font-semibold mt-1 truncate'
