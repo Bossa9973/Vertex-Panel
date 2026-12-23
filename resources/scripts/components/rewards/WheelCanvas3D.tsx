@@ -1,8 +1,7 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Lock } from 'lucide-react'
+import { Calendar, Coins, Gem, Gift, Lock, RefreshCw, Star, Ticket } from 'lucide-react'
 import { RARITY_META, RewardRarity, WheelSlice } from './types'
-import { PrizeSvgIcon } from './prizeIcons'
 import { soundEngine } from './soundEngine'
 
 export interface WheelCanvas3DHandle {
@@ -21,36 +20,32 @@ interface WheelCanvas3DProps {
 }
 
 /**
- * Resilient canonical 16-slice fallback matching config/rewards.php.
- * Spaced so no two adjacent wedges share a rarity and the Mythic Jackpot stands alone at index 0.
+ * Resilient canonical 12-slice fallback matching config/rewards.php.
  */
 export const DEFAULT_WHEEL_SLICES: WheelSlice[] = [
     { index: 0, key: 'bolts_8000', label: '8,000 BOLTs', short_label: '8K', type: 'bolts', rarity: 'mythic' },
     { index: 1, key: 'bolts_25', label: '25 BOLTs', short_label: '25', type: 'bolts', rarity: 'common' },
-    { index: 2, key: 'two_x_token', label: '2× Spin', short_label: '2×', type: 'two_x_token', rarity: 'rare' },
-    { index: 3, key: 'bolts_150', label: '150 BOLTs', short_label: '150', type: 'bolts', rarity: 'uncommon' },
-    { index: 4, key: 'vps_voucher_15', label: '-15% VPS', short_label: '-15%', type: 'vps_voucher', rarity: 'epic' },
-    { index: 5, key: 'bolts_50', label: '50 BOLTs', short_label: '50', type: 'bolts', rarity: 'common' },
-    { index: 6, key: 'vps_nano_pass', label: 'Free VPS Nano Pass', short_label: 'NANO', type: 'vps_nano_pass', rarity: 'legendary' },
-    { index: 7, key: 'wheel_recharge', label: 'Recharge', short_label: 'RESET', type: 'wheel_recharge', rarity: 'rare' },
-    { index: 8, key: 'lucky_crate_small', label: 'Crate', short_label: '50-300', type: 'lucky_crate', rarity: 'uncommon' },
-    { index: 9, key: 'bolts_75', label: '75 BOLTs', short_label: '75', type: 'bolts', rarity: 'common' },
-    { index: 10, key: 'site_slot_1', label: '+1 Extra Site Slot', short_label: '+1 SLOT', type: 'site_slot', rarity: 'epic' },
-    { index: 11, key: 'bolts_250', label: '250 BOLTs', short_label: '250', type: 'bolts', rarity: 'uncommon' },
-    { index: 12, key: 'bolts_1000', label: '1,000 BOLTs', short_label: '1K', type: 'bolts', rarity: 'legendary' },
-    { index: 13, key: 'bolts_100', label: '100 BOLTs', short_label: '100', type: 'bolts', rarity: 'common' },
-    { index: 14, key: 'vps_voucher_20', label: '-20% VPS Voucher', short_label: '-20%', type: 'vps_voucher', rarity: 'epic' },
-    { index: 15, key: 'vps_days_3', label: '+3 Days', short_label: '+3D', type: 'vps_days', rarity: 'rare' },
+    { index: 2, key: 'bolts_150', label: '150 BOLTs', short_label: '150', type: 'bolts', rarity: 'uncommon' },
+    { index: 3, key: 'two_x_token', label: '2× Spin', short_label: '2×', type: 'two_x_token', rarity: 'rare' },
+    { index: 4, key: 'bolts_50', label: '50 BOLTs', short_label: '50', type: 'bolts', rarity: 'common' },
+    { index: 5, key: 'vps_voucher_15', label: '-15% VPS', short_label: '-15%', type: 'vps_voucher', rarity: 'epic' },
+    { index: 6, key: 'lucky_crate_small', label: 'Crate', short_label: '50-300', type: 'lucky_crate', rarity: 'uncommon' },
+    { index: 7, key: 'bolts_1000', label: '1,000 BOLTs', short_label: '1K', type: 'bolts', rarity: 'legendary' },
+    { index: 8, key: 'bolts_75', label: '75 BOLTs', short_label: '75', type: 'bolts', rarity: 'common' },
+    { index: 9, key: 'wheel_recharge', label: 'Recharge', short_label: 'RESET', type: 'wheel_recharge', rarity: 'rare' },
+    { index: 10, key: 'bolts_250', label: '250 BOLTs', short_label: '250', type: 'bolts', rarity: 'uncommon' },
+    { index: 11, key: 'vps_days_3', label: '+3 Days', short_label: '+3D', type: 'vps_days', rarity: 'rare' },
 ]
 
 // Canonical Vertex "V" mark path from elements/Logo.tsx
 const VERTEX_LOGO_PATH =
     'm9.164 19.504 41.027-.035c5.563-.008 16.586-.36 21.66.191 2.993 4.883 8.012 16.746 10.778 22.567l25.086 53.34 8.629 18.25c1.562 3.351 4.015 9.035 5.773 12.07 8.57.164 18.934.62 27.29-.508 4.398-.598 9.769-15.317 11.566-19.258l13.425-29.246c1.942-4.184 3.895-9.008 6.036-13.023 6.039-.473 15.566-.145 21.918-.137l36.91.027c-7.653 16.188-14.82 32.664-22.446 48.785-1.152 2.778-4.566 10.387-6.207 12.653-4.093.492-11.168.261-15.445.246l-26.574-.114c-5.285-.019-14.778-1.41-17.598 3.782-2.734 5.031-5.066 10.754-7.36 16.054l-15.058 34.008c-1.765 3.95-5.816 13.711-7.887 17.035-1.425.133-2.878.18-4.308.172-9.137-.05-18.363.153-27.488-.074-3.106-5.809-5.79-12.16-8.48-18.2l-11.122-24.683-43.676-95.96c-1.547-3.368-16.988-37.067-16.968-37.65Zm0 0'
 
-// Desaturated quiet-luxury palette (radial gradients <= 8% delta, champagne gold jackpot only)
-const SLICE_JACKPOT_INK = '#1A1100'
-const CHAMPAGNE = '#EBCB6F'
-const COMMON_TICK_GRAY = '#94A3B8'
+// Strict 2-color flat palette + solid gold Jackpot
+const SLICE_CYAN_BLUE = '#2DA8FF'
+const SLICE_DEEP_NAVY = '#0A1A3F'
+const SLICE_JACKPOT_GOLD = '#F5C518'
+const RIM_BLUE = '#1E6FE0'
 
 function normalizeSlices(input?: WheelSlice[] | null): WheelSlice[] {
     if (!Array.isArray(input) || input.length === 0) {
@@ -87,18 +82,118 @@ const SliceIcon: React.FC<{
     rotateDeg: number
 }> = ({ slice, x, y, rotateDeg }) => {
     const isJackpot = slice.rarity === 'mythic'
+    const isBolt = slice.type === 'bolts' && !isJackpot
+    const iconSize = isJackpot ? 32 : isBolt ? 26 : 30
+    const offset = -iconSize / 2
+    const iconColor = isJackpot ? SLICE_DEEP_NAVY : isBolt ? SLICE_DEEP_NAVY : '#FFFFFF'
+
+    const renderGlyph = () => {
+        if (isJackpot) {
+            return (
+                <Star
+                    width={iconSize}
+                    height={iconSize}
+                    x={offset}
+                    y={offset}
+                    fill={iconColor}
+                    stroke={iconColor}
+                    strokeWidth={1.6}
+                />
+            )
+        }
+        switch (slice.type) {
+            case 'bolts':
+                return (
+                    <Coins
+                        width={iconSize}
+                        height={iconSize}
+                        x={offset}
+                        y={offset}
+                        stroke={iconColor}
+                        strokeWidth={2.2}
+                        fill='none'
+                    />
+                )
+            case 'lucky_crate':
+                return (
+                    <Gift
+                        width={iconSize}
+                        height={iconSize}
+                        x={offset}
+                        y={offset}
+                        stroke={iconColor}
+                        strokeWidth={2.3}
+                        fill='none'
+                    />
+                )
+            case 'vps_days':
+                return (
+                    <Calendar
+                        width={iconSize}
+                        height={iconSize}
+                        x={offset}
+                        y={offset}
+                        stroke={iconColor}
+                        strokeWidth={2.3}
+                        fill='none'
+                    />
+                )
+            case 'vps_voucher':
+                return (
+                    <Ticket
+                        width={iconSize}
+                        height={iconSize}
+                        x={offset}
+                        y={offset}
+                        stroke={iconColor}
+                        strokeWidth={2.3}
+                        fill='none'
+                    />
+                )
+            case 'two_x_token':
+                return (
+                    <Gem
+                        width={iconSize}
+                        height={iconSize}
+                        x={offset}
+                        y={offset}
+                        stroke={iconColor}
+                        strokeWidth={2.3}
+                        fill='none'
+                    />
+                )
+            case 'wheel_recharge':
+                return (
+                    <RefreshCw
+                        width={iconSize}
+                        height={iconSize}
+                        x={offset}
+                        y={offset}
+                        stroke={iconColor}
+                        strokeWidth={2.4}
+                        fill='none'
+                    />
+                )
+            default:
+                return (
+                    <Coins
+                        width={iconSize}
+                        height={iconSize}
+                        x={offset}
+                        y={offset}
+                        stroke={iconColor}
+                        strokeWidth={2.2}
+                        fill='none'
+                    />
+                )
+        }
+    }
+
     return (
-        <PrizeSvgIcon
-            prizeType={slice.type}
-            isJackpot={isJackpot}
-            x={x}
-            y={y}
-            rotateDeg={rotateDeg}
-            size={20}
-            strokeWidth={1.5}
-            plain={true}
-            color={isJackpot ? 'rgba(26, 17, 0, 0.78)' : 'rgba(255, 255, 255, 0.70)'}
-        />
+        <g transform={`translate(${x}, ${y}) rotate(${rotateDeg})`}>
+            {isBolt && <circle cx='0' cy='0' r='22' fill='#FFFFFF' />}
+            {renderGlyph()}
+        </g>
     )
 }
 
@@ -114,7 +209,6 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
         const pointerRef = useRef<HTMLDivElement | null>(null)
         const rafRef = useRef<number | null>(null)
         const handoffTimerRef = useRef<number | null>(null)
-        const visCleanupRef = useRef<(() => void) | null>(null)
 
         const [winSlice, setWinSlice] = useState<number | null>(null)
 
@@ -122,8 +216,6 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
             return () => {
                 if (rafRef.current) cancelAnimationFrame(rafRef.current)
                 if (handoffTimerRef.current) window.clearTimeout(handoffTimerRef.current)
-                visCleanupRef.current?.()
-                visCleanupRef.current = null
             }
         }, [])
 
@@ -134,14 +226,8 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                     return new Promise(resolve => {
                         if (rafRef.current) cancelAnimationFrame(rafRef.current)
                         if (handoffTimerRef.current) window.clearTimeout(handoffTimerRef.current)
-                        visCleanupRef.current?.()
-                        visCleanupRef.current = null
 
-                        const matchedPos = safeSlices.findIndex(s => s.index === sliceIndex)
-                        const clampedIdx =
-                            matchedPos >= 0
-                                ? matchedPos
-                                : ((Math.round(sliceIndex) % sliceCount) + sliceCount) % sliceCount
+                        const clampedIdx = ((Math.round(sliceIndex) % sliceCount) + sliceCount) % sliceCount
                         const targetSlice = safeSlices[clampedIdx] ?? safeSlices[0]
 
                         setWinSlice(null)
@@ -175,7 +261,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                         const jitter = (Math.random() - 0.5) * 2 * maxJitter
                         const fullTurns = isBigWin ? 7 : 6
                         const totalDelta = fullTurns * 360 + delta + jitter
-                        const overshootDeg = 2.2
+                        const overshootDeg = 2.5
 
                         const durationMs = isBigWin ? 5900 : 5200
                         const t0 = performance.now()
@@ -185,21 +271,16 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                         let flapVel = 0
 
                         const frame = (now: number) => {
-                            if (document.hidden) {
-                                rafRef.current = null
-                                return
-                            }
                             const dt = Math.min(0.032, Math.max(0.004, (now - lastNow) / 1000))
                             lastNow = now
 
                             const rawT = Math.min(1, (now - t0) / durationMs)
                             const power = isBigWin ? 4.3 : 3.95
                             const baseEased = 1 - Math.pow(1 - rawT, power)
-                            // Subtle damped overshoot-and-settle at the tail of the deceleration curve
                             let overshootOffset = 0
-                            if (rawT > 0.82 && rawT < 1) {
-                                const u = (rawT - 0.82) / 0.18
-                                overshootOffset = Math.sin(u * Math.PI) * Math.exp(-u * 1.4) * overshootDeg
+                            if (rawT > 0.78 && rawT < 1) {
+                                const u = (rawT - 0.78) / 0.22
+                                overshootOffset = Math.pow(Math.sin(u * Math.PI), 2) * overshootDeg
                             }
                             const rot = startRot + totalDelta * baseEased + overshootOffset
                             const prevRot = rotationRef.current
@@ -246,9 +327,6 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             if (rawT < 1) {
                                 rafRef.current = requestAnimationFrame(frame)
                             } else {
-                                rafRef.current = null
-                                visCleanupRef.current?.()
-                                visCleanupRef.current = null
                                 if (pointerRef.current) {
                                     pointerRef.current.style.transform = 'translateX(-50%) rotate(0deg)'
                                 }
@@ -262,23 +340,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             }
                         }
 
-                        const onVisChange = () => {
-                            if (document.hidden) {
-                                if (rafRef.current) {
-                                    cancelAnimationFrame(rafRef.current)
-                                    rafRef.current = null
-                                }
-                            } else if (!rafRef.current) {
-                                lastNow = performance.now()
-                                rafRef.current = requestAnimationFrame(frame)
-                            }
-                        }
-                        document.addEventListener('visibilitychange', onVisChange)
-                        visCleanupRef.current = () => document.removeEventListener('visibilitychange', onVisChange)
-
-                        if (!document.hidden) {
-                            rafRef.current = requestAnimationFrame(frame)
-                        }
+                        rafRef.current = requestAnimationFrame(frame)
                     })
                 },
             }),
@@ -288,21 +350,21 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
         const isHubDimmed = (!canSpin && !isSpinning) || isOffline
 
         return (
-            <div className='relative flex flex-col items-center justify-center pt-2 pb-1 select-none w-full'>
-                {/* Soft neutral spotlight (wheel reads as a physical object on a dark table) */}
+            <div className='relative flex flex-col items-center justify-center pt-5 pb-2 select-none w-full'>
+                {/* Soft radial spotlight behind wheel */}
                 <div
                     aria-hidden='true'
-                    className='pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] h-[360px] sm:w-[460px] sm:h-[460px] lg:w-[min(580px,70vh)] lg:h-[min(580px,70vh)] rounded-full z-0'
+                    className='pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] sm:w-[560px] sm:h-[560px] lg:w-[640px] lg:h-[640px] rounded-full z-0'
                     style={{
-                        background: 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0) 70%)',
+                        background: 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%)',
                     }}
                 />
 
-                {/* Wheel + Dark Metal Stand */}
-                <div className={`relative z-10 flex flex-col items-center ${isOffline ? 'brightness-[0.90]' : ''}`}>
-                    {/* Main Circular Wheel (320px mobile, min(520px, 62vh) desktop — fully above the fold) */}
-                    <div className='relative z-10 w-[320px] h-[320px] sm:w-[420px] sm:h-[420px] lg:w-[min(520px,62vh)] lg:h-[min(520px,62vh)] shrink-0 rounded-full'>
-                        {/* Layer 1A: Dark Anodized Metal Rim + Thin Champagne Ring + 16 Boundary Studs */}
+                {/* Wheel + Physical Stand (NO global opacity/desaturation filter on wheel) */}
+                <div className='relative z-10 flex flex-col items-center'>
+                    {/* Main Circular Wheel (min(520px, 62vh) on desktop, 320px on mobile) */}
+                    <div className='relative z-10 w-[320px] h-[320px] sm:w-[440px] sm:h-[440px] lg:w-[min(520px,62vh)] lg:h-[min(520px,62vh)] shrink-0 rounded-full'>
+                        {/* Layer 1A: Thick Saturated Glossy Blue Rim (~7% of wheel radius = 19px on r=260) */}
                         <svg
                             viewBox='0 0 520 520'
                             width='100%'
@@ -310,197 +372,114 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             className='absolute inset-0 block w-full h-full z-[1]'
                             aria-hidden='true'
                         >
-                            <defs>
-                                <linearGradient id='vtx-rim-metal' x1='12%' y1='8%' x2='88%' y2='92%'>
-                                    <stop offset='0%' stopColor='#2B3550' />
-                                    <stop offset='48%' stopColor='#1A2136' />
-                                    <stop offset='100%' stopColor='#151B2C' />
-                                </linearGradient>
-                                <radialGradient id='vtx-stud-metal' cx='32%' cy='30%' r='70%'>
-                                    <stop offset='0%' stopColor='#3B4666' />
-                                    <stop offset='100%' stopColor='#151B2C' />
-                                </radialGradient>
-                            </defs>
-                            {/* Outer anodized metal rim */}
-                            <circle cx='260' cy='260' r='258' fill='url(#vtx-rim-metal)' />
-                            {/* 1px top-left machined highlight */}
+                            <circle cx='260' cy='260' r='258' fill={RIM_BLUE} />
+                            {/* Thin light highlight on top-left edge */}
                             <path
-                                d='M 44 166 A 248 248 0 0 1 404 56'
+                                d='M 44 168 A 238 238 0 0 1 398 62'
                                 fill='none'
-                                stroke='rgba(255,255,255,0.18)'
-                                strokeWidth='1.2'
+                                stroke='#7CC4FF'
+                                strokeWidth='4'
                                 strokeLinecap='round'
                             />
-                            {/* Inner rim well & subtle inner shadow */}
-                            <circle cx='260' cy='260' r='239' fill='#0B1226' />
-                            <circle
-                                cx='260'
-                                cy='260'
-                                r='239.5'
-                                fill='none'
-                                stroke='rgba(0,0,0,0.55)'
-                                strokeWidth='2'
-                            />
-                            {/* Thin champagne inner ring (1.5px, #EBCB6F at 70%) */}
-                            <circle
-                                cx='260'
-                                cy='260'
-                                r='245.5'
-                                fill='none'
-                                stroke={CHAMPAGNE}
-                                strokeOpacity='0.70'
-                                strokeWidth='1.5'
-                            />
-                            {/* 16 dark metal studs aligned to wedge boundaries */}
-                            {safeSlices.map((_, idx) => {
-                                const boundaryDeg = idx * sliceDeg - 90 - sliceDeg / 2
-                                const rad = (boundaryDeg * Math.PI) / 180
-                                const sx = 260 + 245.5 * Math.cos(rad)
-                                const sy = 260 + 245.5 * Math.sin(rad)
-                                return (
-                                    <circle
-                                        key={`stud-${idx}`}
-                                        cx={sx.toFixed(2)}
-                                        cy={sy.toFixed(2)}
-                                        r='2.2'
-                                        fill='url(#vtx-stud-metal)'
-                                        stroke='rgba(255,255,255,0.22)'
-                                        strokeWidth='0.8'
-                                    />
-                                )
-                            })}
+                            {/* Crisp subtle inner rim edge */}
+                            <circle cx='260' cy='260' r='239' fill='#0A1A3F' />
                         </svg>
 
-                        {/* Layer 1B: GPU-Composited Rotating Segment Disc */}
+                        {/* Layer 1B: GPU-Composited Rotating Flat Segment Disc */}
                         <div
                             ref={wheelDiscRef}
                             className='absolute inset-0 z-[2] will-change-transform'
                             style={{ transformOrigin: '50% 50%', transform: 'rotate3d(0, 0, 1, 0deg)' }}
                         >
                             <svg viewBox='0 0 520 520' width='100%' height='100%' className='block w-full h-full'>
-                                <defs>
-                                    {/* Wedge A: #0B1226 center -> #0F1830 outer (<=8% delta) */}
-                                    <radialGradient id='vtx-wedge-a' cx='260' cy='260' r='238' gradientUnits='userSpaceOnUse'>
-                                        <stop offset='20%' stopColor='#0B1226' />
-                                        <stop offset='100%' stopColor='#0F1830' />
-                                    </radialGradient>
-                                    {/* Wedge B: #17327A center -> #1D3F8F outer (<=8% delta) */}
-                                    <radialGradient id='vtx-wedge-b' cx='260' cy='260' r='238' gradientUnits='userSpaceOnUse'>
-                                        <stop offset='20%' stopColor='#17327A' />
-                                        <stop offset='100%' stopColor='#1D3F8F' />
-                                    </radialGradient>
-                                    {/* Jackpot wedge: champagne gold #D9B24E -> #EBCB6F */}
-                                    <radialGradient id='vtx-wedge-jackpot' cx='260' cy='260' r='238' gradientUnits='userSpaceOnUse'>
-                                        <stop offset='20%' stopColor='#D9B24E' />
-                                        <stop offset='100%' stopColor='#EBCB6F' />
-                                    </radialGradient>
-                                </defs>
                                 {safeSlices.map((slice, idx) => {
                                     // Index 0 (8K Jackpot) centered at 12 o'clock (-90deg)
                                     const midDeg = idx * sliceDeg - 90
                                     const startDeg = midDeg - sliceDeg / 2
                                     const endDeg = midDeg + sliceDeg / 2
                                     const normMid = ((midDeg % 360) + 360) % 360
-                                    // Bottom half (0deg..180deg clockwise from 3 o'clock): flip 180deg so labels stay upright
-                                    const isBottomHalf = normMid > 0 && normMid < 180
-                                    // Tangential angle so label sits perpendicular to radius (upright at 12 o'clock)
-                                    const wedgeRot = midDeg + 90
+                                    // Flip left-half/bottom-left slices 180deg so labels are never upside down
+                                    const flipText = normMid > 90 && normMid < 270
 
                                     const isJackpot = slice.rarity === 'mythic'
-                                    const isEvenB = idx % 2 === 0
+                                    const isCyanBlue = idx % 2 === 0
                                     const isWin = winSlice === idx
                                     const hasWin = winSlice !== null
                                     const isDimmed = hasWin && !isWin
 
                                     const sliceFill = isJackpot
-                                        ? 'url(#vtx-wedge-jackpot)'
-                                        : isEvenB
-                                            ? 'url(#vtx-wedge-b)'
-                                            : 'url(#vtx-wedge-a)'
-
-                                    const rarityTickColor =
-                                        slice.rarity === 'common'
-                                            ? COMMON_TICK_GRAY
-                                            : RARITY_META[slice.rarity]?.color ?? COMMON_TICK_GRAY
+                                        ? SLICE_JACKPOT_GOLD
+                                        : isCyanBlue
+                                            ? SLICE_CYAN_BLUE
+                                            : SLICE_DEEP_NAVY
 
                                     const labelLen = slice.short_label.length
-                                    const isTextLabel = labelLen >= 4 && !/^\d+K?$/.test(slice.short_label)
-                                    const fontSize = isJackpot
-                                        ? 24
-                                        : isTextLabel
-                                            ? labelLen >= 6
-                                                ? 17
-                                                : 18
-                                            : 22.5
-                                    const textRadius = 192
-                                    const iconRadius = 148
+                                    const fontSize = isJackpot ? 24 : labelLen >= 6 ? 20 : labelLen >= 5 ? 20 : 22
+                                    const textRadius = 186
+                                    const iconRadius = 114
 
                                     return (
                                         <g
                                             key={`${slice.key}-${idx}`}
                                             style={{
-                                                opacity: isDimmed ? 0.8 : 1,
+                                                opacity: isDimmed ? 0.55 : 1,
                                                 transition: prefersReducedMotion ? 'none' : 'opacity 260ms ease',
                                             }}
                                         >
-                                            {/* Desaturated radial wedge fill + 1px white/10 hairline separator */}
+                                            {/* Solid flat slice fill, zero gradients/transparency */}
                                             <path
                                                 d={wedgePath(260, 260, 238, startDeg, endDeg)}
                                                 fill={sliceFill}
-                                                stroke='rgba(255,255,255,0.10)'
-                                                strokeWidth='1'
+                                                stroke={SLICE_DEEP_NAVY}
+                                                strokeWidth='1.5'
                                             />
 
-                                            {/* Winning segment: clean 1.5px white inner stroke, no fill flash */}
+                                            {/* Winning segment crisp highlight pulse */}
                                             {isWin && (
-                                                <path
-                                                    d={wedgePath(260, 260, 236.5, startDeg + 0.35, endDeg - 0.35)}
-                                                    fill='none'
+                                                <motion.path
+                                                    d={wedgePath(260, 260, 237, startDeg + 0.4, endDeg - 0.4)}
+                                                    fill='rgba(255,255,255,0.2)'
                                                     stroke='#FFFFFF'
-                                                    strokeWidth='1.5'
+                                                    strokeWidth='2.5'
+                                                    initial={{ opacity: 0.4 }}
+                                                    animate={
+                                                        prefersReducedMotion
+                                                            ? { opacity: 0.75 }
+                                                            : { opacity: [0.35, 1, 0.35] }
+                                                    }
+                                                    transition={{ repeat: Infinity, duration: 1.1, ease: 'easeInOut' }}
                                                 />
                                             )}
 
-                                            {/* Wedge content: 2x10px radial rarity tick, upright label, 20px stroke-1.5 icon */}
-                                            <g transform={`translate(260, 260) rotate(${wedgeRot})`}>
-                                                {/* 2px x 10px radial rarity tick on outer wedge edge */}
-                                                {!isJackpot && (
-                                                    <rect
-                                                        x='-1'
-                                                        y='-235'
-                                                        width='2'
-                                                        height='10'
-                                                        rx='1'
-                                                        fill={rarityTickColor}
-                                                    />
-                                                )}
+                                            {/* Icon toward center + Bold label at outer edge (no rarity dots) */}
+                                            <g transform={`translate(260, 260) rotate(${midDeg})`}>
+                                                <SliceIcon
+                                                    slice={slice}
+                                                    x={iconRadius}
+                                                    y={0}
+                                                    rotateDeg={flipText ? 180 : 0}
+                                                />
 
-                                                {/* Upright Geist 600 label at identical radial position (zero text shadow) */}
                                                 <text
-                                                    x='0'
-                                                    y={-textRadius}
-                                                    transform={isBottomHalf ? `rotate(180 0 ${-textRadius})` : undefined}
+                                                    x={textRadius}
+                                                    y='0.5'
+                                                    transform={flipText ? `rotate(180 ${textRadius} 0)` : undefined}
                                                     textAnchor='middle'
                                                     dominantBaseline='central'
-                                                    fill={isJackpot ? SLICE_JACKPOT_INK : 'rgba(255,255,255,0.94)'}
+                                                    fill={isJackpot ? SLICE_DEEP_NAVY : '#FFFFFF'}
                                                     fontSize={fontSize}
-                                                    fontWeight='600'
-                                                    letterSpacing={isTextLabel ? '0.02em' : '-0.02em'}
+                                                    fontWeight='800'
+                                                    letterSpacing={labelLen >= 5 ? '-0.02em' : '0.01em'}
                                                     style={{
-                                                        fontFamily: '"Geist", -apple-system, BlinkMacSystemFont, sans-serif',
+                                                        fontFamily: '"Geist", "DM Sans", ui-sans-serif, system-ui, sans-serif',
                                                         fontVariantNumeric: 'tabular-nums',
+                                                        filter: isJackpot
+                                                            ? 'none'
+                                                            : 'drop-shadow(0px 2px 0px rgba(5, 12, 28, 0.9))',
                                                     }}
                                                 >
                                                     {slice.short_label}
                                                 </text>
-
-                                                {/* 20px stroke-1.5 icon from prizeIcons (white at 70%, no circles/badges) */}
-                                                <SliceIcon
-                                                    slice={slice}
-                                                    x={0}
-                                                    y={-iconRadius}
-                                                    rotateDeg={isBottomHalf ? 180 : 0}
-                                                />
                                             </g>
                                         </g>
                                     )
@@ -508,7 +487,7 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             </svg>
                         </div>
 
-                        {/* Layer 1C: Flat Champagne Coin Center Hub (22% diameter) with Embossed "V" */}
+                        {/* Layer 1C: Bigger Solid Gold Coin Center Hub (~22% of wheel diameter = 114px) */}
                         <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center'>
                             <motion.button
                                 type='button'
@@ -536,44 +515,38 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                                         ? { repeat: Infinity, duration: 1.8, repeatDelay: 2.4, ease: 'easeInOut' }
                                         : { duration: 0.15 }
                                 }
-                                className={`pointer-events-auto relative w-[22%] h-[22%] min-w-[68px] min-h-[68px] rounded-full flex flex-col items-center justify-center border border-[#9E7B26] transition-[filter] duration-200 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[3px] ${
+                                className={`pointer-events-auto relative w-[72px] h-[72px] sm:w-[96px] sm:h-[96px] lg:w-[114px] lg:h-[114px] rounded-full flex flex-col items-center justify-center border-[3px] border-[#B8860B] transition-[filter] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A1A3F] ${
                                     canSpin && !isSpinning ? 'cursor-pointer' : 'cursor-not-allowed'
-                                } ${isHubDimmed ? 'brightness-[0.55]' : ''}`}
+                                } ${isHubDimmed ? 'brightness-[0.85]' : ''}`}
                                 style={{
-                                    background: 'radial-gradient(circle at 38% 32%, #EBCB6F 0%, #D2AA48 100%)',
-                                    boxShadow: '0 6px 16px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.35)',
+                                    backgroundColor: '#F5C518',
+                                    boxShadow:
+                                        '0 6px 18px rgba(0,0,0,0.45), inset 0 3px 0 rgba(255,235,140,0.85), inset 0 -3px 0 rgba(160,115,0,0.55)',
                                 }}
                             >
-                                {/* 1px darker engraved inner ring */}
+                                {/* Thin darker gold inner ring */}
                                 <span
                                     aria-hidden='true'
-                                    className='pointer-events-none absolute inset-[5px] rounded-full border'
-                                    style={{ borderColor: 'rgba(142, 109, 30, 0.7)' }}
+                                    className='pointer-events-none absolute inset-[6px] rounded-full border border-[#B8860B]'
                                 />
                                 {isHubDimmed ? (
-                                    <div
-                                        className='relative z-10 flex flex-col items-center gap-1'
-                                        style={{ color: 'rgba(59, 40, 0, 0.9)' }}
-                                    >
-                                        <Lock className='w-4 h-4' strokeWidth={1.75} aria-hidden='true' />
-                                        <span className='text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.14em]'>
+                                    <div className='relative z-10 flex flex-col items-center gap-0.5 text-[#3B2800]'>
+                                        <Lock className='w-5 h-5 sm:w-6 sm:h-6' aria-hidden='true' />
+                                        <span className='text-[9px] sm:text-[10px] font-extrabold uppercase tracking-[0.16em]'>
                                             {isOffline ? 'OFFLINE' : 'LOCKED'}
                                         </span>
                                     </div>
                                 ) : (
-                                    <div
-                                        className='relative z-10 flex flex-col items-center gap-0.5'
-                                        style={{ color: 'rgba(59, 40, 0, 0.85)' }}
-                                    >
+                                    <div className='relative z-10 flex flex-col items-center gap-0.5 text-[#3B2800]'>
                                         <svg
                                             viewBox='0 0 245.25 214.5'
-                                            className='w-6 h-5 sm:w-8 sm:h-7'
+                                            className='w-7 h-6 sm:w-9 sm:h-8'
                                             fill='currentColor'
                                             aria-hidden='true'
                                         >
                                             <path d={VERTEX_LOGO_PATH} />
                                         </svg>
-                                        <span className='text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] pl-[0.16em]'>
+                                        <span className='text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.18em] pl-[0.18em]'>
                                             {isSpinning ? '···' : twoXActive ? '2× SPIN' : 'SPIN'}
                                         </span>
                                     </div>
@@ -581,53 +554,53 @@ export const WheelCanvas3D = React.forwardRef<WheelCanvas3DHandle, WheelCanvas3D
                             </motion.button>
                         </div>
 
-                        {/* Layer 1D: Slim Champagne Pointer Overlapping Rim by 8px */}
+                        {/* Layer 1D: Bigger Bright Gold Pointer Overlapping Top Rim */}
                         <div
                             ref={pointerRef}
                             aria-hidden='true'
-                            className='pointer-events-none absolute -top-[14px] left-1/2 z-30'
+                            className='pointer-events-none absolute -top-[16px] left-1/2 z-30'
                             style={{
                                 transform: 'translateX(-50%) rotate(0deg)',
-                                transformOrigin: '50% 18%',
+                                transformOrigin: '50% 22%',
                             }}
                         >
                             <svg
-                                width='26'
-                                height='34'
-                                viewBox='0 0 26 34'
+                                width='48'
+                                height='46'
+                                viewBox='0 0 48 46'
                                 className='block overflow-visible'
-                                style={{ filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.55))' }}
+                                style={{ filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }}
                             >
-                                <path
-                                    d='M 13 31 L 3 5 A 3 3 0 0 1 6 1 L 20 1 A 3 3 0 0 1 23 5 Z'
-                                    fill={CHAMPAGNE}
-                                    stroke='rgba(255,255,255,0.45)'
-                                    strokeWidth='1'
+                                <polygon points='24,43 4,4 24,4' fill='#FFE066' />
+                                <polygon points='24,43 24,4 44,4' fill='#D9A10C' />
+                                <polygon
+                                    points='24,43 4,4 44,4'
+                                    fill='none'
+                                    stroke='#8C6200'
+                                    strokeWidth='1.5'
                                     strokeLinejoin='round'
                                 />
-                                <circle cx='13' cy='7' r='2' fill='#3B2800' fillOpacity='0.55' />
                             </svg>
                         </div>
                     </div>
 
-                    {/* Dark Metal Trapezoid Stand + 1px Top Highlight */}
+                    {/* Physical Blue Wheel Stand / Base */}
                     <svg
-                        viewBox='0 0 280 30'
-                        className='relative z-[5] -mt-4 w-[196px] sm:w-[236px] h-auto block'
+                        viewBox='0 0 280 38'
+                        className='relative z-[5] -mt-6 w-[220px] sm:w-[270px] h-auto block'
                         aria-hidden='true'
                     >
-                        <path d='M 64 0 L 216 0 L 236 20 L 44 20 Z' fill='#141A2B' />
-                        <rect x='26' y='19' width='228' height='9' rx='4.5' fill='#141A2B' stroke='rgba(255,255,255,0.10)' strokeWidth='1' />
-                        <line x1='34' y1='20' x2='246' y2='20' stroke='rgba(255,255,255,0.16)' strokeWidth='1' />
+                        <path d='M 46 0 L 234 0 L 252 24 L 28 24 Z' fill='#1455B8' />
+                        <rect x='14' y='22' width='252' height='12' rx='6' fill={RIM_BLUE} />
+                        <rect x='22' y='24' width='236' height='2' rx='1' fill='#7CC4FF' opacity='0.55' />
                     </svg>
 
-                    {/* Soft Elliptical Floor Shadow (opacity 0.45) */}
+                    {/* Small Clean Ellipse Shadow Under Stand Only */}
                     <div
                         aria-hidden='true'
-                        className='pointer-events-none relative z-0 -mt-1 w-[210px] sm:w-[250px] h-3 rounded-full'
+                        className='pointer-events-none relative z-0 -mt-1 w-[220px] sm:w-[270px] h-3 rounded-full'
                         style={{
-                            opacity: 0.45,
-                            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 72%)',
+                            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 75%)',
                         }}
                     />
                 </div>
