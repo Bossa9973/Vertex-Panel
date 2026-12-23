@@ -465,7 +465,7 @@ export const RewardsContainer: React.FC = () => {
                         {/* Main Asymmetric Grid: Wheel Hero + Fixed 360px Quiet Side Panel */}
                         <div className='grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-8 lg:gap-12 items-start'>
                             {/* Left: Wheel Hero directly on page background (no card) */}
-                            <div className='flex flex-col items-center justify-center'>
+                            <div className='flex flex-col items-center justify-center w-full justify-self-center'>
                                 <div className='w-full'>
                                     <WheelCanvas3D
                                         ref={wheelRef}
@@ -480,8 +480,8 @@ export const RewardsContainer: React.FC = () => {
                                     />
                                 </div>
 
-                                {/* Single Status Line (16px below wheel, centered, fixed 24px height) */}
-                                <div className='mt-4 h-6 flex items-center justify-center text-[13px] leading-6'>
+                                {/* Single Status Line (16px below wheel stand, centered, fixed 24px height) */}
+                                <div className='mt-0 h-6 flex items-center justify-center text-[13px] leading-6'>
                                     {pointerSlice && pointerMeta ? (
                                         <span className='inline-flex items-center gap-2 text-foreground font-medium'>
                                             <span
@@ -529,6 +529,54 @@ export const RewardsContainer: React.FC = () => {
                                             <span>Ready to spin</span>
                                         </span>
                                     )}
+                                </div>
+
+                                {/* How it works inline trigger + compact floating popover (24px below status line) */}
+                                <div className='mt-6 flex justify-center'>
+                                    <Popover className='relative'>
+                                        <Popover.Button className='inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-[13px] text-accent-600 hover:text-neutral-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm'>
+                                            <span>How it works</span>
+                                            <Info className='w-3.5 h-3.5 shrink-0' strokeWidth={1.75} aria-hidden='true' />
+                                        </Popover.Button>
+                                        <Popover.Panel className='absolute top-full left-1/2 -translate-x-1/2 mt-3 z-40 w-[300px] sm:w-[320px] rounded-xl border border-white/10 bg-neutral-950/95 backdrop-blur-md p-4 shadow-2xl text-left'>
+                                            <div className='space-y-1.5 text-[13px] leading-relaxed text-neutral-300'>
+                                                <p>Press Spin.</p>
+                                                <p>The server picks your prize.</p>
+                                                <p>BOLTs credit instantly; items go to your Loot Bag.</p>
+                                                <p>Come back when the timer ends.</p>
+                                            </div>
+                                            {oddsSummary.length > 0 && (
+                                                <div className='mt-3 pt-3 border-t border-white/10'>
+                                                    <div className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600 mb-2'>
+                                                        Odds
+                                                    </div>
+                                                    <div className='grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] tabular-nums'>
+                                                        {oddsSummary.map(item => (
+                                                            <div
+                                                                key={item.tier}
+                                                                className='flex items-center justify-between gap-2'
+                                                            >
+                                                                <span className='inline-flex items-center gap-1.5 text-neutral-300'>
+                                                                    <span
+                                                                        className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                                        style={{
+                                                                            backgroundColor:
+                                                                                item.tier === 'mythic'
+                                                                                    ? '#E5BE66'
+                                                                                    : RARITY_META[item.tier].color,
+                                                                        }}
+                                                                        aria-hidden='true'
+                                                                    />
+                                                                    <span>{item.label}</span>
+                                                                </span>
+                                                                <span className='text-foreground'>{item.pct}%</span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </Popover.Panel>
+                                    </Popover>
                                 </div>
                             </div>
 
@@ -668,54 +716,6 @@ export const RewardsContainer: React.FC = () => {
                                     )}
                                 </div>
                             </aside>
-                        </div>
-
-                        {/* How it works inline trigger + compact floating popover (closed by default) */}
-                        <div className='flex justify-center pt-4'>
-                            <Popover className='relative'>
-                                <Popover.Button className='inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-[13px] text-accent-600 hover:text-neutral-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm'>
-                                    <span>How it works</span>
-                                    <Info className='w-3.5 h-3.5 shrink-0' strokeWidth={1.75} aria-hidden='true' />
-                                </Popover.Button>
-                                <Popover.Panel className='absolute bottom-full left-1/2 -translate-x-1/2 mb-3 z-40 w-[300px] sm:w-[320px] rounded-xl border border-white/10 bg-neutral-950/95 backdrop-blur-md p-4 shadow-2xl text-left'>
-                                    <div className='space-y-1.5 text-[13px] leading-relaxed text-neutral-300'>
-                                        <p>Press Spin.</p>
-                                        <p>The server picks your prize.</p>
-                                        <p>BOLTs credit instantly; items go to your Loot Bag.</p>
-                                        <p>Come back when the timer ends.</p>
-                                    </div>
-                                    {oddsSummary.length > 0 && (
-                                        <div className='mt-3 pt-3 border-t border-white/10'>
-                                            <div className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600 mb-2'>
-                                                Odds
-                                            </div>
-                                            <div className='grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] tabular-nums'>
-                                                {oddsSummary.map(item => (
-                                                    <div
-                                                        key={item.tier}
-                                                        className='flex items-center justify-between gap-2'
-                                                    >
-                                                        <span className='inline-flex items-center gap-1.5 text-neutral-300'>
-                                                            <span
-                                                                className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                                style={{
-                                                                    backgroundColor:
-                                                                        item.tier === 'mythic'
-                                                                            ? '#E5BE66'
-                                                                            : RARITY_META[item.tier].color,
-                                                                }}
-                                                                aria-hidden='true'
-                                                            />
-                                                            <span>{item.label}</span>
-                                                        </span>
-                                                        <span className='text-foreground'>{item.pct}%</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </Popover.Panel>
-                            </Popover>
                         </div>
 
                         {/* Admin Test Mode: collapsed disclosure at bottom, not a visible card */}
