@@ -32,6 +32,7 @@ Route::prefix('/earn')->middleware('page.visible:earn')->group(function () {
 Route::prefix('/rewards')->group(function () {
     Route::get('/wheel/status', [Client\RewardsController::class, 'wheelStatus'])->middleware('page.visible:rewards');
     Route::post('/wheel/spin', [Client\RewardsController::class, 'spinWheel'])->middleware(['page.visible:rewards', 'throttle:12,1']);
+    Route::get('/feed', [Client\RewardsController::class, 'feed'])->middleware(['page.visible:rewards,event_2027', 'throttle:30,1']);
     Route::get('/inventory', [Client\RewardsController::class, 'inventory'])->middleware('page.visible:rewards,event_2027');
     Route::post('/inventory/{id}/redeem', [Client\RewardsController::class, 'redeemItem'])->middleware(['page.visible:rewards,event_2027', 'throttle:20,1']);
     Route::post('/admin/preview', [Client\RewardsController::class, 'adminPreview'])->middleware('page.visible:rewards,event_2027');

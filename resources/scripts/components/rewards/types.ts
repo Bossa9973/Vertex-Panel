@@ -39,6 +39,16 @@ export interface RecentWin {
     spun_at: string
 }
 
+export interface FeedDrop {
+    id: string
+    source: 'wheel' | 'advent'
+    user: string
+    prize_label: string
+    rarity: RewardRarity
+    bolts: number | null
+    at: string
+}
+
 export interface WheelStatusResponse {
     booster: BoosterContext
     cooldown: CooldownState
@@ -49,6 +59,9 @@ export interface WheelStatusResponse {
     max_doublable_bolts: number
     mythic_bolts_cap: number
     recent_wins: RecentWin[]
+    wheel_total_bolts_won?: number
+    wheel_items_won?: number
+    wheel_spins_count?: number
     is_admin: boolean
 }
 
@@ -162,6 +175,7 @@ export interface AdventStatusResponse {
     opened_count: number
     total_days: number
     total_bolts_won: number
+    items_won?: number
     recoveries_used: number
     max_recoveries: number
     can_use_recovery: boolean

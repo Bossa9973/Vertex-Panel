@@ -53,6 +53,23 @@ class RewardsController extends ApiController
         ]);
     }
 
+    public function feed(Request $request): JsonResponse
+    {
+        try {
+            return response()->json([
+                'success' => true,
+                'data' => $this->rewards->getLiveDropsFeed(20),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('[rewards] feed failed: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => true,
+                'data' => [],
+            ]);
+        }
+    }
+
     public function inventory(Request $request): JsonResponse
     {
         return response()->json([
