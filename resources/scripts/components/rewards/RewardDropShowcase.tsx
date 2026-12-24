@@ -23,9 +23,25 @@ import {
 } from '@/components/ui/admit-one-ticket'
 import { BurnConfirm } from '@/components/ui/burn-confirm'
 import { TearableShaderTicket, type TearableShaderTicketTheme } from './TearableShaderTicket'
-import { OwnedServer, PrizeDeliveryInfo, RARITY_META, RewardRarity } from './types'
+import { OwnedServer, PrizeDeliveryInfo, RARITY_META, RewardRarity, formatBolts } from './types'
 import { soundEngine } from './soundEngine'
+import Button from '@/components/elements/Button'
+import { useSeasonalTheme, mixWithXmasGold } from './useSeasonalTheme'
+import StringLights from './christmas/StringLights'
+import GoldBow from './christmas/GoldBow'
+import './christmas.css'
 import './rewards-reveal.css'
+
+const REVEAL_BOKEH = [
+    { top: '8%', left: '10%', size: 96, color: 'rgba(235, 203, 111, 0.14)' },
+    { top: '16%', right: '12%', size: 120, color: 'rgba(255, 217, 138, 0.12)' },
+    { top: '42%', left: '4%', size: 84, color: 'rgba(245, 248, 255, 0.11)' },
+    { top: '58%', right: '6%', size: 110, color: 'rgba(235, 203, 111, 0.15)' },
+    { bottom: '18%', left: '16%', size: 72, color: 'rgba(245, 248, 255, 0.13)' },
+    { bottom: '12%', right: '18%', size: 92, color: 'rgba(255, 217, 138, 0.16)' },
+    { top: '28%', left: '26%', size: 58, color: 'rgba(235, 203, 111, 0.10)' },
+    { bottom: '32%', right: '26%', size: 68, color: 'rgba(245, 248, 255, 0.12)' },
+] as const
 
 export const VERTEX_LOGO_PATH =
     'm9.164 19.504 41.027-.035c5.563-.008 16.586-.36 21.66.191 2.993 4.883 8.012 16.746 10.778 22.567l25.086 53.34 8.629 18.25c1.562 3.351 4.015 9.035 5.773 12.07 8.57.164 18.934.62 27.29-.508 4.398-.598 9.769-15.317 11.566-19.258l13.425-29.246c1.942-4.184 3.895-9.008 6.036-13.023 6.039-.473 15.566-.145 21.918-.137l36.91.027c-7.653 16.188-14.82 32.664-22.446 48.785-1.152 2.778-4.566 10.387-6.207 12.653-4.093.492-11.168.261-15.445.246l-26.574-.114c-5.285-.019-14.778-1.41-17.598 3.782-2.734 5.031-5.066 10.754-7.36 16.054l-15.058 34.008c-1.765 3.95-5.816 13.711-7.887 17.035-1.425.133-2.878.18-4.308.172-9.137-.05-18.363.153-27.488-.074-3.106-5.809-5.79-12.16-8.48-18.2l-11.122-24.683-43.676-95.96c-1.547-3.368-16.988-37.067-16.968-37.65Zm0 0'
@@ -441,7 +457,11 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     onRedeemVpsDays,
 }) => {
     const reduced = Boolean(useReducedMotion())
+    const isChristmas = useSeasonalTheme()
     const meta = RARITY_META[rarity]
+    const effectiveGlow = isChristmas ? mixWithXmasGold(meta.glow, 0.25) : meta.glow
+    const primaryBtnVariant = isChristmas ? 'festive' : 'primary'
+    const secondaryBtnVariant = isChristmas ? 'festive-secondary' : 'secondary'
     const isHigh = rarity === 'epic' || rarity === 'legendary' || rarity === 'mythic'
     const isMythic = rarity === 'mythic'
 
@@ -511,12 +531,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                 { label: 'STATUS', value: 'ACTIVE NOW' },
             ]
         }
-        const shortSource = sourceTag.replace(/\s*·\s*2027/i, '').trim()
+        const shortSource = /wheel/i.test(sourceTag)
+            ? 'DAILY'
+            : sourceTag.replace(/\s*·\s*2027/i, '').replace(/\s+RECOVERY/i, '').trim().toUpperCase()
         const shortTier = isMythic ? 'MYTHIC' : meta.label.toUpperCase()
         return [
             {
                 label: 'REWARD',
-                value: finalBolts > 0 ? `+${Math.round(finalBolts).toLocaleString()} BOLTs` : prizeLabel.toUpperCase(),
+                value: finalBolts > 0 ? `+${formatBolts(Math.round(finalBolts))} BOLTs` : prizeLabel.toUpperCase(),
             },
             {
                 label: 'TIER',
@@ -524,7 +546,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
             },
             {
                 label: 'STATUS',
-                value: multiplierApplied > 1 ? `${multiplierApplied}× BOOSTED` : 'WALLET CREDITED',
+                value: 'CREDITED',
             },
         ]
     }, [prizeType, finalBolts, prizeLabel, meta.label, isMythic, sourceTag, multiplierApplied])
@@ -576,9 +598,18 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
     const quietMetaFooter =
         normalizedNotice || badgeAwarded || isPreview ? (
             <div
-                className='mt-6 w-full max-w-[420px] rounded-[12px] border divide-y divide-white/10 text-left backdrop-blur-[12px]'
+                className='relative mt-6 w-full max-w-[420px] rounded-[12px] border divide-y divide-white/10 text-left backdrop-blur-[12px]'
                 style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--line)' }}
             >
+                {isChristmas && (
+                    <div aria-hidden='true' className='relative w-full'>
+                        <div className='xmas-ribbon-band w-full rounded-t-[11px]' />
+                        <GoldBow
+                            size={28}
+                            className='absolute left-1/2 -top-3.5 -translate-x-1/2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]'
+                        />
+                    </div>
+                )}
                 {normalizedNotice && (
                     <div className='px-4 py-3 flex items-center gap-2.5 text-[13px]' style={{ color: 'var(--ink-2)' }}>
                         <ShieldCheckIcon className='w-3.5 h-3.5 shrink-0' strokeWidth={1.5} style={{ color: 'var(--ink-3)' }} />
@@ -624,35 +655,68 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 240, damping: 23, mass: 0.9 }}
             style={{ perspective: '1200px' }}
+            data-season={isChristmas ? 'christmas' : undefined}
             className={`rewards-reveal-root r-${rarity} font-sans relative w-full max-w-[720px] mx-auto px-4 sm:px-0 flex flex-col items-center`}
         >
+            {/* Static warm gold & white bokeh circles when Christmas theme is active */}
+            {isChristmas && (
+                <div aria-hidden='true' className='pointer-events-none absolute -inset-24 overflow-hidden z-0'>
+                    {REVEAL_BOKEH.map((b, i) => (
+                        <span
+                            key={i}
+                            className='absolute rounded-full blur-2xl'
+                            style={{
+                                top: 'top' in b ? b.top : undefined,
+                                bottom: 'bottom' in b ? b.bottom : undefined,
+                                left: 'left' in b ? b.left : undefined,
+                                right: 'right' in b ? b.right : undefined,
+                                width: b.size,
+                                height: b.size,
+                                backgroundColor: b.color,
+                            }}
+                        />
+                    ))}
+                </div>
+            )}
+
             {/* Soft Directional Ambient Halo */}
             <div
                 aria-hidden='true'
-                className='pointer-events-none absolute -inset-12 rounded-full blur-3xl opacity-45'
+                className='pointer-events-none absolute -inset-12 rounded-full blur-3xl opacity-[0.45]'
                 style={{
-                    background: `radial-gradient(circle, ${meta.glow} 0%, transparent 66%)`,
+                    background: `radial-gradient(circle, ${effectiveGlow} 0%, transparent 66%)`,
                 }}
             />
 
-            {/* 1) Quiet Luxury Eyebrow */}
-            <div className='relative z-10 mb-6 sm:mb-8 flex items-center justify-center gap-2 flex-wrap'>
+            {/* 1) Quiet Luxury Eyebrow (+ StringLights behind it when Christmas) */}
+            <div className='relative z-10 w-full mb-6 sm:mb-8 flex items-center justify-center gap-2 flex-wrap pt-1'>
+                {isChristmas && (
+                    <div className='pointer-events-none absolute inset-x-0 -top-4 z-0'>
+                        <StringLights />
+                    </div>
+                )}
                 <div
-                    className='h-7 px-3 rounded-full border backdrop-blur-[12px] inline-flex items-center gap-2'
-                    style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--line)' }}
+                    className='relative z-10 h-7 px-3 rounded-full border backdrop-blur-[12px] inline-flex items-center gap-2'
+                    style={{
+                        backgroundColor: 'var(--glass)',
+                        borderColor: isChristmas ? 'rgba(235, 203, 111, 0.4)' : 'var(--line)',
+                    }}
                 >
                     <span className='w-1.5 h-1.5 rounded-full shrink-0' style={{ backgroundColor: 'var(--accent)' }} aria-hidden='true' />
                     <span className='text-[11px] leading-none font-semibold uppercase tracking-[0.14em]' style={{ color: 'var(--ink-1)' }}>
                         {meta.label}
                     </span>
                     <span className='w-px h-2.5 bg-white/10 shrink-0' aria-hidden='true' />
-                    <span className='text-[11px] font-medium' style={{ color: 'var(--ink-2)' }}>
-                        {formatSourceContext(sourceTag)}
+                    <span
+                        className='text-[11px] font-medium'
+                        style={{ color: isChristmas ? 'var(--xmas-gold, #EBCB6F)' : 'var(--ink-2)' }}
+                    >
+                        {isChristmas ? 'Holiday event' : formatSourceContext(sourceTag)}
                     </span>
                 </div>
                 {isPreview && (
                     <span
-                        className='h-7 px-3 rounded-full border backdrop-blur-[12px] inline-flex items-center text-[11px] font-medium'
+                        className='relative z-10 h-7 px-3 rounded-full border backdrop-blur-[12px] inline-flex items-center text-[11px] font-medium'
                         style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--line)', color: 'var(--ink-3)' }}
                     >
                         Preview
@@ -701,17 +765,19 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                         </div>
 
                         <div className='rr-btn-row mt-6'>
-                            <button
+                            <Button
                                 type='button'
+                                variant={primaryBtnVariant}
+                                size='lg'
                                 onClick={() => onClose(false)}
-                                className='rr-btn-primary'
                             >
                                 {isPreview ? 'Close preview' : 'Save & continue'}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                                 type='button'
+                                variant={secondaryBtnVariant}
+                                size='lg'
                                 onClick={handleCopyVoucher}
-                                className='rr-btn-secondary'
                             >
                                 {copiedCode ? (
                                     <>
@@ -731,7 +797,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                         <span className='font-mono text-[13px]'>{voucherCode}</span>
                                     </>
                                 )}
-                            </button>
+                            </Button>
                         </div>
 
                         {quietMetaFooter}
@@ -779,14 +845,15 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                                     : 'Your Daily Wheel timer has been cleared. You can spin again now.'}
                                             </p>
                                             <div className='rr-btn-row mt-6'>
-                                                <button
+                                                <Button
                                                     type='button'
-                                                    disabled={burningBusy}
+                                                    variant={primaryBtnVariant}
+                                                    size='lg'
+                                                    loading={burningBusy}
                                                     onClick={() => onClose(true)}
-                                                    className='rr-btn-primary'
                                                 >
-                                                    {burningBusy ? <span className='rr-spinner' aria-label='Loading' /> : 'Spin again'}
-                                                </button>
+                                                    Spin again
+                                                </Button>
                                             </div>
                                         </div>
                                     ) : (
@@ -865,13 +932,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                         </div>
 
                         <div className='rr-btn-row mt-6'>
-                            <button
+                            <Button
                                 type='button'
+                                variant={secondaryBtnVariant}
+                                size='lg'
                                 onClick={() => onClose(false)}
-                                className='rr-btn-secondary'
                             >
                                 Keep in Loot Bag
-                            </button>
+                            </Button>
                         </div>
 
                         {quietMetaFooter}
@@ -927,13 +995,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                     onChange={setSelectedServerId}
                                     isPreview={isPreview}
                                 />
-                                <button
+                                <Button
                                     type='button'
+                                    variant={secondaryBtnVariant}
+                                    size='lg'
                                     onClick={() => onClose(false)}
-                                    className='rr-btn-secondary'
                                 >
                                     Save to Loot Bag
-                                </button>
+                                </Button>
                             </div>
                         ) : (
                             <motion.div
@@ -942,13 +1011,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                 transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
                                 className='rr-btn-row mt-6'
                             >
-                                <button
+                                <Button
                                     type='button'
+                                    variant={primaryBtnVariant}
+                                    size='lg'
                                     onClick={() => onClose(false)}
-                                    className='rr-btn-primary'
                                 >
                                     Done
-                                </button>
+                                </Button>
                             </motion.div>
                         )}
 
@@ -1006,7 +1076,11 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                                         className='text-[36px] sm:text-[44px] leading-none font-semibold tracking-[-0.03em] tabular-nums'
                                         style={{ color: 'var(--ink-1)' }}
                                     >
-                                        <NumberFlow value={displayBolts} />
+                                        <NumberFlow
+                                            value={displayBolts}
+                                            locales='en-US'
+                                            format={{ useGrouping: true }}
+                                        />
                                     </span>
                                     <span className='text-[14px] font-medium' style={{ color: 'var(--ink-2)' }}>
                                         BOLTs
@@ -1022,7 +1096,7 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
                             )}
                             <span className='text-[13px] font-medium' style={{ color: 'var(--ink-2)' }}>
                                 {bonusBolts > 0
-                                    ? `Includes +${Math.round(bonusBolts).toLocaleString()} booster bonus (${multiplierApplied}×)`
+                                    ? `Includes +${formatBolts(Math.round(bonusBolts))} booster bonus (${multiplierApplied}×)`
                                     : finalBolts > 0
                                         ? 'Added to your wallet'
                                         : prizeType === 'two_x_token'
@@ -1033,13 +1107,14 @@ export const RewardDropShowcase: React.FC<RewardDropShowcaseProps> = ({
 
                         {/* 3) Primary Button */}
                         <div className='rr-btn-row mt-6'>
-                            <button
+                            <Button
                                 type='button'
+                                variant={primaryBtnVariant}
+                                size='lg'
                                 onClick={() => onClose(false)}
-                                className='rr-btn-primary'
                             >
                                 {isPreview ? 'Close preview' : 'Claim reward'}
-                            </button>
+                            </Button>
                         </div>
 
                         {quietMetaFooter}

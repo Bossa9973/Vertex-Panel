@@ -31,15 +31,23 @@ import {
     AdventDay,
     AdventOpenResult,
     AdventStatusResponse,
+    formatBolts,
+    formatBoltsInText,
     formatCountdown,
     OwnedServer,
     RARITY_META,
     RewardRarity,
 } from './types'
 import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
+import Button from '@/components/elements/Button'
 import { soundEngine } from './soundEngine'
 import { getPrizeIcon } from './prizeIcons'
 import { VaultUnboxingModal } from './VaultUnboxingModal'
+import { useSeasonalTheme } from './useSeasonalTheme'
+import StringLights from './christmas/StringLights'
+import PineGarland from './christmas/PineGarland'
+import GoldBow from './christmas/GoldBow'
+import './christmas.css'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
@@ -64,6 +72,7 @@ function formatRelativeUnlock(unlockAtIso: string, nowMs: number): string {
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
     const navigate = useNavigate()
+    const isChristmas = useSeasonalTheme()
     const { isHiddenFromCurrentUser } = usePageVisibility()
     const hideRewardsLink = isHiddenFromCurrentUser('rewards')
     const prefersReducedMotion = Boolean(useReducedMotion())
@@ -279,7 +288,12 @@ export const Advent2027Container: React.FC = () => {
     const isOver = booster?.tier_key === 'overdrive'
     const totalDays = status?.total_days ?? 11
     const openedCount = status?.opened_count ?? 0
+    const itemsWonCount = (status?.days ?? []).filter(
+        d => d.state === 'opened' && d.claim && d.claim.prize_type !== 'bolts'
+    ).length
     const activeBoostCount = booster?.effective_boosts ?? 0
+    const primaryBtnVariant = isChristmas ? 'festive' : 'primary'
+    const secondaryBtnVariant = isChristmas ? 'festive-secondary' : 'secondary'
     const activeMultiplierText = isHyper ? '1.5× BOLTs' : isOver ? '1.25× BOLTs' : '1× (1 boost = 1.25×, 2 boosts = 1.5×)'
 
     // Determine today's active odds tier for highlighting in the loot table
@@ -294,9 +308,20 @@ export const Advent2027Container: React.FC = () => {
 
     return (
         <PageContentBlock title='11 Days to 2027'>
-            <div className='font-sans space-y-6 pb-8'>
+            <div
+                data-season={isChristmas ? 'christmas' : undefined}
+                className='relative font-sans space-y-6 pb-8'
+            >
+                {/* Pine garland corners on calendar page when Christmas theme is on */}
+                {isChristmas && (
+                    <>
+                        <PineGarland side='left' className='fixed top-0 left-0 z-[2] pointer-events-none' />
+                        <PineGarland side='right' className='fixed top-0 right-0 z-[2] pointer-events-none' />
+                    </>
+                )}
+
                 {/* Top Navigation Row */}
-                <div className='flex items-center justify-between gap-4'>
+                <div className='relative z-10 flex items-center justify-between gap-4'>
                     {!hideRewardsLink ? (
                         <Link
                             to='/rewards'
@@ -329,13 +354,29 @@ export const Advent2027Container: React.FC = () => {
                     </button>
                 </div>
 
+                {/* Seasonal string lights above hero */}
+                {isChristmas && (
+                    <div className='relative z-10 -my-2'>
+                        <StringLights />
+                    </div>
+                )}
+
                 {/* Hero & Stats */}
-                <header className='space-y-6'>
+                <header className='relative z-10 space-y-6'>
                     {/* Hero Row: mobile puts timer block on top (flex-col-reverse), desktop puts timer on right */}
                     <div className='flex flex-col-reverse lg:flex-row lg:items-end justify-between gap-6'>
                         <div className='space-y-2'>
-                            <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-xs font-medium leading-4 text-blue-300'>
-                                <Snowflake className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' />
+                            <span
+                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-medium leading-4 ${
+                                    isChristmas
+                                        ? 'xmas-gold-pill'
+                                        : 'bg-blue-500/10 border-blue-500/25 text-blue-300'
+                                }`}
+                            >
+                                <Snowflake
+                                    className={`w-3.5 h-3.5 ${isChristmas ? 'text-[#EBCB6F]' : 'text-blue-400'}`}
+                                    aria-hidden='true'
+                                />
                                 <span>Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026</span>
                             </span>
                             <h1 className='text-5xl sm:text-[54px] font-semibold leading-[1.05] tracking-[-0.035em] text-foreground'>
@@ -348,69 +389,79 @@ export const Advent2027Container: React.FC = () => {
                         </div>
 
                         {/* Primary Next Vault Countdown CTA Block */}
-                        <div className='rounded-2xl border border-white/10 bg-neutral-900/60 px-6 py-4 flex flex-col justify-between gap-1 shrink-0 min-w-[240px]'>
-                            <span className='text-xs font-medium uppercase tracking-[0.14em] text-accent-600'>
-                                Next vault
-                            </span>
-                            <div className='text-3xl sm:text-4xl font-semibold leading-10 tracking-tight text-foreground tabular-nums'>
-                                {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Available now'}
+                        <div className='rounded-2xl border border-white/10 bg-neutral-900/60 overflow-hidden shrink-0 min-w-[240px]'>
+                            {isChristmas && <div aria-hidden='true' className='xmas-top-edge w-full' />}
+                            <div className='px-6 py-4 flex flex-col justify-between gap-1'>
+                                <span className='text-xs font-medium uppercase tracking-[0.14em] text-accent-600'>
+                                    Next vault
+                                </span>
+                                <div className='text-3xl sm:text-4xl font-semibold leading-10 tracking-tight text-foreground tabular-nums'>
+                                    {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Available now'}
+                                </div>
+                                <span className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-accent-600'>
+                                    <Clock className='w-3.5 h-3.5' aria-hidden='true' />
+                                    <span>Unlocks 00:00 UTC</span>
+                                </span>
                             </div>
-                            <span className='inline-flex items-center gap-1.5 text-xs font-normal leading-4 text-accent-600'>
-                                <Clock className='w-3.5 h-3.5' aria-hidden='true' />
-                                <span>Unlocks 00:00 UTC</span>
-                            </span>
                         </div>
                     </div>
 
-                    {/* 4-Cell Stats Card with Dividers + 11-Segment Progress Bar Merged into Bottom Edge */}
-                    <div className='rounded-2xl border border-white/10 bg-neutral-900/60 overflow-hidden'>
-                        <dl className='grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]'>
-                            <div className='p-4 sm:px-6 sm:py-4 space-y-2'>
-                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
-                                    <Clock className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
-                                    <span>Next vault in</span>
-                                </dt>
-                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
-                                    {nextDropSec > 0 ? formatCountdown(nextDropSec) : 'Ready'}
-                                </dd>
-                            </div>
-                            <div className='p-4 sm:px-6 sm:py-4 space-y-2 border-l border-white/[0.08] lg:border-l-0'>
-                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
-                                    <Calendar className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
-                                    <span>Days to 2027</span>
-                                </dt>
-                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
-                                    {formatCountdown(countdownTo2027)}
-                                </dd>
-                            </div>
-                            <div className='p-4 sm:px-6 sm:py-4 space-y-2'>
-                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
-                                    <Gift className='w-3.5 h-3.5 text-accent-600 shrink-0' aria-hidden='true' />
-                                    <span>Vaults opened</span>
-                                </dt>
-                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
-                                    {openedCount} <span className='text-base font-normal text-accent-600'>/ {totalDays}</span>
-                                </dd>
-                            </div>
-                            <div className='p-4 sm:px-6 sm:py-4 space-y-2 border-l border-white/[0.08] lg:border-l-0'>
-                                <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-accent-600'>
-                                    {getPrizeIcon('bolts', 'w-4 h-4 text-blue-400')}
-                                    <span>BOLTs won</span>
-                                </dt>
-                                <dd className='text-2xl font-semibold leading-8 text-foreground tabular-nums'>
-                                    <NumberFlow value={Math.round(status?.total_bolts_won ?? 0)} />
-                                </dd>
-                            </div>
-                        </dl>
+                    {/* 4-Cell Stats Row: Days to 2027 / Vaults opened / BOLTs won / Items won */}
+                    <div>
+                        <div className='rounded-2xl border border-white/10 bg-neutral-900/60 overflow-hidden'>
+                            <dl className='grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08] m-0'>
+                                <div className='px-5 py-4 flex flex-col justify-between gap-2 text-left'>
+                                    <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-neutral-400 whitespace-nowrap'>
+                                        <Calendar className='w-3.5 h-3.5 text-neutral-400 shrink-0' aria-hidden='true' />
+                                        <span>Days to 2027</span>
+                                    </dt>
+                                    <dd className='m-0 text-[28px] font-semibold leading-8 text-foreground tabular-nums'>
+                                        {formatCountdown(countdownTo2027)}
+                                    </dd>
+                                </div>
+                                <div className='px-5 py-4 flex flex-col justify-between gap-2 text-left border-l border-white/[0.08] lg:border-l-0'>
+                                    <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-neutral-400 whitespace-nowrap'>
+                                        <Gift className='w-3.5 h-3.5 text-neutral-400 shrink-0' aria-hidden='true' />
+                                        <span>Vaults opened</span>
+                                    </dt>
+                                    <dd className='m-0 text-[28px] font-semibold leading-8 text-foreground tabular-nums'>
+                                        {openedCount}{' '}
+                                        <span className='text-base font-normal text-neutral-400'>/ {totalDays}</span>
+                                    </dd>
+                                </div>
+                                <div className='px-5 py-4 flex flex-col justify-between gap-2 text-left'>
+                                    <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-neutral-400 whitespace-nowrap'>
+                                        {getPrizeIcon('bolts', 'w-3.5 h-3.5 text-blue-400 shrink-0')}
+                                        <span>BOLTs won</span>
+                                    </dt>
+                                    <dd className='m-0 text-[28px] font-semibold leading-8 text-foreground tabular-nums'>
+                                        <NumberFlow
+                                            value={Math.round(status?.total_bolts_won ?? 0)}
+                                            locales='en-US'
+                                            format={{ useGrouping: true }}
+                                        />
+                                    </dd>
+                                </div>
+                                <div className='px-5 py-4 flex flex-col justify-between gap-2 text-left border-l border-white/[0.08] lg:border-l-0'>
+                                    <dt className='flex items-center gap-2 text-xs font-normal leading-4 text-neutral-400 whitespace-nowrap'>
+                                        <Award className='w-3.5 h-3.5 text-neutral-400 shrink-0' aria-hidden='true' />
+                                        <span>Items won</span>
+                                    </dt>
+                                    <dd className='m-0 text-[28px] font-semibold leading-8 text-foreground tabular-nums'>
+                                        {formatBolts(itemsWonCount)}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
 
-                        {/* 11-Segment Progress Strip (1 segment per day) merged into card bottom */}
+                        {/* 11-Segment Progress Strip 16px below stats row */}
                         <div
                             role='progressbar'
                             aria-valuenow={openedCount}
                             aria-valuemin={0}
                             aria-valuemax={totalDays}
                             aria-label={`Vault progress: ${openedCount} of ${totalDays} opened`}
-                            className='px-4 sm:px-6 py-3 bg-neutral-950/50 border-t border-white/[0.06] grid grid-cols-11 gap-2'
+                            className='mt-4 grid grid-cols-11 gap-2'
                         >
                             {Array.from({ length: totalDays }).map((_, idx) => {
                                 const dayObj = status?.days?.[idx]
@@ -422,9 +473,13 @@ export const Advent2027Container: React.FC = () => {
                                         title={`Day ${idx + 1}: ${segOpened ? 'Opened' : segAvailable ? 'Available' : dayObj?.state ?? 'Locked'}`}
                                         className={`h-1.5 rounded-full transition-colors motion-reduce:transition-none ${
                                             segOpened
-                                                ? 'bg-blue-500'
+                                                ? isChristmas
+                                                    ? 'bg-[#EBCB6F]'
+                                                    : 'bg-blue-500'
                                                 : segAvailable
-                                                    ? 'bg-blue-500/40'
+                                                    ? isChristmas
+                                                        ? 'bg-[#EBCB6F]/[0.40]'
+                                                        : 'bg-blue-500/40'
                                                     : 'bg-white/[0.08]'
                                         }`}
                                     />
@@ -449,7 +504,7 @@ export const Advent2027Container: React.FC = () => {
                             {Array.from({ length: 11 }).map((_, idx) => (
                                 <div
                                     key={idx}
-                                    className={`min-h-[176px] rounded-2xl border border-white/[0.06] bg-neutral-900/40 ${
+                                    className={`h-[148px] rounded-2xl border border-white/10 bg-neutral-900/50 backdrop-blur-sm ${
                                         idx === 10 ? 'col-span-1 sm:col-span-2 lg:col-span-2' : ''
                                     }`}
                                 />
@@ -479,22 +534,12 @@ export const Advent2027Container: React.FC = () => {
                                         recentlyOpened.rarity === 'legendary' ||
                                         recentlyOpened.rarity === 'mythic')
 
-                                // Card surface, border & elevation per state
-                                const cardStateClasses = isAvailable
-                                    ? isPeak
-                                        ? 'bg-neutral-900/60 border-amber-400 shadow-[0_0_32px_-8px_rgba(251,191,36,0.3)]'
-                                        : 'bg-blue-500/[0.08] border-blue-500 shadow-[0_0_32px_-8px_rgba(59,130,246,0.32)]'
-                                    : isOpened
-                                        ? isPeak
-                                            ? 'bg-neutral-900/60 border-amber-400/60'
-                                            : 'bg-neutral-900/60 border-blue-500/25'
-                                        : isMissed || isRecoverable
-                                            ? 'bg-neutral-950/60 border-dashed border-amber-500/[0.45]'
-                                            : isPeak
-                                                ? 'bg-neutral-900/60 border-amber-400/50'
-                                                : isSurge
-                                                    ? 'bg-neutral-950/60 border-white/10 border-t-2 border-t-blue-500/60'
-                                                    : 'bg-neutral-950/60 border-white/10'
+                                // Uniform surface in every state; Ready glow switches to warm gold when Christmas is active
+                                const readyGlowClass = isAvailable
+                                    ? isChristmas
+                                        ? 'xmas-card-ready'
+                                        : 'shadow-[0_0_28px_-8px_rgba(59,130,246,0.32)] border-blue-500/60'
+                                    : ''
 
                                 const hoverLiftClass = isInteractiveCard
                                     ? 'hover:-translate-y-0.5 motion-reduce:hover:translate-y-0'
@@ -511,7 +556,7 @@ export const Advent2027Container: React.FC = () => {
                                                     : undefined
                                         }
                                         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                                        className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-4 min-h-[176px] transition-[transform,border-color,background-color] duration-200 motion-reduce:transition-none ${cardStateClasses} ${hoverLiftClass} ${
+                                        className={`relative overflow-hidden bg-neutral-900/50 border border-white/10 rounded-2xl backdrop-blur-sm h-[148px] p-4 flex flex-col justify-between transition-[transform,border-color,box-shadow] duration-200 motion-reduce:transition-none ${readyGlowClass} ${hoverLiftClass} ${
                                             isPeak ? 'col-span-1 sm:col-span-2 lg:col-span-2' : ''
                                         }`}
                                     >
@@ -522,31 +567,104 @@ export const Advent2027Container: React.FC = () => {
                                                 initial={{ x: '-120%' }}
                                                 animate={{ x: '220%' }}
                                                 transition={{ duration: 0.65, ease: 'easeOut' }}
-                                                className='pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.15] to-transparent'
+                                                className='pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.15] to-transparent z-[5]'
                                             />
                                         )}
 
-                                        {/* Faint Closed-Vault Watermark on Locked Cards */}
-                                        {isLocked && (
-                                            <Gift
+                                        {/* Christmas: Day 5 wrapped gift ribbons + 36px bow in top-right crossing */}
+                                        {isChristmas && isChristmasDay && (
+                                            <div aria-hidden='true' className='pointer-events-none absolute inset-0 z-0'>
+                                                <div
+                                                    className='absolute top-0 bottom-0 right-[42px] w-[10px] opacity-60'
+                                                    style={{ background: 'linear-gradient(90deg, #C9A24A, #EBCB6F, #C9A24A)' }}
+                                                />
+                                                <div
+                                                    className='absolute left-0 right-0 top-[36px] h-[10px] opacity-60'
+                                                    style={{ background: 'linear-gradient(180deg, #EBCB6F, #C9A24A)' }}
+                                                />
+                                                <GoldBow
+                                                    size={36}
+                                                    className='absolute top-[23px] right-[29px] drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]'
+                                                />
+                                            </div>
+                                        )}
+
+                                        {/* Christmas: Day 11 left-edge gold ribbon only */}
+                                        {isChristmas && isPeak && (
+                                            <div
                                                 aria-hidden='true'
-                                                className='pointer-events-none absolute -right-3 -bottom-3 w-20 h-20 text-white/[0.03]'
+                                                className='pointer-events-none absolute left-0 top-0 bottom-0 w-1 z-0'
+                                                style={{ background: 'linear-gradient(180deg, #EBCB6F, #C9A24A)' }}
                                             />
                                         )}
 
-                                        {/* Top Metadata Row */}
-                                        <div className='relative z-10 flex items-center justify-between gap-2'>
-                                            <span className='text-xs font-normal leading-4 text-accent-600 tabular-nums'>
+                                        {/* Christmas: Opened card thin white snow-cap arc (6px) along top edge */}
+                                        {isChristmas && isOpened && (
+                                            <svg
+                                                aria-hidden='true'
+                                                viewBox='0 0 240 8'
+                                                preserveAspectRatio='none'
+                                                className='pointer-events-none absolute top-0 left-0 right-0 w-full h-[6px] z-0'
+                                            >
+                                                <path
+                                                    d='M0 0 H240 V3 Q195 7.5 145 3.5 Q95 7.5 50 3 Q20 6 0 2.5 Z'
+                                                    fill='#F5F8FF'
+                                                    opacity='0.22'
+                                                />
+                                            </svg>
+                                        )}
+
+                                        {/* Faint Wrapped-Present Watermark (with cross ribbon when Christmas) on Locked Cards */}
+                                        {isLocked && (
+                                            <div
+                                                aria-hidden='true'
+                                                className='pointer-events-none absolute right-2 bottom-2 w-16 h-16 z-0 text-white/[0.04]'
+                                            >
+                                                <svg viewBox='0 0 64 64' fill='none' className='w-full h-full'>
+                                                    <rect x='10' y='22' width='44' height='34' rx='4' fill='currentColor' />
+                                                    <rect x='6' y='14' width='52' height='10' rx='3' fill='currentColor' />
+                                                    <rect x='29' y='14' width='6' height='42' fill='currentColor' opacity={isChristmas ? 0.9 : 0.6} />
+                                                    {isChristmas && (
+                                                        <>
+                                                            <rect x='10' y='36' width='44' height='6' fill='rgba(235, 203, 111, 0.14)' />
+                                                            <rect x='29' y='14' width='6' height='42' fill='rgba(235, 203, 111, 0.14)' />
+                                                            <path
+                                                                d='M32 14 C26 6, 18 7, 20 12 C21 14, 27 14, 32 14 Z M32 14 C38 6, 46 7, 44 12 C43 14, 37 14, 32 14 Z'
+                                                                stroke='rgba(235, 203, 111, 0.16)'
+                                                                strokeWidth='2'
+                                                                fill='none'
+                                                            />
+                                                        </>
+                                                    )}
+                                                </svg>
+                                            </div>
+                                        )}
+
+                                        {/* Row 1: Date (left) + Status chip (right) */}
+                                        <div className='relative z-10 flex items-center justify-between gap-2 min-w-0'>
+                                            <span className='text-xs font-normal leading-4 text-neutral-400 tabular-nums shrink-0'>
                                                 {day.date_utc.slice(5)} UTC
                                             </span>
                                             <div className='flex items-center gap-1.5 flex-wrap justify-end'>
                                                 {isAvailable && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-blue-500/[0.15] border border-blue-500/40 text-blue-300'>
+                                                    <span
+                                                        className={`px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 border ${
+                                                            isChristmas
+                                                                ? 'xmas-gold-pill'
+                                                                : 'bg-blue-500/[0.15] border-blue-500/40 text-blue-300'
+                                                        }`}
+                                                    >
                                                         Ready
                                                     </span>
                                                 )}
                                                 {isChristmasDay && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-neutral-800 border border-white/10 text-accent-700'>
+                                                    <span
+                                                        className={`px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 border ${
+                                                            isChristmas
+                                                                ? 'xmas-christmas-chip'
+                                                                : 'bg-neutral-800 border-white/10 text-accent-700'
+                                                        }`}
+                                                    >
                                                         Christmas
                                                     </span>
                                                 )}
@@ -556,214 +674,169 @@ export const Advent2027Container: React.FC = () => {
                                                     </span>
                                                 )}
                                                 {(isMissed || isRecoverable) && (
-                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-amber-500/10 border border-amber-500/30 text-amber-400'>
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-amber-500/10 border border-amber-500/30 text-amber-300'>
                                                         Missed
                                                     </span>
                                                 )}
                                                 {isOpened && (
-                                                    <span className='inline-flex items-center gap-1 text-xs font-medium leading-4 text-blue-400'>
-                                                        <CheckCircle2 className='w-3.5 h-3.5' aria-hidden='true' />
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-white/[0.06] border border-white/[0.15] text-foreground'>
                                                         Opened
+                                                    </span>
+                                                )}
+                                                {isLocked && !isChristmasDay && !isSurge && (
+                                                    <span className='px-2 py-0.5 rounded-full text-[11px] font-medium leading-4 bg-white/[0.04] border border-white/10 text-neutral-400'>
+                                                        Locked
                                                     </span>
                                                 )}
                                             </div>
                                         </div>
 
-                                        {/* Center Content */}
-                                        <div className='relative z-10 flex-1 flex flex-col justify-center'>
-                                            {isOpened && day.claim && claimMeta ? (
-                                                <motion.div
-                                                    initial={isJustOpened && !prefersReducedMotion ? { opacity: 0, y: 6 } : false}
-                                                    animate={{ opacity: 1, y: 0 }}
-                                                    transition={{ duration: 0.35 }}
-                                                    className='space-y-1.5'
+                                        {/* Row 2: "DAY" label above large numeral (left-aligned in all states) */}
+                                        <div className='relative z-10 flex items-end justify-between gap-3 min-w-0'>
+                                            <div className='flex flex-col shrink-0'>
+                                                <span className='text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400 leading-none'>
+                                                    DAY
+                                                </span>
+                                                <span
+                                                    className={`font-semibold leading-none tabular-nums mt-1 ${
+                                                        isPeak
+                                                            ? 'text-[34px] text-foreground'
+                                                            : isLocked
+                                                                ? 'text-[30px] text-neutral-300'
+                                                                : 'text-[30px] text-foreground'
+                                                    }`}
                                                 >
-                                                    <div className='flex items-center gap-1.5 text-[11px] font-medium leading-4 text-accent-600'>
-                                                        <span
-                                                            aria-hidden='true'
-                                                            className='w-2 h-2 rounded-full shrink-0'
-                                                            style={{ backgroundColor: claimMeta.color }}
-                                                        />
-                                                        <span>
-                                                            Day {day.day} &middot; {claimMeta.label}
-                                                        </span>
-                                                    </div>
-                                                    <div className='flex items-center gap-2 text-xl font-semibold leading-6 text-foreground tabular-nums'>
-                                                        <span className='shrink-0' style={{ color: claimMeta.color }}>
-                                                            {getPrizeIcon(day.claim.prize_type, 'w-5 h-5', {
-                                                                isJackpot: day.claim.rarity === 'mythic',
-                                                            })}
-                                                        </span>
-                                                        <span className='truncate'>
+                                                    {day.day}
+                                                </span>
+                                            </div>
+
+                                            <div className='min-w-0 text-right'>
+                                                {isOpened && day.claim && claimMeta ? (
+                                                    <motion.div
+                                                        initial={isJustOpened && !prefersReducedMotion ? { opacity: 0, y: 6 } : false}
+                                                        animate={{ opacity: 1, y: 0 }}
+                                                        transition={{ duration: 0.35 }}
+                                                        className='space-y-0.5'
+                                                    >
+                                                        <div className='flex items-center justify-end gap-1.5 text-[11px] font-medium leading-4 text-neutral-400'>
+                                                            <span
+                                                                aria-hidden='true'
+                                                                className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                                style={{ backgroundColor: claimMeta.color }}
+                                                            />
+                                                            <span className='truncate'>{claimMeta.label}</span>
+                                                        </div>
+                                                        <div className='text-sm font-semibold leading-5 text-foreground tabular-nums truncate'>
                                                             {day.claim.final_bolts > 0
-                                                                ? `+${Math.round(day.claim.final_bolts).toLocaleString()} BOLTs`
-                                                                : day.claim.prize_label}
-                                                        </span>
-                                                    </div>
-                                                    {day.claim.is_recovery && (
-                                                        <div className='text-xs leading-4 text-accent-600'>Recovered</div>
-                                                    )}
-                                                </motion.div>
-                                            ) : isLocked ? (
-                                                <div className='flex items-center justify-between gap-4'>
-                                                    <div className='flex flex-col'>
-                                                        <span className='text-[10px] font-semibold uppercase tracking-[0.16em] text-accent-600'>
-                                                            DAY
-                                                        </span>
-                                                        <span
-                                                            className={`font-semibold leading-none tabular-nums mt-1 ${
-                                                                isPeak
-                                                                    ? 'text-4xl sm:text-5xl text-foreground'
-                                                                    : 'text-3xl text-accent-600'
-                                                            }`}
-                                                        >
-                                                            {day.day}
-                                                        </span>
-                                                        {isPeak && (
-                                                            <span className='text-xs font-medium leading-4 text-amber-300 mt-2'>
-                                                                NYE Finale &middot; 5&times; Mythic odds
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <div className='flex flex-col items-center justify-center text-center gap-1.5 pr-1'>
-                                                        <span className='w-8 h-8 rounded-full bg-neutral-900 border border-white/[0.08] flex items-center justify-center text-accent-600'>
-                                                            <Lock className='w-3.5 h-3.5' aria-hidden='true' />
-                                                        </span>
-                                                        <span className='text-[11px] font-normal leading-4 text-accent-600 tabular-nums whitespace-nowrap'>
-                                                            {formatRelativeUnlock(day.unlock_at, nowMs)}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <div className='flex flex-col'>
-                                                    <span className='text-[10px] font-semibold uppercase tracking-[0.16em] text-accent-600'>
-                                                        DAY
+                                                                ? `+${formatBolts(Math.round(day.claim.final_bolts))} BOLTs`
+                                                                : formatBoltsInText(day.claim.prize_label)}
+                                                        </div>
+                                                    </motion.div>
+                                                ) : isPeak ? (
+                                                    <span className='text-xs font-medium leading-4 text-amber-300 whitespace-nowrap'>
+                                                        NYE Finale &middot; 5&times; Mythic odds
                                                     </span>
-                                                    <div className='flex items-baseline gap-3 mt-1'>
-                                                        <span
-                                                            className={`font-semibold leading-none tabular-nums ${
-                                                                isPeak
-                                                                    ? 'text-4xl sm:text-5xl text-foreground'
-                                                                    : 'text-3xl text-foreground'
-                                                            }`}
-                                                        >
-                                                            {day.day}
-                                                        </span>
-                                                        {isPeak && (
-                                                            <span className='text-xs font-medium leading-4 text-amber-300'>
-                                                                NYE Finale &middot; 5&times; Mythic odds
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )}
+                                                ) : day.has_badge_bonus ? (
+                                                    <span className='inline-flex items-center gap-1 text-[11px] font-medium text-amber-300'>
+                                                        <Award className='w-3.5 h-3.5 shrink-0' aria-hidden='true' />
+                                                        <span className='truncate'>+2027 Badge</span>
+                                                    </span>
+                                                ) : null}
+                                            </div>
                                         </div>
 
-                                        {/* Bottom Action / Status Row */}
-                                        <div className='relative z-10 flex flex-wrap items-center justify-between gap-2'>
-                                            {isOpened ? (
-                                                <div className='flex items-center justify-between gap-2 w-full'>
-                                                    {day.has_badge_bonus ? (
-                                                        <span className='inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-400/30 text-[11px] font-medium text-amber-300'>
-                                                            <Award className='w-3.5 h-3.5' aria-hidden='true' />
-                                                            +2027 Pioneer Badge
-                                                        </span>
-                                                    ) : (
-                                                        <span className='text-xs leading-4 text-accent-600'>Claimed</span>
-                                                    )}
-                                                    {isAdminPreviewable && (
-                                                        <button
-                                                            type='button'
-                                                            onClick={() => handleVaultClick(day)}
-                                                            disabled={openingDay !== null}
-                                                            className={`px-2 py-1 rounded border border-white/10 bg-neutral-900 hover:bg-neutral-800 text-accent-700 text-xs font-normal leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
-                                                        >
-                                                            Preview
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            ) : isAvailable ? (
-                                                <div className='w-full space-y-2'>
-                                                    {day.has_badge_bonus && (
-                                                        <div className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-xs font-medium text-amber-300'>
-                                                            <Award className='w-3.5 h-3.5' aria-hidden='true' />
-                                                            <span>+2027 Pioneer Badge</span>
-                                                        </div>
-                                                    )}
+                                        {/* Row 3: State line / action (left) + 28px lock/check icon (bottom-right) */}
+                                        <div className='relative z-10 flex items-center justify-between gap-2 min-w-0 min-h-[28px]'>
+                                            <div className='flex items-center gap-2 min-w-0 flex-1'>
+                                                {isAvailable ? (
+                                                    <Button
+                                                        type='button'
+                                                        variant={primaryBtnVariant}
+                                                        size='sm'
+                                                        disabled={openingDay !== null}
+                                                        loading={openingDay === day.day}
+                                                        onClick={() => handleVaultClick(day)}
+                                                    >
+                                                        Open vault
+                                                    </Button>
+                                                ) : isRecoverable ? (
+                                                    <Button
+                                                        type='button'
+                                                        variant={secondaryBtnVariant}
+                                                        size='sm'
+                                                        disabled={openingDay !== null}
+                                                        loading={openingDay === day.day}
+                                                        onClick={() => handleVaultClick(day)}
+                                                    >
+                                                        <RotateCcw className='w-3.5 h-3.5' aria-hidden='true' />
+                                                        <span>Recover</span>
+                                                    </Button>
+                                                ) : needsDiscord ? (
+                                                    <Button
+                                                        type='button'
+                                                        variant={secondaryBtnVariant}
+                                                        size='sm'
+                                                        disabled={openingDay !== null}
+                                                        onClick={() => handleVaultClick(day)}
+                                                    >
+                                                        Link Discord
+                                                    </Button>
+                                                ) : isOpened ? (
+                                                    <span className='text-xs leading-4 text-neutral-400 truncate'>
+                                                        {day.claim?.is_recovery
+                                                            ? 'Recovered'
+                                                            : day.has_badge_bonus
+                                                                ? 'Claimed · +Badge'
+                                                                : 'Claimed'}
+                                                    </span>
+                                                ) : isMissed ? (
+                                                    <span className='text-xs leading-4 text-amber-300 truncate'>
+                                                        {status.recoveries_used < status.max_recoveries
+                                                            ? 'Recover w/ 2 boosts'
+                                                            : 'Missed'}
+                                                    </span>
+                                                ) : (
+                                                    <span className='text-xs leading-4 text-neutral-400 tabular-nums truncate'>
+                                                        {formatRelativeUnlock(day.unlock_at, nowMs)}
+                                                    </span>
+                                                )}
+
+                                                {isAdminPreviewable && !isAvailable && !isRecoverable && !needsDiscord && (
                                                     <button
                                                         type='button'
                                                         onClick={() => handleVaultClick(day)}
                                                         disabled={openingDay !== null}
-                                                        className={`w-full py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-500 text-white text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                                        className={`px-2 py-0.5 rounded border border-white/10 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 text-[11px] font-normal leading-4 transition-colors cursor-pointer disabled:opacity-50 shrink-0 ${FOCUS_RING}`}
                                                     >
-                                                        {openingDay === day.day ? 'Opening...' : 'Open vault'}
+                                                        Preview
                                                     </button>
-                                                </div>
-                                            ) : isRecoverable ? (
-                                                <button
-                                                    type='button'
-                                                    onClick={() => handleVaultClick(day)}
-                                                    disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-xl bg-amber-500/[0.15] hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-medium leading-4 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
-                                                >
-                                                    <RotateCcw className='w-3.5 h-3.5' aria-hidden='true' />
-                                                    <span>{openingDay === day.day ? 'Opening...' : 'Recover with 2 boosts'}</span>
-                                                </button>
-                                            ) : needsDiscord ? (
-                                                <button
-                                                    type='button'
-                                                    onClick={() => handleVaultClick(day)}
-                                                    disabled={openingDay !== null}
-                                                    className={`w-full py-2 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/[0.15] hover:border-white/25 text-foreground text-xs font-medium leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
-                                                >
-                                                    Link Discord to open
-                                                </button>
-                                            ) : isMissed ? (
-                                                <div className='flex items-center justify-between gap-2 w-full'>
-                                                    <span className='inline-flex items-center gap-1.5 text-xs leading-4 text-amber-400/90'>
-                                                        <AlertCircle className='w-3.5 h-3.5 shrink-0' aria-hidden='true' />
-                                                        <span>
-                                                            {status.recoveries_used < status.max_recoveries
-                                                                ? 'Recover with 2 boosts'
-                                                                : 'Missed'}
-                                                        </span>
-                                                    </span>
-                                                    {isAdminPreviewable && (
-                                                        <button
-                                                            type='button'
-                                                            onClick={() => handleVaultClick(day)}
-                                                            disabled={openingDay !== null}
-                                                            className={`px-2 py-1 rounded border border-white/10 bg-neutral-900 hover:bg-neutral-800 text-accent-700 text-xs font-normal leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
-                                                        >
-                                                            Preview
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <div className='flex items-center justify-between gap-2 w-full'>
-                                                    {day.has_badge_bonus ? (
-                                                        <div className='inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-neutral-950/60 border border-amber-400/40 text-xs font-medium text-amber-300'>
-                                                            {getPrizeIcon('badge', 'w-4 h-4 text-amber-400 shrink-0')}
-                                                            <span>+2027 Pioneer Badge</span>
-                                                            <span className='text-[10px] uppercase tracking-wider text-accent-600'>
-                                                                &middot; Legendary
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <span className='text-xs leading-4 text-accent-600'>Locked</span>
-                                                    )}
-                                                    {isAdminPreviewable && (
-                                                        <button
-                                                            type='button'
-                                                            onClick={() => handleVaultClick(day)}
-                                                            disabled={openingDay !== null}
-                                                            className={`px-2 py-1 rounded border border-white/10 bg-neutral-900 hover:bg-neutral-800 text-accent-700 text-xs font-normal leading-4 transition-colors cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
-                                                        >
-                                                            Preview
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            )}
+                                                )}
+                                            </div>
+
+                                            {/* 28px bottom-right status icon (no floating centered circle) */}
+                                            <span className='w-7 h-7 flex items-center justify-center shrink-0' aria-hidden='true'>
+                                                {isOpened ? (
+                                                    <CheckCircle2
+                                                        className={`w-7 h-7 ${isChristmas ? 'text-[#EBCB6F]' : 'text-emerald-400'}`}
+                                                        strokeWidth={1.6}
+                                                    />
+                                                ) : isAvailable ? (
+                                                    <Gift
+                                                        className={`w-7 h-7 ${isChristmas ? 'text-[#EBCB6F]' : 'text-blue-400'}`}
+                                                        strokeWidth={1.6}
+                                                    />
+                                                ) : isMissed || isRecoverable ? (
+                                                    <AlertCircle
+                                                        className='w-7 h-7 text-amber-400'
+                                                        strokeWidth={1.6}
+                                                    />
+                                                ) : (
+                                                    <Lock
+                                                        className='w-7 h-7 text-neutral-400/75'
+                                                        strokeWidth={1.5}
+                                                    />
+                                                )}
+                                            </span>
                                         </div>
                                     </motion.div>
                                 )
@@ -809,16 +882,19 @@ export const Advent2027Container: React.FC = () => {
                         </div>
                     </div>
 
-                    <a
+                    <Button
+                        as='a'
                         href='https://discord.gg/freevps'
                         target='_blank'
                         rel='noreferrer'
-                        className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-500 text-white text-xs font-medium leading-4 transition-colors shrink-0 ${FOCUS_RING}`}
+                        variant='discord'
+                        size='md'
+                        className='shrink-0'
                     >
                         <DiscordSvgIcon className='w-4 h-4 fill-current' />
                         <span>Boost Discord</span>
                         <ExternalLink className='w-3.5 h-3.5 opacity-80' aria-hidden='true' />
-                    </a>
+                    </Button>
                 </aside>
 
                 {/* Live Public Odds & Loot Table Drawer (Collapsed by default) */}

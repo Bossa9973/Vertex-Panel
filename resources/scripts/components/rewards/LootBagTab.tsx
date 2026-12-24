@@ -4,9 +4,14 @@ import { Modal } from '@mantine/core'
 import { Copy, Check, Package, Sparkles, Flame, Ticket, Eye } from 'lucide-react'
 import http from '@/api/http'
 import useNotify from '@/util/useNotify'
-import { InventoryItem, OwnedServer, RARITY_META, UserBadge } from './types'
+import { InventoryItem, OwnedServer, RARITY_META, UserBadge, formatBoltsInText } from './types'
 import { getPrizeIcon } from './prizeIcons'
 import { RewardDropShowcase } from './RewardDropShowcase'
+import Button from '@/components/elements/Button'
+import GlobalSnowfall from '@/components/elements/GlobalSnowfall'
+import { useSeasonalTheme, isHolidaySource } from './useSeasonalTheme'
+import PineGarland from './christmas/PineGarland'
+import './christmas.css'
 import './rewards-reveal.css'
 
 interface LootBagTabProps {
@@ -33,6 +38,9 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     onSwitchToWheel,
 }) => {
     const notify = useNotify()
+    const isChristmas = useSeasonalTheme()
+    const primaryBtnVariant = isChristmas ? 'festive' : 'primary'
+    const secondaryBtnVariant = isChristmas ? 'festive-secondary' : 'secondary'
     const [copiedCode, setCopiedCode] = useState<string | null>(null)
     const [activeItem, setActiveItem] = useState<InventoryItem | null>(null)
 
@@ -90,7 +98,10 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     }
 
     return (
-        <div className='rewards-reveal-root space-y-6 font-sans'>
+        <div
+            data-season={isChristmas ? 'christmas' : undefined}
+            className='rewards-reveal-root space-y-6 font-sans'
+        >
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
                 <div
@@ -128,11 +139,18 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
                         {badges.map(b => {
                             const meta = RARITY_META[b.rarity] || RARITY_META.legendary
+                            const holiday = isChristmas && isHolidaySource(b.source)
                             return (
                                 <div
                                     key={b.badge_key}
-                                    className={`r-${b.rarity} rounded-[16px] p-5 border border-white/10 hover:border-white/20 bg-neutral-900/60 flex items-center gap-3.5 transition-colors`}
+                                    className={`r-${b.rarity} relative overflow-hidden rounded-[16px] p-5 border border-white/10 hover:border-white/20 bg-neutral-900/60 flex items-center gap-3.5 transition-colors`}
                                 >
+                                    {holiday && (
+                                        <span
+                                            aria-hidden='true'
+                                            className='pointer-events-none absolute top-0 right-0 w-0 h-0 border-t-[20px] border-t-[#EBCB6F] border-l-[20px] border-l-transparent opacity-80'
+                                        />
+                                    )}
                                     <div
                                         className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
                                         style={{ backgroundColor: 'rgba(255,255,255,0.04)', color: 'var(--ink-1)' }}
@@ -140,13 +158,18 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                         {getPrizeIcon('badge', 'w-4 h-4')}
                                     </div>
                                     <div className='min-w-0'>
-                                        <div className='flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em]' style={{ color: 'var(--ink-2)' }}>
+                                        <div className='flex items-center gap-1.5 flex-wrap text-[11px] font-semibold uppercase tracking-[0.12em]' style={{ color: 'var(--ink-2)' }}>
                                             <span
                                                 className='w-1.5 h-1.5 rounded-full shrink-0'
                                                 style={{ backgroundColor: 'var(--accent)' }}
                                                 aria-hidden='true'
                                             />
                                             <span>{meta.label}</span>
+                                            {holiday && (
+                                                <span className='xmas-gold-pill px-1.5 py-0.5 rounded-full border text-[10px] font-semibold leading-none tracking-wide normal-case'>
+                                                    Holiday
+                                                </span>
+                                            )}
                                         </div>
                                         <div className='text-[15px] font-semibold truncate mt-0.5' style={{ color: 'var(--ink-1)' }}>
                                             {b.label}
@@ -183,6 +206,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                         {items.map(item => {
                             const meta = RARITY_META[item.rarity] || RARITY_META.rare
                             const isAvailable = item.status === 'available'
+                            const holiday = isChristmas && isHolidaySource(item.source)
                             const code = item.value?.code as string | undefined
                             const msLeft = item.expires_at ? new Date(item.expires_at).getTime() - Date.now() : null
                             const expiringSoon = msLeft !== null && msLeft > 0 && msLeft < 48 * 3600 * 1000
@@ -191,10 +215,16 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                     key={item.id}
                                     initial={{ opacity: 0, y: 12 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className={`r-${item.rarity} rounded-[16px] border border-white/10 hover:border-white/20 p-5 bg-neutral-900/60 flex flex-col justify-between gap-4 transition-colors ${
-                                        isAvailable ? '' : 'opacity-55'
+                                    className={`r-${item.rarity} relative overflow-hidden rounded-[16px] border border-white/10 hover:border-white/20 p-5 bg-neutral-900/60 flex flex-col justify-between gap-4 transition-colors ${
+                                        isAvailable ? '' : 'opacity-[0.55]'
                                     }`}
                                 >
+                                    {holiday && (
+                                        <span
+                                            aria-hidden='true'
+                                            className='pointer-events-none absolute top-0 right-0 w-0 h-0 border-t-[20px] border-t-[#EBCB6F] border-l-[20px] border-l-transparent opacity-80'
+                                        />
+                                    )}
                                     <div className='flex items-start gap-3.5'>
                                         <div
                                             className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
@@ -218,18 +248,23 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                                 <span className='text-[11px] font-medium' style={{ color: 'var(--ink-3)' }}>
                                                     {item.source === 'advent_2027' ? '2027 Event' : 'Wheel'}
                                                 </span>
+                                                {holiday && (
+                                                    <span className='xmas-gold-pill px-1.5 py-0.5 rounded-full border text-[10px] font-semibold leading-none tracking-wide'>
+                                                        Holiday
+                                                    </span>
+                                                )}
                                             </div>
                                             <h4
                                                 className='text-[15px] font-semibold mt-1 truncate'
                                                 style={{ color: 'var(--ink-1)' }}
                                             >
-                                                {item.label}
+                                                {formatBoltsInText(item.label)}
                                             </h4>
                                             <p
                                                 className='text-[13px] font-medium mt-0.5 truncate'
                                                 style={{ color: 'var(--ink-2)' }}
                                             >
-                                                {getItemDetail(item)}
+                                                {formatBoltsInText(getItemDetail(item))}
                                             </p>
                                             {item.expires_at && isAvailable && (
                                                 <div
@@ -253,57 +288,62 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                                         <div className='flex items-center gap-2'>
                                             {item.item_type === 'vps_voucher' && code ? (
                                                 <>
-                                                    <button
+                                                    <Button
                                                         type='button'
+                                                        variant={secondaryBtnVariant}
+                                                        size='sm'
                                                         onClick={() => copyVoucher(code)}
-                                                        className='rr-btn-secondary rr-btn-secondary--sm flex-1 flex items-center justify-center gap-1.5 cursor-pointer'
+                                                        className='flex-1'
                                                     >
                                                         {copiedCode === code ? (
                                                             <Check className='w-3.5 h-3.5 text-emerald-400' strokeWidth={1.5} />
                                                         ) : (
                                                             <Copy className='w-3.5 h-3.5' strokeWidth={1.5} style={{ color: 'var(--ink-2)' }} />
                                                         )}
-                                                        <span className='font-mono text-[13px]'>{code}</span>
-                                                    </button>
-                                                    <button
+                                                        <span className='font-mono text-[12px]'>{code}</span>
+                                                    </Button>
+                                                    <Button
                                                         type='button'
+                                                        variant={secondaryBtnVariant}
+                                                        size='sm'
                                                         onClick={() => setActiveItem(item)}
                                                         title='Inspect voucher ticket'
                                                         aria-label='Inspect voucher ticket'
-                                                        className='rr-btn-secondary rr-btn-secondary--sm flex items-center justify-center cursor-pointer'
                                                     >
                                                         <Eye className='w-4 h-4' strokeWidth={1.5} />
-                                                    </button>
+                                                    </Button>
                                                 </>
                                             ) : item.item_type === 'two_x_token' ? (
                                                 <div
-                                                    className='flex-1 h-10 px-3 rounded-[12px] border border-white/10 flex items-center justify-center text-[13px] font-medium'
+                                                    className='flex-1 h-8 px-3 rounded-[12px] border border-white/10 flex items-center justify-center text-[12px] font-medium'
                                                     style={{ backgroundColor: 'var(--glass)', color: 'var(--ink-2)' }}
                                                 >
                                                     Auto-applies on next eligible spin
                                                 </div>
                                             ) : (
-                                                <button
+                                                <Button
                                                     type='button'
+                                                    variant={primaryBtnVariant}
+                                                    size='sm'
                                                     onClick={() => setActiveItem(item)}
-                                                    className='rr-btn-primary rr-btn-primary--sm flex-1 cursor-pointer flex items-center justify-center gap-1.5'
+                                                    className='flex-1'
                                                 >
                                                     {item.item_type === 'wheel_recharge' ? (
                                                         <>
-                                                            <Flame className='w-4 h-4' strokeWidth={1.5} /> Reset cooldown
+                                                            <Flame className='w-3.5 h-3.5' strokeWidth={1.75} /> Reset cooldown
                                                         </>
                                                     ) : item.item_type === 'vps_days' ? (
                                                         <>
-                                                            <Ticket className='w-4 h-4' strokeWidth={1.5} /> Apply to server
+                                                            <Ticket className='w-3.5 h-3.5' strokeWidth={1.75} /> Apply to server
                                                         </>
                                                     ) : item.item_type === 'vps_nano_pass' ? (
                                                         <>
-                                                            <Ticket className='w-4 h-4' strokeWidth={1.5} /> Activate Nano Pass
+                                                            <Ticket className='w-3.5 h-3.5' strokeWidth={1.75} /> Activate Nano Pass
                                                         </>
                                                     ) : (
-                                                        'Activate'
+                                                        'Redeem'
                                                     )}
-                                                </button>
+                                                </Button>
                                             )}
                                         </div>
                                     )}
@@ -331,44 +371,56 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                     },
                     body: { padding: 0 },
                     overlay: {
-                        backgroundColor: 'rgba(3, 5, 11, 0.88)',
-                        backdropFilter: 'blur(16px)',
+                        backgroundColor: 'rgba(4, 6, 13, 0.20)',
+                        backdropFilter: 'blur(24px)',
                     },
                 }}
             >
                 {activeItem && (
-                    <div className='p-2'>
-                        <RewardDropShowcase
-                            rarity={activeItem.rarity}
-                            prizeLabel={activeItem.label}
-                            prizeType={activeItem.item_type}
-                            finalBolts={0}
-                            sourceTag={activeItem.source === 'advent_2027' ? '2027 LOOT BAG' : 'LOOT BAG'}
-                            serial={`#B${activeItem.id}`}
-                            delivery={{
-                                mode: 'inventory',
-                                inventory_id: activeItem.id,
-                                voucher_code: activeItem.value?.code ?? null,
-                                discount_percent: activeItem.value?.percent ?? null,
-                                days: activeItem.value?.days ?? null,
-                                bolt_value: activeItem.value?.bolt_value ?? null,
-                            }}
-                            servers={servers}
-                            onClose={didBurnRecharge => {
-                                setActiveItem(null)
-                                if (didBurnRecharge) onSwitchToWheel?.()
-                            }}
-                            onBurnRecharge={async invId => {
-                                await redeemById(invId)
-                            }}
-                            onActivateFreeVps={invId => {
-                                setActiveItem(null)
-                                if (invId) onLaunchFreeVps?.(invId)
-                            }}
-                            onRedeemVpsDays={async (invId, serverId) => {
-                                await redeemById(invId, serverId)
-                            }}
-                        />
+                    <div
+                        data-season={isChristmas ? 'christmas' : undefined}
+                        className='relative p-2'
+                    >
+                        {isChristmas && (
+                            <>
+                                <GlobalSnowfall maxFlakes={40} className='!z-[1]' />
+                                <PineGarland side='left' className='fixed top-0 left-0 z-[2]' />
+                                <PineGarland side='right' className='fixed top-0 right-0 z-[2]' />
+                            </>
+                        )}
+                        <div className='relative z-10'>
+                            <RewardDropShowcase
+                                rarity={activeItem.rarity}
+                                prizeLabel={activeItem.label}
+                                prizeType={activeItem.item_type}
+                                finalBolts={0}
+                                sourceTag={activeItem.source === 'advent_2027' ? '2027 LOOT BAG' : 'LOOT BAG'}
+                                serial={`#B${activeItem.id}`}
+                                delivery={{
+                                    mode: 'inventory',
+                                    inventory_id: activeItem.id,
+                                    voucher_code: activeItem.value?.code ?? null,
+                                    discount_percent: activeItem.value?.percent ?? null,
+                                    days: activeItem.value?.days ?? null,
+                                    bolt_value: activeItem.value?.bolt_value ?? null,
+                                }}
+                                servers={servers}
+                                onClose={didBurnRecharge => {
+                                    setActiveItem(null)
+                                    if (didBurnRecharge) onSwitchToWheel?.()
+                                }}
+                                onBurnRecharge={async invId => {
+                                    await redeemById(invId)
+                                }}
+                                onActivateFreeVps={invId => {
+                                    setActiveItem(null)
+                                    if (invId) onLaunchFreeVps?.(invId)
+                                }}
+                                onRedeemVpsDays={async (invId, serverId) => {
+                                    await redeemById(invId, serverId)
+                                }}
+                            />
+                        </div>
                     </div>
                 )}
             </Modal>

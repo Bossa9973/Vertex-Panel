@@ -13,7 +13,9 @@ import {
     Award,
     ShieldCheck,
 } from 'lucide-react'
-import { RARITY_META, RewardRarity } from './types'
+import { RARITY_META, RewardRarity, formatBolts } from './types'
+import Button from '@/components/elements/Button'
+import { useSeasonalTheme } from './useSeasonalTheme'
 
 interface HolographicRewardCardProps {
     rarity: RewardRarity
@@ -78,6 +80,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
     secondaryLabel,
 }) => {
     const meta = RARITY_META[rarity]
+    const isChristmas = useSeasonalTheme()
     const isMythic = rarity === 'mythic'
     const isHigh = rarity === 'epic' || rarity === 'legendary' || isMythic
 
@@ -128,7 +131,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                     borderColor: meta.border,
                     boxShadow: `0 25px 70px -15px rgba(0,0,0,0.85), 0 0 ${isMythic ? '75px' : isHigh ? '45px' : '25px'} ${meta.glow}`,
                 }}
-                className='relative w-[340px] sm:w-[390px] rounded-3xl border-2 bg-[#0b0e17]/95 backdrop-blur-2xl p-6 sm:p-7 overflow-hidden select-none'
+                className='relative w-[340px] sm:w-[390px] rounded-3xl border-2 bg-[#0b0e17]/[0.95] backdrop-blur-2xl p-6 sm:p-7 overflow-hidden select-none'
             >
                 {/* Dynamic specular holographic foil sheen tracking mouse */}
                 <div
@@ -146,7 +149,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                 {/* Prismatic animated rim shimmer for Mythic */}
                 {isMythic && (
                     <motion.div
-                        className='pointer-events-none absolute -inset-[2px] rounded-3xl opacity-55'
+                        className='pointer-events-none absolute -inset-[2px] rounded-3xl opacity-[0.55]'
                         style={{
                             background: 'linear-gradient(125deg, #F43F5E, #FBBF24, #22D3EE, #A855F7, #F43F5E)',
                             backgroundSize: '300% 300%',
@@ -178,7 +181,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                             {meta.label}
                         </motion.span>
                         {isPreview && (
-                            <span className='px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/30'>
+                            <span className='px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/[0.15] text-amber-300 border border-amber-400/30'>
                                 Preview
                             </span>
                         )}
@@ -216,7 +219,11 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                                     className='text-4xl font-black tracking-tight tabular-nums'
                                     style={{ color: isMythic ? '#FEF08A' : meta.text }}
                                 >
-                                    <NumberFlow value={Math.round(finalBolts)} />
+                                    <NumberFlow
+                                        value={Math.round(finalBolts)}
+                                        locales='en-US'
+                                        format={{ useGrouping: true }}
+                                    />
                                 </span>
                                 <span className='text-xs font-extrabold uppercase tracking-widest text-amber-400 ml-1'>
                                     BOLTs
@@ -224,7 +231,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                             </div>
                             {(multiplierApplied > 1 || bonusBolts > 0) && (
                                 <div className='text-[11px] font-bold text-cyan-300 mt-1'>
-                                    Base {Math.round(baseBolts).toLocaleString()} + {Math.round(bonusBolts > 0 ? bonusBolts : finalBolts - baseBolts).toLocaleString()} ({multiplierApplied}× Boost!)
+                                    Base {formatBolts(Math.round(baseBolts))} + {formatBolts(Math.round(bonusBolts > 0 ? bonusBolts : finalBolts - baseBolts))} ({multiplierApplied}× Boost!)
                                 </div>
                             )}
                         </div>
@@ -236,7 +243,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.3 }}
-                            className='mt-4 w-full rounded-xl bg-cyan-500/10 border border-cyan-400/35 px-3.5 py-2.5 flex items-start gap-2.5 text-left'
+                            className='mt-4 w-full rounded-xl bg-cyan-500/10 border border-cyan-400/[0.35] px-3.5 py-2.5 flex items-start gap-2.5 text-left'
                         >
                             <ShieldCheck className='w-4 h-4 text-cyan-300 shrink-0 mt-0.5' />
                             <p className='text-[11px] leading-relaxed font-medium text-cyan-100'>
@@ -251,7 +258,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                             initial={{ opacity: 0, scale: 0.9 }}
                             animate={{ opacity: 1, scale: 1 }}
                             transition={{ delay: 0.38 }}
-                            className='mt-3 w-full rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2 flex items-center justify-center gap-2'
+                            className='mt-3 w-full rounded-xl bg-amber-500/[0.15] border border-amber-400/40 px-3.5 py-2 flex items-center justify-center gap-2'
                         >
                             <Award className='w-4 h-4 text-amber-300' />
                             <span className='text-[11px] font-extrabold text-amber-200 tracking-wide'>
@@ -262,26 +269,24 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
 
                     {/* Action buttons */}
                     <div className='mt-6 w-full flex flex-col sm:flex-row gap-2.5'>
-                        <button
+                        <Button
+                            type='button'
+                            variant={isChristmas ? 'festive' : 'primary'}
+                            size='lg'
                             onClick={onClose}
-                            className='flex-1 py-3 px-4 rounded-xl text-sm font-extrabold text-[#080c16] transition active:scale-95 cursor-pointer shadow-lg'
-                            style={{
-                                background: isMythic
-                                    ? 'linear-gradient(135deg, #FDE047, #F59E0B, #F43F5E)'
-                                    : isHigh
-                                        ? `linear-gradient(135deg, #FFFFFF, ${meta.color})`
-                                        : 'linear-gradient(135deg, #E2E8F0, #94A3B8)',
-                            }}
+                            className='flex-1'
                         >
                             {ctaLabel}
-                        </button>
+                        </Button>
                         {onSecondaryAction && secondaryLabel && (
-                            <button
+                            <Button
+                                type='button'
+                                variant={isChristmas ? 'festive-secondary' : 'secondary'}
+                                size='lg'
                                 onClick={onSecondaryAction}
-                                className='py-3 px-4 rounded-xl text-xs font-bold text-slate-200 bg-white/5 hover:bg-white/10 border border-white/15 transition active:scale-95 cursor-pointer'
                             >
                                 {secondaryLabel}
-                            </button>
+                            </Button>
                         )}
                     </div>
                 </div>

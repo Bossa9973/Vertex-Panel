@@ -640,8 +640,9 @@ export function SpinPass({
     return () => mq.removeEventListener?.('change', on);
   }, []);
 
-  const H = Math.max(0, Math.min(box.h * 0.660, box.w * 0.78 * RATIO));
-  const W = H / RATIO;
+  // Size: minimum ticket width 220px on any screen (~240px at 390px viewport), preserving aspect ratio.
+  const W = box.w > 0 ? Math.max(220, Math.min(box.w * 0.76, (box.h * 0.78) / RATIO)) : 0;
+  const H = W * RATIO;
   const thick = Math.max(1.5, W * 0.0060);
 
   // Paint one frame from the sim: card transform, then light, foil and shade on the face toward the viewer.
@@ -1033,124 +1034,158 @@ export function SpinPass({
             />
           ))}
           {/* front */}
-          <div ref={faceRefs[0]} className="lsp-face" style={faceBase(0)}>
+          <div ref={faceRefs[0]} className="lsp-face" style={{ ...faceBase(0), containerType: "inline-size" }}>
             {layer(0)}
+            {mark(0.130 * W, 0.861 * W, 0.160 * H)}
+            {/* Body above perforation: flex column with container-relative sizing & dedicated QR row */}
             <div
               style={{
                 position: "absolute",
-                left: Math.round((PAD + 0.08 * W) / 4) * 4,
-                top: Math.round((PAD + 0.1 * H) / 4) * 4,
+                left: PAD,
+                right: PAD,
+                top: PAD,
+                height: 0.785 * H,
+                padding: "8cqw 7.5cqw 5cqw",
                 display: "flex",
                 flexDirection: "column",
-                gap: 16,
+                justifyContent: "space-between",
+                gap: "3cqw",
+                minWidth: 0,
               }}
             >
-              {fields.slice(0, 3).map((f, i) => (
-                <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <div
-                    style={{
-                      fontFamily: monoFont,
-                      fontSize: 9,
-                      fontWeight: 500,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.12em",
-                      lineHeight: 1,
-                      whiteSpace: "nowrap",
-                      color: rgba(inkColor, 0.55),
-                    }}
-                  >
-                    {f.label}
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: monoFont,
-                      fontSize: 15,
-                      fontWeight: 600,
-                      lineHeight: 1.15,
-                      whiteSpace: "nowrap",
-                      color: inkColor,
-                    }}
-                  >
-                    {f.value}
-                  </div>
-                </div>
-              ))}
-            </div>
-            {mark(0.130 * W, 0.861 * W, 0.160 * H)}
-            {qr && (
-              <svg
-                viewBox={`0 0 ${qr.length} ${qr.length}`}
-                width={Math.round((0.141 * W) / 4) * 4}
-                height={Math.round((0.141 * W) / 4) * 4}
-                shapeRendering="crispEdges"
+              <div
                 style={{
-                  position: "absolute",
-                  left: Math.round((PAD + 0.08 * W) / 4) * 4,
-                  top: Math.round((PAD + 0.61 * H) / 4) * 4,
-                  opacity: 0.5,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "3cqw",
+                  minWidth: 0,
+                  paddingRight: "15cqw",
                 }}
-                role='img'
-                aria-label={`QR code: ${link}`}
               >
-                <path d={qrPath} fill={inkColor} />
-              </svg>
-            )}
+                {fields.slice(0, 3).map((f, i) => (
+                  <div key={i} style={{ display: "flex", flexDirection: "column", gap: "1.2cqw", minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontFamily: monoFont,
+                        fontSize: "3.2cqw",
+                        fontWeight: 500,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.12em",
+                        lineHeight: 1.1,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        color: rgba(inkColor, 0.58),
+                      }}
+                    >
+                      {f.label}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: monoFont,
+                        fontSize: "5.4cqw",
+                        fontWeight: 600,
+                        lineHeight: 1.15,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        minWidth: 0,
+                        color: inkColor,
+                      }}
+                    >
+                      {f.value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {qr && (
+                <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-start", flexShrink: 0 }}>
+                  <svg
+                    viewBox={`0 0 ${qr.length} ${qr.length}`}
+                    shapeRendering="crispEdges"
+                    style={{
+                      width: "14cqw",
+                      height: "14cqw",
+                      minWidth: 28,
+                      minHeight: 28,
+                      flexShrink: 0,
+                      opacity: 0.58,
+                    }}
+                    role='img'
+                    aria-label={`QR code: ${link}`}
+                  >
+                    <path d={qrPath} fill={inkColor} />
+                  </svg>
+                </div>
+              )}
+            </div>
+            {/* Footer row below perforation */}
             <div
               style={{
-                position: 'absolute',
-                left: Math.round((PAD + 0.08 * W) / 4) * 4,
-                top: Math.round((PAD + 0.871 * H - 14) / 4) * 4,
-                width: 28,
-                height: 28,
-                borderRadius: '50%',
-                background: inkColor,
-                color: badgeTextColor,
+                position: "absolute",
+                left: PAD,
+                right: PAD,
+                top: PAD + 0.785 * H,
+                height: 0.215 * H,
+                padding: "0 7.5cqw",
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "center",
-                fontFamily: font,
-                fontWeight: 600,
-                fontSize: 11,
-                letterSpacing: "-0.02em",
+                justifyContent: "space-between",
+                gap: "2.5cqw",
+                minWidth: 0,
               }}
             >
-              {badge}
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                left: Math.round((PAD + 0.08 * W) / 4) * 4 + 36,
-                top: Math.round((PAD + 0.871 * H) / 4) * 4,
-                transform: "translateY(-50%)",
-                maxWidth: Math.max(0, W * (1 - 0.08 - 0.22) - serial.length * 6),
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                padding: "0.2em 0",
-                fontFamily: monoFont,
-                fontWeight: 500,
-                fontSize: 9,
-                lineHeight: 1,
-                whiteSpace: "nowrap",
-                color: rgba(inkColor, 0.5),
-              }}
-            >
-              {footer}
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                right: Math.round((PAD + 0.08 * W) / 4) * 4,
-                top: Math.round((PAD + 0.871 * H) / 4) * 4,
-                transform: "translateY(-50%)",
-                fontFamily: monoFont,
-                fontWeight: 500,
-                fontSize: 9,
-                lineHeight: 1,
-                whiteSpace: "nowrap",
-                color: rgba(inkColor, 0.5),
-              }}
-            >
-              {serial}
+              <div style={{ display: "flex", alignItems: "center", gap: "2.5cqw", minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    width: "10cqw",
+                    height: "10cqw",
+                    minWidth: 22,
+                    minHeight: 22,
+                    borderRadius: '50%',
+                    background: inkColor,
+                    color: badgeTextColor,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    fontFamily: font,
+                    fontWeight: 600,
+                    fontSize: "3.8cqw",
+                    letterSpacing: "-0.02em",
+                  }}
+                >
+                  {badge}
+                </div>
+                <div
+                  style={{
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    fontFamily: monoFont,
+                    fontWeight: 500,
+                    fontSize: "3.2cqw",
+                    lineHeight: 1.1,
+                    whiteSpace: "nowrap",
+                    color: rgba(inkColor, 0.56),
+                  }}
+                >
+                  {footer}
+                </div>
+              </div>
+              <div
+                style={{
+                  flexShrink: 0,
+                  fontFamily: monoFont,
+                  fontWeight: 500,
+                  fontSize: "3.2cqw",
+                  lineHeight: 1.1,
+                  whiteSpace: "nowrap",
+                  color: rgba(inkColor, 0.56),
+                }}
+              >
+                {serial}
+              </div>
             </div>
           </div>
           {/* back */}

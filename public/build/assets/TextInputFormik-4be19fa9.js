@@ -1,1 +1,0 @@
-import{r as s,D as r}from"./vendor-react-55ed3f5a.js";import{a as p}from"./formik.esm-9f7f91bd.js";import{T as f}from"./TextInput-6c549ffa.js";const T=s.forwardRef(({name:o,...t},e)=>r(p,{innerRef:e,name:o,children:({field:a,meta:{error:i,touched:m}})=>r(f,{...a,...t,error:m?i:void 0})}));export{T};

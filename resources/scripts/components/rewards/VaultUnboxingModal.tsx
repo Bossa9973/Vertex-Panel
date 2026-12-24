@@ -6,6 +6,10 @@ import { soundEngine } from './soundEngine'
 import { GiftReveal } from '@/components/ui/gift-reveal'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
 import { formatRarityHeadline, RewardDropShowcase } from './RewardDropShowcase'
+import { useSeasonalTheme, mixWithXmasGold } from './useSeasonalTheme'
+import PineGarland from './christmas/PineGarland'
+import GlobalSnowfall from '@/components/elements/GlobalSnowfall'
+import './christmas.css'
 
 export interface VaultUnboxingModalProps {
     open: boolean
@@ -91,6 +95,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
     onRedeemVpsDays,
 }) => {
     const prefersReducedMotion = Boolean(useReducedMotion())
+    const isChristmas = useSeasonalTheme()
     const [phase, setPhase] = useState<UnboxPhase>('tension')
     const [charge, setCharge] = useState(0)
     const [boxOpen, setBoxOpen] = useState(false)
@@ -350,6 +355,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
 
     if (!open || !result) return null
     const meta = RARITY_META[result.rarity]
+    const effectiveGlow = isChristmas ? mixWithXmasGold(meta.glow, 0.25) : meta.glow
     const rarityPalette = GIFT_PALETTES[result.rarity]
     const boxPalette = phase === 'tension' ? MYSTERY_PALETTE : rarityPalette
 
@@ -361,17 +367,27 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: prefersReducedMotion ? 0 : 0.25, ease: [0.23, 1, 0.32, 1] }}
+                    data-season={isChristmas ? 'christmas' : undefined}
                     className='fixed inset-0 z-[95] bg-[#04060d]/[0.20] backdrop-blur-xl flex flex-col items-center justify-center p-4 overflow-y-auto'
                     onClick={phase === 'revealed' ? () => onClose(false) : undefined}
                 >
-                    {/* Explicit dark edge vignette (keeps blurred page gently visible around edges) */}
+                    {/* Explicit dark edge vignette (capped at 0.55 so blurred page stays visible) */}
                     <div
                         aria-hidden='true'
                         className='pointer-events-none fixed inset-0'
                         style={{
-                            background: 'radial-gradient(transparent 35%, rgba(0, 0, 0, 0.75) 100%)',
+                            background: 'radial-gradient(transparent 35%, rgba(0, 0, 0, 0.55) 100%)',
                         }}
                     />
+
+                    {/* Seasonal corner pine garlands and snow layer capped at 40 flakes */}
+                    {isChristmas && (
+                        <>
+                            <GlobalSnowfall maxFlakes={40} className='!z-[1]' />
+                            <PineGarland side='left' className='fixed top-0 left-0 z-[2]' />
+                            <PineGarland side='right' className='fixed top-0 right-0 z-[2]' />
+                        </>
+                    )}
 
                     {/* Rarity Radial Glow Layer behind box & ticket */}
                     <motion.div
@@ -381,7 +397,7 @@ export const VaultUnboxingModal: React.FC<VaultUnboxingModalProps> = ({
                             background:
                                 phase === 'tension'
                                     ? 'radial-gradient(circle at center, rgba(56,189,248,0.22) 0%, transparent 56%)'
-                                    : `radial-gradient(circle at center, ${meta.glow} 0%, transparent 54%)`,
+                                    : `radial-gradient(circle at center, ${effectiveGlow} 0%, transparent 54%)`,
                             opacity: phase === 'tension' ? 0.75 : 0.62 + charge * 0.28,
                         }}
                         transition={{ duration: prefersReducedMotion ? 0 : 0.35 }}

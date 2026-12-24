@@ -14,13 +14,25 @@ import NavigationBarProvider from '@/components/NavigationBarProvider'
 
 
 import GlobalBackground from '@/components/ui/GlobalBackground'
+import { useSeasonalTheme } from '@/components/rewards/useSeasonalTheme'
 
 const SNOWFALL_ROUTE_PATTERNS = [/^\/$/, /^\/dashboard\/?$/, /^\/rewards(?:\/|$)/, /^\/events(?:\/|$)/]
+const REWARDS_SEASON_PATTERNS = [/^\/rewards(?:\/|$)/, /^\/events(?:\/|$)/]
+
+const RouteGlobalBackground = () => {
+    const { pathname } = useLocation()
+    const isChristmas = useSeasonalTheme()
+    const festive = isChristmas && REWARDS_SEASON_PATTERNS.some(re => re.test(pathname))
+    return <GlobalBackground festive={festive} />
+}
 
 const RouteSnowfall = () => {
     const { pathname } = useLocation()
+    const isChristmas = useSeasonalTheme()
     const shouldMount = SNOWFALL_ROUTE_PATTERNS.some(re => re.test(pathname))
-    return shouldMount ? <GlobalSnowfall /> : null
+    if (!shouldMount) return null
+    const isRewardsRoute = REWARDS_SEASON_PATTERNS.some(re => re.test(pathname))
+    return <GlobalSnowfall maxFlakes={isChristmas && isRewardsRoute ? 40 : 60} />
 }
 
 export type Route = {
@@ -96,7 +108,7 @@ const router = createBrowserRouter([
             <AuthenticatedRoutes>
                 <NavigationBarProvider>
                     <div className='bg-black relative min-h-screen text-slate-900 dark:text-stone-100 selection:bg-blue-500/30'>
-                        <GlobalBackground />
+                        <RouteGlobalBackground />
                         <RouteSnowfall />
                         <div className='relative z-50'>
                             <NavigationBar />

@@ -274,6 +274,15 @@ export const RARITY_META: Record<
     },
 }
 
+export const formatBolts = (n: number): string => n.toLocaleString('en-US')
+
+/**
+ * Ensures any 4+ digit BOLT integer inside a server-provided label string
+ * renders with US thousands separators (e.g. "8000 BOLTs" -> "8,000 BOLTs").
+ */
+export const formatBoltsInText = (text: string): string =>
+    text.replace(/\b(\d{4,})(\s*BOLTs?)\b/gi, (_, num: string, suffix: string) => `${formatBolts(Number(num))}${suffix}`)
+
 export function formatCountdown(totalSeconds: number): string {
     const s = Math.max(0, Math.floor(totalSeconds))
     const hrs = Math.floor(s / 3600)

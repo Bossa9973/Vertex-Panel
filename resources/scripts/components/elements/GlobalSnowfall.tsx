@@ -3,12 +3,17 @@ import React, { useEffect, useRef } from 'react'
 const MAX_FLAKES = 60
 const MAX_DPR = 1.5
 
+export interface GlobalSnowfallProps {
+    maxFlakes?: number
+    className?: string
+}
+
 /**
  * Subtle seasonal snowfall overlay mounted only on landing, rewards, and event routes.
  * Non-interactive (pointer-events-none), stops on document.hidden & unmount,
- * caps at 60 flakes and DPR <= 1.5, and disables automatically on prefers-reduced-motion.
+ * caps at maxFlakes (default 60) and DPR <= 1.5, and disables automatically on prefers-reduced-motion.
  */
-export const GlobalSnowfall: React.FC = () => {
+export const GlobalSnowfall: React.FC<GlobalSnowfallProps> = ({ maxFlakes = MAX_FLAKES, className = '' }) => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
     useEffect(() => {
@@ -36,7 +41,8 @@ export const GlobalSnowfall: React.FC = () => {
         resize()
         window.addEventListener('resize', resize)
 
-        const count = Math.min(MAX_FLAKES, Math.max(18, Math.floor(width / 32)))
+        const cap = Math.max(1, Math.min(MAX_FLAKES, maxFlakes))
+        const count = Math.min(cap, Math.max(18, Math.floor(width / 32)))
         const flakes = Array.from({ length: count }).map(() => ({
             x: Math.random() * width,
             y: Math.random() * height,
@@ -104,7 +110,7 @@ export const GlobalSnowfall: React.FC = () => {
         <canvas
             ref={canvasRef}
             aria-hidden='true'
-            className='pointer-events-none fixed inset-0 w-full h-full z-[5]'
+            className={`pointer-events-none fixed inset-0 w-full h-full z-[5] ${className}`}
         />
     )
 }

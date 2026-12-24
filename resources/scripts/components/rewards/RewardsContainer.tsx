@@ -19,6 +19,8 @@ import { useStoreActions } from '@/state'
 import useNotify from '@/util/useNotify'
 import { usePageVisibility } from '@/util/usePageVisibility'
 import {
+    formatBolts,
+    formatBoltsInText,
     formatCountdown,
     InventoryResponse,
     RARITY_META,
@@ -28,16 +30,23 @@ import {
     WheelStatusResponse,
 } from './types'
 import type { FreeVpsPassConfig } from '@/components/dashboard/VpsDeployModal'
+import Button from '@/components/elements/Button'
+import GlobalSnowfall from '@/components/elements/GlobalSnowfall'
 import { soundEngine } from './soundEngine'
 import { DEFAULT_WHEEL_SLICES, WheelCanvas3D, WheelCanvas3DHandle } from './WheelCanvas3D'
 import { RarityBurstOverlay } from './RarityBurstOverlay'
 import { RewardDropShowcase } from './RewardDropShowcase'
 import { LootBagTab } from './LootBagTab'
+import { useSeasonalTheme } from './useSeasonalTheme'
+import StringLights from './christmas/StringLights'
+import PineGarland from './christmas/PineGarland'
+import './christmas.css'
 
 const VpsDeployModal = lazy(() => import('@/components/dashboard/VpsDeployModal'))
 
 export const RewardsContainer: React.FC = () => {
     const notify = useNotify()
+    const isChristmas = useSeasonalTheme()
     const { isHiddenFromCurrentUser } = usePageVisibility()
     const hideEventLink = isHiddenFromCurrentUser('event_2027')
     const prefersReducedMotion = useReducedMotion()
@@ -51,6 +60,7 @@ export const RewardsContainer: React.FC = () => {
     const [inventory, setInventory] = useState<InventoryResponse | null>(null)
     const [loadingStatus, setLoadingStatus] = useState(true)
     const [loadingBag, setLoadingBag] = useState(false)
+    const [eventBoltsWon, setEventBoltsWon] = useState<number | null>(null)
     const [isSpinning, setIsSpinning] = useState(false)
     const [pointerSlice, setPointerSlice] = useState<WheelSlice | null>(null)
     const [secondsLeft, setSecondsLeft] = useState(0)
@@ -134,7 +144,17 @@ export const RewardsContainer: React.FC = () => {
     useEffect(() => {
         fetchWheelStatus()
         fetchInventory()
-    }, [fetchWheelStatus, fetchInventory])
+        if (!hideEventLink) {
+            http.get('/api/client/events/2027/status')
+                .then(res => {
+                    const won = res.data?.data?.total_bolts_won
+                    if (typeof won === 'number' && Number.isFinite(won)) {
+                        setEventBoltsWon(won)
+                    }
+                })
+                .catch(() => {})
+        }
+    }, [fetchWheelStatus, fetchInventory, hideEventLink])
 
     // Live 1-second cooldown ticker
     useEffect(() => {
@@ -315,6 +335,7 @@ export const RewardsContainer: React.FC = () => {
     }, [result, closeReveal])
 
     const availableBagCount = inventory?.items.filter(i => i.status === 'available').length ?? 0
+    const totalItemsWon = inventory?.items.length ?? 0
     const rawBooster = status?.booster
     const effectiveSim = status?.is_admin && adminTestMode && simBoosts !== null ? simBoosts : null
     const booster =
@@ -352,6 +373,7 @@ export const RewardsContainer: React.FC = () => {
     return (
         <PageContentBlock title='Rewards & Daily Wheel'>
             <motion.div
+                data-season={isChristmas ? 'christmas' : undefined}
                 animate={
                     screenShake && !prefersReducedMotion
                         ? { x: [-7, 7, -5, 5, -2, 2, 0], y: [2, -2, 3, -1, 0] }
@@ -445,6 +467,13 @@ export const RewardsContainer: React.FC = () => {
                     </div>
                 </div>
 
+                {/* Seasonal string lights right under the tabs row (Wheel & Loot Bag) */}
+                {isChristmas && (
+                    <div className='-mt-8 mb-2'>
+                        <StringLights />
+                    </div>
+                )}
+
                 {activeTab === 'bag' ? (
                     <LootBagTab
                         items={inventory?.items ?? []}
@@ -497,16 +526,17 @@ export const RewardsContainer: React.FC = () => {
                                     ) : statusError ? (
                                         <span role='alert' className='inline-flex items-center gap-2.5 text-accent-600'>
                                             <span>Wheel unavailable</span>
-                                            <button
+                                            <Button
                                                 type='button'
+                                                variant={isChristmas ? 'festive-secondary' : 'secondary'}
+                                                size='sm'
                                                 onClick={() => {
                                                     setLoadingStatus(true)
                                                     fetchWheelStatus()
                                                 }}
-                                                className='bg-transparent border-0 p-0 text-[13px] font-medium text-foreground hover:underline underline-offset-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm'
                                             >
                                                 Retry
-                                            </button>
+                                            </Button>
                                         </span>
                                     ) : loadingStatus && !status ? (
                                         <span className='text-accent-600'>Syncing&hellip;</span>
@@ -532,8 +562,9 @@ export const RewardsContainer: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Right: Single Quiet Side Panel (sole bordered surface) */}
-                            <aside className='rounded-2xl border border-white/10 bg-neutral-900/40 divide-y divide-white/10'>
+                            {/* Right: Single Quiet Side Panel aligned to top of wheel circle (20px below grid top, matching WheelCanvas3D pt-5) */}
+                            <aside className='lg:mt-5 rounded-2xl border border-white/10 bg-neutral-900/40 divide-y divide-white/10 overflow-hidden'>
+                                {isChristmas && <div aria-hidden='true' className='xmas-top-edge w-full !border-0' />}
                                 {/* a. Timer section */}
                                 <div className='px-6 py-5'>
                                     <div className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600'>
@@ -586,8 +617,29 @@ export const RewardsContainer: React.FC = () => {
                                                 className='w-1.5 h-1.5 rounded-full bg-[#E5BE66] shrink-0'
                                                 aria-hidden='true'
                                             />
-                                            <span>{mythicCap.toLocaleString()} BOLTs</span>
+                                            <span>{formatBolts(mythicCap)} BOLTs</span>
                                         </span>
+                                    </div>
+                                </div>
+
+                                {/* b2. Your winnings (BOLTs won + Items won side by side, 16px gap, left-aligned) */}
+                                <div className='px-6 py-5'>
+                                    <div className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600 mb-3'>
+                                        Your winnings
+                                    </div>
+                                    <div className='grid grid-cols-2 gap-4 text-left'>
+                                        <div className='min-w-0'>
+                                            <div className='text-[12px] text-accent-600'>BOLTs won</div>
+                                            <div className='mt-1 text-[20px] leading-tight font-semibold text-foreground tabular-nums truncate'>
+                                                {eventBoltsWon !== null ? formatBolts(Math.round(eventBoltsWon)) : '\u2014'}
+                                            </div>
+                                        </div>
+                                        <div className='min-w-0'>
+                                            <div className='text-[12px] text-accent-600'>Items won</div>
+                                            <div className='mt-1 text-[20px] leading-tight font-semibold text-foreground tabular-nums truncate'>
+                                                {formatBolts(totalItemsWon)}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -607,19 +659,23 @@ export const RewardsContainer: React.FC = () => {
                                             <p className='text-[13px] leading-relaxed text-neutral-300'>
                                                 Server boosters spin every 20h, or every 12h with two boosts.
                                             </p>
-                                            <a
-                                                href='https://discord.gg/freevps'
-                                                target='_blank'
-                                                rel='noreferrer'
-                                                className='mt-2.5 inline-flex items-center gap-1 text-[13px] font-medium text-foreground hover:underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm'
-                                            >
-                                                <span>Boost on Discord</span>
-                                                <ArrowUpRight
-                                                    className='w-3.5 h-3.5 shrink-0'
-                                                    strokeWidth={1.75}
-                                                    aria-hidden='true'
-                                                />
-                                            </a>
+                                            <div className='mt-3'>
+                                                <Button
+                                                    as='a'
+                                                    href='https://discord.gg/freevps'
+                                                    target='_blank'
+                                                    rel='noreferrer'
+                                                    variant='discord'
+                                                    size='sm'
+                                                >
+                                                    <span>Boost on Discord</span>
+                                                    <ArrowUpRight
+                                                        className='w-3.5 h-3.5 shrink-0'
+                                                        strokeWidth={1.75}
+                                                        aria-hidden='true'
+                                                    />
+                                                </Button>
+                                            </div>
                                         </>
                                     )}
                                 </div>
@@ -659,7 +715,11 @@ export const RewardsContainer: React.FC = () => {
                                                                 style={{ backgroundColor: meta.color }}
                                                                 aria-hidden='true'
                                                             />
-                                                            <span>{w.prize_label}</span>
+                                                            <span>
+                                                                {w.final_bolts > 0
+                                                                    ? `${formatBolts(Math.round(w.final_bolts))} BOLTs`
+                                                                    : formatBoltsInText(w.prize_label)}
+                                                            </span>
                                                         </span>
                                                     </div>
                                                 )
@@ -741,7 +801,7 @@ export const RewardsContainer: React.FC = () => {
                                                 }}
                                                 className={`px-3 py-1 rounded-lg text-[11px] font-mono border cursor-pointer transition-colors ${
                                                     adminTestMode
-                                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40'
+                                                        ? 'bg-emerald-500/[0.15] text-emerald-300 border-emerald-400/40'
                                                         : 'bg-transparent text-neutral-300 border-white/10 hover:border-white/25'
                                                 }`}
                                             >
@@ -775,7 +835,7 @@ export const RewardsContainer: React.FC = () => {
                                             type='button'
                                             disabled={isSpinning}
                                             onClick={() => handleAdminPreview('random')}
-                                            className='px-2.5 py-1 rounded-lg text-[11px] font-mono border border-white/15 bg-transparent text-foreground hover:bg-white/5 cursor-pointer transition-colors disabled:opacity-40'
+                                            className='px-2.5 py-1 rounded-lg text-[11px] font-mono border border-white/[0.15] bg-transparent text-foreground hover:bg-white/5 cursor-pointer transition-colors disabled:opacity-40'
                                         >
                                             Random RNG
                                         </button>
@@ -838,7 +898,8 @@ export const RewardsContainer: React.FC = () => {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: prefersReducedMotion ? 0.14 : 0.28, ease: [0.23, 1, 0.32, 1] }}
-                        className='fixed inset-0 z-[100] bg-[#04060d]/88 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto'
+                        data-season={isChristmas ? 'christmas' : undefined}
+                        className='fixed inset-0 z-[100] bg-[#04060d]/[0.20] backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto'
                         onPointerDown={(e: React.PointerEvent<HTMLDivElement>) => {
                             backdropPointerDownRef.current = e.target === e.currentTarget
                         }}
@@ -849,7 +910,25 @@ export const RewardsContainer: React.FC = () => {
                             backdropPointerDownRef.current = false
                         }}
                     >
-                        <div className='w-full max-w-3xl my-auto' onClick={e => e.stopPropagation()}>
+                        {/* Dark edge vignette capped at rgba(0,0,0,0.55) */}
+                        <div
+                            aria-hidden='true'
+                            className='pointer-events-none fixed inset-0'
+                            style={{
+                                background: 'radial-gradient(transparent 35%, rgba(0, 0, 0, 0.55) 100%)',
+                            }}
+                        />
+
+                        {/* Seasonal corner garlands + snow layer capped at 40 flakes */}
+                        {isChristmas && (
+                            <>
+                                <GlobalSnowfall maxFlakes={40} className='!z-[1]' />
+                                <PineGarland side='left' className='fixed top-0 left-0 z-[2]' />
+                                <PineGarland side='right' className='fixed top-0 right-0 z-[2]' />
+                            </>
+                        )}
+
+                        <div className='relative z-10 w-full max-w-3xl my-auto' onClick={e => e.stopPropagation()}>
                             <RewardDropShowcase
                                 rarity={result.rarity}
                                 prizeLabel={result.prize_label}
