@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 import { RARITY_META, RewardRarity, formatBolts } from './types'
 import Button from '@/components/elements/Button'
-import { useSeasonalTheme } from './useSeasonalTheme'
 
 interface HolographicRewardCardProps {
     rarity: RewardRarity
@@ -80,7 +79,6 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
     secondaryLabel,
 }) => {
     const meta = RARITY_META[rarity]
-    const isChristmas = useSeasonalTheme()
     const isMythic = rarity === 'mythic'
     const isHigh = rarity === 'epic' || rarity === 'legendary' || isMythic
 
@@ -271,7 +269,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                     <div className='mt-6 w-full flex flex-col sm:flex-row gap-2.5'>
                         <Button
                             type='button'
-                            variant={isChristmas ? 'festive' : 'primary'}
+                            variant='primary'
                             size='lg'
                             onClick={onClose}
                             className='flex-1'
@@ -281,7 +279,7 @@ export const HolographicRewardCard: React.FC<HolographicRewardCardProps> = ({
                         {onSecondaryAction && secondaryLabel && (
                             <Button
                                 type='button'
-                                variant={isChristmas ? 'festive-secondary' : 'secondary'}
+                                variant='secondary'
                                 size='lg'
                                 onClick={onSecondaryAction}
                             >

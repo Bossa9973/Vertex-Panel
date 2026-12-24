@@ -1,5 +1,5 @@
 import React from 'react'
-import { RARITY_META } from './types'
+import { RARITY_META, formatBolts, formatBoltsInText } from './types'
 import { useRewardsFeed } from './useRewardsFeed'
 import './rewards-reveal.css'
 
@@ -23,15 +23,15 @@ export const RecentDrops: React.FC<RecentDropsProps> = ({
     return (
         <div className={className}>
             <div className='flex items-center justify-between gap-2'>
-                <span className='text-[11px] font-medium uppercase tracking-[0.12em] text-accent-600'>
+                <span className='text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-3)]'>
                     Recent drops
                 </span>
                 <span
-                    className='inline-flex items-center gap-1.5 text-[11px] font-medium text-accent-600'
+                    className='inline-flex items-center gap-1.5 text-[11px] font-normal text-[var(--ink-3)]'
                     title={live ? 'Live feed updating every 15s' : 'Reconnecting — last update failed'}
                 >
                     <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors duration-150 ${
                             live ? 'bg-emerald-400' : 'bg-neutral-500'
                         }`}
                         aria-hidden='true'
@@ -54,7 +54,7 @@ export const RecentDrops: React.FC<RecentDropsProps> = ({
                     ))}
                 </div>
             ) : visible.length === 0 ? (
-                <p className='mt-3 text-[13px] text-accent-600'>
+                <p className='mt-3 text-[13px] text-[var(--ink-3)] m-0'>
                     Drops appear here as people spin.
                 </p>
             ) : (
@@ -71,8 +71,8 @@ export const RecentDrops: React.FC<RecentDropsProps> = ({
                             drop.rarity === 'mythic' ? '#EBCB6F' : isEpicPlus ? meta.color : 'var(--ink-1)'
                         const displayLabel =
                             drop.bolts !== null && drop.bolts > 0
-                                ? `${Math.round(drop.bolts).toLocaleString()} BOLTs`
-                                : drop.prize_label
+                                ? `${formatBolts(Math.round(drop.bolts))} BOLTs`
+                                : formatBoltsInText(drop.prize_label)
 
                         return (
                             <li

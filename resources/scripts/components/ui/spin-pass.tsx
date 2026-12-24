@@ -640,8 +640,8 @@ export function SpinPass({
     return () => mq.removeEventListener?.('change', on);
   }, []);
 
-  // Size: minimum ticket width 220px on any screen (~240px at 390px viewport), preserving aspect ratio.
-  const W = box.w > 0 ? Math.max(220, Math.min(box.w * 0.76, (box.h * 0.78) / RATIO)) : 0;
+  // Size: scales smoothly inside clamp(200px, 36dvh, 380px) while preserving aspect ratio.
+  const W = box.w > 0 && box.h > 0 ? Math.max(144, Math.min(box.w * 0.82, (box.h * 0.90) / RATIO)) : 0;
   const H = W * RATIO;
   const thick = Math.max(1.5, W * 0.0060);
 
@@ -1068,14 +1068,14 @@ export function SpinPass({
                       style={{
                         fontFamily: monoFont,
                         fontSize: "3.2cqw",
-                        fontWeight: 500,
+                        fontWeight: 600,
                         textTransform: "uppercase",
                         letterSpacing: "0.12em",
                         lineHeight: 1.1,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
-                        color: rgba(inkColor, 0.58),
+                        color: rgba(inkColor, 0.78),
                       }}
                     >
                       {f.label}
@@ -1084,7 +1084,7 @@ export function SpinPass({
                       style={{
                         fontFamily: monoFont,
                         fontSize: "5.4cqw",
-                        fontWeight: 600,
+                        fontWeight: 700,
                         lineHeight: 1.15,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
@@ -1109,7 +1109,7 @@ export function SpinPass({
                       minWidth: 28,
                       minHeight: 28,
                       flexShrink: 0,
-                      opacity: 0.58,
+                      opacity: 0.85,
                     }}
                     role='img'
                     aria-label={`QR code: ${link}`}
@@ -1163,11 +1163,11 @@ export function SpinPass({
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     fontFamily: monoFont,
-                    fontWeight: 500,
+                    fontWeight: 600,
                     fontSize: "3.2cqw",
                     lineHeight: 1.1,
                     whiteSpace: "nowrap",
-                    color: rgba(inkColor, 0.56),
+                    color: rgba(inkColor, 0.78),
                   }}
                 >
                   {footer}
@@ -1177,11 +1177,11 @@ export function SpinPass({
                 style={{
                   flexShrink: 0,
                   fontFamily: monoFont,
-                  fontWeight: 500,
+                  fontWeight: 600,
                   fontSize: "3.2cqw",
                   lineHeight: 1.1,
                   whiteSpace: "nowrap",
-                  color: rgba(inkColor, 0.56),
+                  color: rgba(inkColor, 0.78),
                 }}
               >
                 {serial}

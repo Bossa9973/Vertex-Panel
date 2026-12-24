@@ -11,8 +11,6 @@ export type ButtonVariant =
     | 'filled'
     | 'primary'
     | 'secondary'
-    | 'festive'
-    | 'festive-secondary'
     | 'discord'
 export type ButtonColor = 'success' | 'danger' | 'accent'
 
@@ -31,8 +29,6 @@ export interface ButtonProps extends ComponentProps<'button'> {
 const isSiteActionVariant = (variant?: ButtonVariant): boolean =>
     variant === 'primary' ||
     variant === 'secondary' ||
-    variant === 'festive' ||
-    variant === 'festive-secondary' ||
     variant === 'discord'
 
 const getBorderStyles = (variant: ButtonVariant, color: ButtonColor) => {
@@ -110,26 +106,6 @@ const getSiteActionSizes = (size?: ButtonSize) => {
 
 const getSiteActionVariantStyles = (variant?: ButtonVariant) => {
     switch (variant) {
-        case 'festive':
-            return `
-                background: linear-gradient(180deg, #C2334D, #8F1D35);
-                color: #FFFFFF;
-                border: 1px solid rgba(235, 203, 111, 0.55);
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px -6px rgba(143, 29, 53, 0.7);
-                &:hover:not(:disabled) {
-                    filter: brightness(1.08);
-                }
-            `
-        case 'festive-secondary':
-            return `
-                background: rgba(255, 255, 255, 0.06);
-                color: #FFFFFF;
-                border: 1px solid rgba(235, 203, 111, 0.35);
-                &:hover:not(:disabled) {
-                    background: rgba(255, 255, 255, 0.10);
-                    filter: brightness(1.08);
-                }
-            `
         case 'discord':
             return `
                 background: #5865F2;
@@ -200,7 +176,14 @@ const StyledSiteButton = styled.button<ButtonProps>`
     }
 
     &:focus-visible {
-        box-shadow: 0 0 0 2px #000000, 0 0 0 4px #3b82f6;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4), 0 0 0 4px rgba(255, 255, 255, 0.7);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+        &:active:not(:disabled) {
+            transform: none;
+        }
     }
 
     &:disabled {

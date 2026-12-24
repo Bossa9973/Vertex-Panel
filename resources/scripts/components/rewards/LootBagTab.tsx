@@ -1,18 +1,17 @@
 import React, { useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Modal } from '@mantine/core'
-import { Copy, Check, Package, Sparkles, Flame, Ticket, Eye } from 'lucide-react'
+import { Copy, Check, Sparkles, Flame, Ticket, Eye } from 'lucide-react'
 import http from '@/api/http'
 import useNotify from '@/util/useNotify'
 import { InventoryItem, OwnedServer, RARITY_META, UserBadge, formatBoltsInText } from './types'
 import { getPrizeIcon } from './prizeIcons'
 import { RewardDropShowcase } from './RewardDropShowcase'
 import Button from '@/components/elements/Button'
-import GlobalSnowfall from '@/components/elements/GlobalSnowfall'
-import { useSeasonalTheme, isHolidaySource } from './useSeasonalTheme'
-import PineGarland from './christmas/PineGarland'
-import './christmas.css'
 import './rewards-reveal.css'
+
+const CARD_SURFACE =
+    'rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.05] to-white/[0.015] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-sm'
 
 interface LootBagTabProps {
     items: InventoryItem[]
@@ -38,9 +37,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     onSwitchToWheel,
 }) => {
     const notify = useNotify()
-    const isChristmas = useSeasonalTheme()
-    const primaryBtnVariant = isChristmas ? 'festive' : 'primary'
-    const secondaryBtnVariant = isChristmas ? 'festive-secondary' : 'secondary'
+    const prefersReducedMotion = Boolean(useReducedMotion())
     const [copiedCode, setCopiedCode] = useState<string | null>(null)
     const [activeItem, setActiveItem] = useState<InventoryItem | null>(null)
 
@@ -78,7 +75,14 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
         return (
             <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>
                 {[1, 2, 3].map(i => (
-                    <div key={i} className='h-36 rounded-2xl bg-neutral-900/60 border border-white/10 animate-pulse' />
+                    <div key={i} className={`${CARD_SURFACE} h-[168px] p-5 flex flex-col justify-between`}>
+                        <span className='h-3 w-24 rounded bg-white/10 animate-pulse' />
+                        <div className='space-y-2'>
+                            <span className='block h-4 w-40 rounded bg-white/10 animate-pulse' />
+                            <span className='block h-3 w-28 rounded bg-white/10 animate-pulse' />
+                        </div>
+                        <span className='h-10 w-full rounded-xl bg-white/10 animate-pulse' />
+                    </div>
                 ))}
             </div>
         )
@@ -98,28 +102,19 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
     }
 
     return (
-        <div
-            data-season={isChristmas ? 'christmas' : undefined}
-            className='rewards-reveal-root space-y-6 font-sans'
-        >
+        <div className='rewards-reveal-root space-y-8 font-sans'>
             {/* 2x Active Banner */}
             {twoXTokens > 0 && (
-                <div
-                    className='rounded-[16px] bg-neutral-900/60 border p-5 flex items-center justify-between gap-4'
-                    style={{ borderColor: 'var(--line)' }}
-                >
-                    <div className='flex items-center gap-3.5'>
-                        <div
-                            className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
-                            style={{ backgroundColor: 'rgba(255,255,255,0.04)', color: 'var(--ink-1)' }}
-                        >
+                <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-4`}>
+                    <div className='flex items-center gap-4'>
+                        <div className='w-10 h-10 rounded-xl border border-white/10 bg-white/[0.04] flex items-center justify-center shrink-0 text-[var(--ink-1)]'>
                             <Sparkles className='w-4 h-4' strokeWidth={1.5} aria-hidden='true' />
                         </div>
                         <div>
-                            <div className='text-[15px] font-semibold' style={{ color: 'var(--ink-1)' }}>
+                            <div className='text-[15px] font-semibold text-[var(--ink-1)] tabular-nums'>
                                 {twoXTokens}&times; Double-Spin Token{twoXTokens > 1 ? 's' : ''} primed
                             </div>
-                            <div className='text-[13px] font-medium mt-0.5' style={{ color: 'var(--ink-2)' }}>
+                            <div className='text-[13px] font-normal mt-0.5 text-[var(--ink-2)]'>
                                 Auto-applies on your next eligible BOLT spin (&le; 1,000 BOLTs). Saved automatically on item or jackpot drops.
                             </div>
                         </div>
@@ -129,49 +124,31 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
 
             {/* Earned Badges */}
             {badges.length > 0 && (
-                <div>
-                    <h3
-                        className='text-[11px] font-semibold uppercase tracking-[0.14em] mb-3'
-                        style={{ color: 'var(--ink-3)' }}
-                    >
+                <section aria-label='Limited badges' className='space-y-4'>
+                    <h3 className='text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-3)] m-0'>
                         Limited badges
                     </h3>
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
                         {badges.map(b => {
                             const meta = RARITY_META[b.rarity] || RARITY_META.legendary
-                            const holiday = isChristmas && isHolidaySource(b.source)
                             return (
                                 <div
                                     key={b.badge_key}
-                                    className={`r-${b.rarity} relative overflow-hidden rounded-[16px] p-5 border border-white/10 hover:border-white/20 bg-neutral-900/60 flex items-center gap-3.5 transition-colors`}
+                                    className={`r-${b.rarity} ${CARD_SURFACE} p-4 flex items-center gap-3.5 transition-colors duration-150 hover:border-white/20`}
                                 >
-                                    {holiday && (
-                                        <span
-                                            aria-hidden='true'
-                                            className='pointer-events-none absolute top-0 right-0 w-0 h-0 border-t-[20px] border-t-[#EBCB6F] border-l-[20px] border-l-transparent opacity-80'
-                                        />
-                                    )}
-                                    <div
-                                        className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
-                                        style={{ backgroundColor: 'rgba(255,255,255,0.04)', color: 'var(--ink-1)' }}
-                                    >
+                                    <div className='w-10 h-10 rounded-xl border border-white/10 bg-white/[0.04] flex items-center justify-center shrink-0 text-[var(--ink-1)]'>
                                         {getPrizeIcon('badge', 'w-4 h-4')}
                                     </div>
                                     <div className='min-w-0'>
-                                        <div className='flex items-center gap-1.5 flex-wrap text-[11px] font-semibold uppercase tracking-[0.12em]' style={{ color: 'var(--ink-2)' }}>
+                                        <div className='flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-3)]'>
                                             <span
                                                 className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                style={{ backgroundColor: 'var(--accent)' }}
+                                                style={{ backgroundColor: meta.color }}
                                                 aria-hidden='true'
                                             />
                                             <span>{meta.label}</span>
-                                            {holiday && (
-                                                <span className='xmas-gold-pill px-1.5 py-0.5 rounded-full border text-[10px] font-semibold leading-none tracking-wide normal-case'>
-                                                    Holiday
-                                                </span>
-                                            )}
                                         </div>
-                                        <div className='text-[15px] font-semibold truncate mt-0.5' style={{ color: 'var(--ink-1)' }}>
+                                        <div className='text-[15px] font-semibold truncate mt-0.5 text-[var(--ink-1)]'>
                                             {b.label}
                                         </div>
                                     </div>
@@ -179,154 +156,121 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                             )
                         })}
                     </div>
-                </div>
+                </section>
             )}
 
-            {/* Loot Bag Items */}
-            <div>
-                <h3
-                    className='text-[11px] font-semibold uppercase tracking-[0.14em] mb-3'
-                    style={{ color: 'var(--ink-3)' }}
-                >
+            {/* Loot Bag Items — same card anatomy as calendar */}
+            <section aria-label='Loot bag items' className='space-y-4'>
+                <h3 className='text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-3)] m-0 tabular-nums'>
                     Loot bag items ({items.length})
                 </h3>
                 {items.length === 0 ? (
-                    <div
-                        className='rounded-[16px] bg-neutral-900/60 border p-10 text-center'
-                        style={{ borderColor: 'var(--line)' }}
-                    >
-                        <Package className='w-6 h-6 mx-auto mb-3' strokeWidth={1.5} style={{ color: 'var(--ink-3)' }} aria-hidden='true' />
-                        <div className='text-[15px] font-semibold' style={{ color: 'var(--ink-1)' }}>Your Loot Bag is empty</div>
-                        <p className='text-[13px] font-medium mt-1' style={{ color: 'var(--ink-2)' }}>
-                            Spin the Daily Wheel or open vaults in 11 Days to 2027 to collect vouchers, +VPS days, recharges, and 2&times; tokens.
-                        </p>
-                    </div>
+                    <p className='text-[13px] font-normal text-[var(--ink-3)] m-0'>
+                        Your Loot Bag is empty. Spin the Daily Wheel or open vaults in 11 Days to 2027 to collect items.
+                    </p>
                 ) : (
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>
                         {items.map(item => {
                             const meta = RARITY_META[item.rarity] || RARITY_META.rare
                             const isAvailable = item.status === 'available'
-                            const holiday = isChristmas && isHolidaySource(item.source)
                             const code = item.value?.code as string | undefined
                             const msLeft = item.expires_at ? new Date(item.expires_at).getTime() - Date.now() : null
                             const expiringSoon = msLeft !== null && msLeft > 0 && msLeft < 48 * 3600 * 1000
                             return (
                                 <motion.div
                                     key={item.id}
-                                    initial={{ opacity: 0, y: 12 }}
+                                    initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className={`r-${item.rarity} relative overflow-hidden rounded-[16px] border border-white/10 hover:border-white/20 p-5 bg-neutral-900/60 flex flex-col justify-between gap-4 transition-colors ${
-                                        isAvailable ? '' : 'opacity-[0.55]'
+                                    transition={{ duration: 0.18 }}
+                                    className={`r-${item.rarity} ${CARD_SURFACE} p-5 flex flex-col justify-between gap-4 transition-[transform,border-color] duration-150 motion-reduce:transition-none ${
+                                        isAvailable
+                                            ? 'hover:border-white/20 hover:-translate-y-[2px] motion-reduce:hover:translate-y-0'
+                                            : 'opacity-70'
                                     }`}
                                 >
-                                    {holiday && (
-                                        <span
-                                            aria-hidden='true'
-                                            className='pointer-events-none absolute top-0 right-0 w-0 h-0 border-t-[20px] border-t-[#EBCB6F] border-l-[20px] border-l-transparent opacity-80'
-                                        />
-                                    )}
-                                    <div className='flex items-start gap-3.5'>
-                                        <div
-                                            className='w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0'
-                                            style={{ backgroundColor: 'rgba(255,255,255,0.04)', color: 'var(--ink-1)' }}
-                                        >
-                                            {getPrizeIcon(item.item_type, 'w-4 h-4')}
-                                        </div>
-                                        <div className='min-w-0 flex-1'>
-                                            <div className='flex items-center gap-2 flex-wrap'>
+                                    <div className='space-y-2 min-w-0'>
+                                        {/* Top row: rarity dot + label */}
+                                        <div className='flex items-center justify-between gap-2'>
+                                            <span className='inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-3)]'>
                                                 <span
-                                                    className='inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em]'
-                                                    style={{ color: 'var(--ink-2)' }}
-                                                >
-                                                    <span
-                                                        className='w-1.5 h-1.5 rounded-full shrink-0'
-                                                        style={{ backgroundColor: 'var(--accent)' }}
-                                                        aria-hidden='true'
-                                                    />
-                                                    {meta.label}
-                                                </span>
-                                                <span className='text-[11px] font-medium' style={{ color: 'var(--ink-3)' }}>
-                                                    {item.source === 'advent_2027' ? '2027 Event' : 'Wheel'}
-                                                </span>
-                                                {holiday && (
-                                                    <span className='xmas-gold-pill px-1.5 py-0.5 rounded-full border text-[10px] font-semibold leading-none tracking-wide'>
-                                                        Holiday
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <h4
-                                                className='text-[15px] font-semibold mt-1 truncate'
-                                                style={{ color: 'var(--ink-1)' }}
-                                            >
+                                                    className='w-1.5 h-1.5 rounded-full shrink-0'
+                                                    style={{ backgroundColor: meta.color }}
+                                                    aria-hidden='true'
+                                                />
+                                                <span>{meta.label}</span>
+                                            </span>
+                                            <span className='text-xs font-normal text-[var(--ink-3)]'>
+                                                {item.source === 'advent_2027' ? '2027 Event' : 'Wheel'}
+                                            </span>
+                                        </div>
+
+                                        {/* Prize name 16/600 + detail + expiry 12 ink-3 */}
+                                        <div className='min-w-0'>
+                                            <h4 className='text-[16px] font-semibold leading-snug text-[var(--ink-1)] truncate m-0'>
                                                 {formatBoltsInText(item.label)}
                                             </h4>
-                                            <p
-                                                className='text-[13px] font-medium mt-0.5 truncate'
-                                                style={{ color: 'var(--ink-2)' }}
-                                            >
+                                            <p className='text-[13px] font-normal text-[var(--ink-2)] truncate mt-0.5 m-0'>
                                                 {formatBoltsInText(getItemDetail(item))}
                                             </p>
                                             {item.expires_at && isAvailable && (
                                                 <div
-                                                    className={`text-[12px] font-medium mt-1 tabular-nums ${
-                                                        expiringSoon ? 'text-amber-300' : ''
+                                                    className={`text-xs font-normal mt-1.5 tabular-nums ${
+                                                        expiringSoon ? 'text-amber-300' : 'text-[var(--ink-3)]'
                                                     }`}
-                                                    style={expiringSoon ? undefined : { color: 'var(--ink-3)' }}
                                                 >
                                                     Expires {new Date(item.expires_at).toLocaleDateString()}
                                                 </div>
                                             )}
                                             {!isAvailable && (
-                                                <div className='text-[12px] font-medium mt-0.5' style={{ color: 'var(--ink-3)' }}>
+                                                <div className='text-xs font-normal mt-1.5 text-[var(--ink-3)] capitalize'>
                                                     {item.status}
                                                 </div>
                                             )}
                                         </div>
                                     </div>
 
+                                    {/* Bottom row: one primary action Button 40px */}
                                     {isAvailable && (
                                         <div className='flex items-center gap-2'>
                                             {item.item_type === 'vps_voucher' && code ? (
                                                 <>
                                                     <Button
                                                         type='button'
-                                                        variant={secondaryBtnVariant}
-                                                        size='sm'
+                                                        variant='primary'
+                                                        size='md'
                                                         onClick={() => copyVoucher(code)}
-                                                        className='flex-1'
+                                                        className='flex-1 !h-[40px]'
                                                     >
                                                         {copiedCode === code ? (
-                                                            <Check className='w-3.5 h-3.5 text-emerald-400' strokeWidth={1.5} />
+                                                            <Check className='w-3.5 h-3.5' strokeWidth={2} />
                                                         ) : (
-                                                            <Copy className='w-3.5 h-3.5' strokeWidth={1.5} style={{ color: 'var(--ink-2)' }} />
+                                                            <Copy className='w-3.5 h-3.5' strokeWidth={1.75} />
                                                         )}
-                                                        <span className='font-mono text-[12px]'>{code}</span>
+                                                        <span className='font-mono text-xs'>{code}</span>
                                                     </Button>
                                                     <Button
                                                         type='button'
-                                                        variant={secondaryBtnVariant}
-                                                        size='sm'
+                                                        variant='secondary'
+                                                        size='md'
                                                         onClick={() => setActiveItem(item)}
                                                         title='Inspect voucher ticket'
                                                         aria-label='Inspect voucher ticket'
+                                                        className='!h-[40px] !px-3'
                                                     >
-                                                        <Eye className='w-4 h-4' strokeWidth={1.5} />
+                                                        <Eye className='w-4 h-4' strokeWidth={1.75} />
                                                     </Button>
                                                 </>
                                             ) : item.item_type === 'two_x_token' ? (
-                                                <div
-                                                    className='flex-1 h-8 px-3 rounded-[12px] border border-white/10 flex items-center justify-center text-[12px] font-medium'
-                                                    style={{ backgroundColor: 'var(--glass)', color: 'var(--ink-2)' }}
-                                                >
+                                                <div className='flex-1 h-[40px] px-3 rounded-xl border border-white/10 bg-white/[0.04] flex items-center justify-center text-xs font-normal text-[var(--ink-2)]'>
                                                     Auto-applies on next eligible spin
                                                 </div>
                                             ) : (
                                                 <Button
                                                     type='button'
-                                                    variant={primaryBtnVariant}
-                                                    size='sm'
+                                                    variant='primary'
+                                                    size='md'
                                                     onClick={() => setActiveItem(item)}
-                                                    className='flex-1'
+                                                    className='w-full !h-[40px]'
                                                 >
                                                     {item.item_type === 'wheel_recharge' ? (
                                                         <>
@@ -352,7 +296,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                         })}
                     </div>
                 )}
-            </div>
+            </section>
 
             {/* Interactive Bespoke Redemption Modal */}
             <Modal
@@ -364,10 +308,15 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 centered
                 padding={0}
                 styles={{
+                    inner: {
+                        padding: 0,
+                        overflowY: 'auto',
+                    },
                     modal: {
                         backgroundColor: 'transparent',
                         boxShadow: 'none',
                         overflow: 'visible',
+                        margin: 'auto',
                     },
                     body: { padding: 0 },
                     overlay: {
@@ -377,50 +326,38 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 }}
             >
                 {activeItem && (
-                    <div
-                        data-season={isChristmas ? 'christmas' : undefined}
-                        className='relative p-2'
-                    >
-                        {isChristmas && (
-                            <>
-                                <GlobalSnowfall maxFlakes={40} className='!z-[1]' />
-                                <PineGarland side='left' className='fixed top-0 left-0 z-[2]' />
-                                <PineGarland side='right' className='fixed top-0 right-0 z-[2]' />
-                            </>
-                        )}
-                        <div className='relative z-10'>
-                            <RewardDropShowcase
-                                rarity={activeItem.rarity}
-                                prizeLabel={activeItem.label}
-                                prizeType={activeItem.item_type}
-                                finalBolts={0}
-                                sourceTag={activeItem.source === 'advent_2027' ? '2027 LOOT BAG' : 'LOOT BAG'}
-                                serial={`#B${activeItem.id}`}
-                                delivery={{
-                                    mode: 'inventory',
-                                    inventory_id: activeItem.id,
-                                    voucher_code: activeItem.value?.code ?? null,
-                                    discount_percent: activeItem.value?.percent ?? null,
-                                    days: activeItem.value?.days ?? null,
-                                    bolt_value: activeItem.value?.bolt_value ?? null,
-                                }}
-                                servers={servers}
-                                onClose={didBurnRecharge => {
-                                    setActiveItem(null)
-                                    if (didBurnRecharge) onSwitchToWheel?.()
-                                }}
-                                onBurnRecharge={async invId => {
-                                    await redeemById(invId)
-                                }}
-                                onActivateFreeVps={invId => {
-                                    setActiveItem(null)
-                                    if (invId) onLaunchFreeVps?.(invId)
-                                }}
-                                onRedeemVpsDays={async (invId, serverId) => {
-                                    await redeemById(invId, serverId)
-                                }}
-                            />
-                        </div>
+                    <div className='relative z-10'>
+                        <RewardDropShowcase
+                            rarity={activeItem.rarity}
+                            prizeLabel={activeItem.label}
+                            prizeType={activeItem.item_type}
+                            finalBolts={0}
+                            sourceTag={activeItem.source === 'advent_2027' ? '2027 LOOT BAG' : 'LOOT BAG'}
+                            serial={`#B${activeItem.id}`}
+                            delivery={{
+                                mode: 'inventory',
+                                inventory_id: activeItem.id,
+                                voucher_code: activeItem.value?.code ?? null,
+                                discount_percent: activeItem.value?.percent ?? null,
+                                days: activeItem.value?.days ?? null,
+                                bolt_value: activeItem.value?.bolt_value ?? null,
+                            }}
+                            servers={servers}
+                            onClose={didBurnRecharge => {
+                                setActiveItem(null)
+                                if (didBurnRecharge) onSwitchToWheel?.()
+                            }}
+                            onBurnRecharge={async invId => {
+                                await redeemById(invId)
+                            }}
+                            onActivateFreeVps={invId => {
+                                setActiveItem(null)
+                                if (invId) onLaunchFreeVps?.(invId)
+                            }}
+                            onRedeemVpsDays={async (invId, serverId) => {
+                                await redeemById(invId, serverId)
+                            }}
+                        />
                     </div>
                 )}
             </Modal>

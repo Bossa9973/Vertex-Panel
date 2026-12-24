@@ -1966,11 +1966,12 @@ function TicketCard({
     width,
     height
   };
+  const scaledNamePx = layout.nameSize * width * scale * 0.85;
   return /* @__PURE__ */ jsxs(
     "div",
     {
       className: `relative select-none ${className ?? ""}`,
-      style: { width, height, clipPath: `path('${ticketClipPath(width, height, geometry)}')` },
+      style: { width, height, containerType: "inline-size", clipPath: `path('${ticketClipPath(width, height, geometry)}')` },
       children: [
         /* @__PURE__ */ jsx4("div", { className: "absolute inset-0", style: { background: texture.colorBack } }),
         texture.engine === "image" && sourceImage ? /* @__PURE__ */ jsx4(
@@ -2007,6 +2008,43 @@ function TicketCard({
             style: shaderStyle
           }
         ),
+        /* Left text-column scrim behind eyebrow & title */
+        /* @__PURE__ */ jsx4(
+          "div",
+          {
+            "aria-hidden": true,
+            className: "pointer-events-none absolute top-0 bottom-0 left-0",
+            style: {
+              width: perfX,
+              background: "linear-gradient(90deg, rgba(14,8,32,0.72) 0%, rgba(14,8,32,0.5) 55%, rgba(14,8,32,0) 85%)"
+            }
+          }
+        ),
+        /* Bottom strip scrim (height 22%) behind footer */
+        /* @__PURE__ */ jsx4(
+          "div",
+          {
+            "aria-hidden": true,
+            className: "pointer-events-none absolute left-0 bottom-0",
+            style: {
+              width: perfX,
+              height: "22%",
+              background: "linear-gradient(0deg, rgba(14,8,32,0.72) 0%, rgba(14,8,32,0.5) 60%, rgba(14,8,32,0) 100%)"
+            }
+          }
+        ),
+        /* Stub scrim behind vertical stub label */
+        /* @__PURE__ */ jsx4(
+          "div",
+          {
+            "aria-hidden": true,
+            className: "pointer-events-none absolute top-0 bottom-0 right-0",
+            style: {
+              left: perfX,
+              background: "linear-gradient(270deg, rgba(14,8,32,0.72) 0%, rgba(14,8,32,0.58) 65%, rgba(14,8,32,0.44) 100%)"
+            }
+          }
+        ),
         /* @__PURE__ */ jsx4(
           "div",
           {
@@ -2014,7 +2052,7 @@ function TicketCard({
             style: {
               left: perfX,
               width: Math.max(1, 22e-4 * width),
-              backgroundImage: `repeating-linear-gradient(to bottom, ${layout.inkColor}55 0 ${0.012 * width}px, transparent ${0.012 * width}px ${0.024 * width}px)`
+              backgroundImage: `repeating-linear-gradient(to bottom, rgba(255,255,255,0.34) 0 ${0.012 * width}px, transparent ${0.012 * width}px ${0.024 * width}px)`
             }
           }
         ),
@@ -2027,8 +2065,8 @@ function TicketCard({
               top: 0,
               width: width - perfX,
               height,
-              color: layout.watermarkColor,
-              opacity: layout.watermarkOpacity
+              color: "#FFFFFF",
+              opacity: 0.06
             },
             children: /* @__PURE__ */ jsx4(
               "span",
@@ -2044,17 +2082,19 @@ function TicketCard({
             )
           }
         ),
-        /* @__PURE__ */ jsxs("div", { className: "absolute inset-0", style: { color: layout.inkColor }, children: [
+        /* @__PURE__ */ jsxs("div", { className: "absolute inset-0", style: { color: "rgba(255,255,255,0.95)" }, children: [
           /* @__PURE__ */ jsxs(
             "div",
             {
-              className: "absolute whitespace-pre uppercase",
+              className: "absolute whitespace-pre uppercase font-semibold",
               style: {
                 left: layout.padding * width,
                 top: layout.labelTop * width,
-                fontSize: layout.labelSize * width,
-                lineHeight: `${layout.labelLead * width}px`,
-                letterSpacing: `${layout.labelTracking}em`
+                fontSize: "2.6cqw",
+                lineHeight: 1.38,
+                letterSpacing: "0.12em",
+                color: "rgba(255,255,255,0.85)",
+                textShadow: "0 1px 3px rgba(14,8,32,0.5)"
               },
               children: [
                 presenter,
@@ -2066,13 +2106,16 @@ function TicketCard({
           /* @__PURE__ */ jsx4(
             "div",
             {
-              className: "absolute font-medium",
+              className: "absolute font-bold uppercase",
               style: {
                 left: layout.padding * width,
                 top: layout.nameTop * width,
-                fontSize: layout.nameSize * width * scale,
-                lineHeight: `${layout.nameLead * width * scale}px`,
-                letterSpacing: `${layout.nameTracking}em`
+                fontSize: `max(5.4cqw, ${scaledNamePx.toFixed(1)}px)`,
+                lineHeight: 1.06,
+                fontWeight: 700,
+                letterSpacing: "-0.02em",
+                color: "rgba(255,255,255,0.95)",
+                textShadow: "0 1px 4px rgba(14,8,32,0.55)"
               },
               children: lines.map((line, i) => /* @__PURE__ */ jsx4("div", { children: line }, i))
             }
@@ -2080,12 +2123,15 @@ function TicketCard({
           /* @__PURE__ */ jsxs(
             "div",
             {
-              className: "absolute whitespace-nowrap uppercase",
+              className: "absolute whitespace-nowrap uppercase font-semibold",
               style: {
                 left: layout.padding * width,
-                top: layout.footerTop * width,
-                fontSize: layout.footerSize * width,
-                letterSpacing: `${layout.footerTracking}em`
+                bottom: "6.5%",
+                fontSize: "2.4cqw",
+                lineHeight: 1.2,
+                letterSpacing: "0.04em",
+                color: "rgba(255,255,255,0.80)",
+                textShadow: "0 1px 3px rgba(14,8,32,0.5)"
               },
               children: [
                 venue,
@@ -2097,15 +2143,16 @@ function TicketCard({
           /* @__PURE__ */ jsx4(
             "div",
             {
-              className: "absolute grid place-items-center font-medium whitespace-nowrap uppercase",
+              className: "absolute grid place-items-center font-bold whitespace-nowrap uppercase",
               style: {
                 left: perfX,
                 top: 0,
                 width: width - perfX,
                 height,
-                fontSize: layout.stubSize * width,
-                letterSpacing: `${layout.stubTracking}em`,
-                opacity: layout.stubOpacity
+                fontSize: "3.4cqw",
+                letterSpacing: "0.08em",
+                color: "rgba(255,255,255,0.95)",
+                textShadow: "0 1px 3px rgba(14,8,32,0.55)"
               },
               children: /* @__PURE__ */ jsx4("span", { style: { writingMode: "vertical-rl" }, children: stubText })
             }
