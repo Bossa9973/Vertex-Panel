@@ -139,7 +139,7 @@ export const AdminMaintenanceContainer: React.FC = () => {
 
     const visibilityPages: { key: PageVisibilityKey; label: string; route: string; desc: string }[] = [
         { key: 'rewards', label: 'Daily Wheel & Rewards', route: '/rewards', desc: 'Hides the Rewards tab, wheel CTA, and returns 404 on /rewards & wheel API.' },
-        { key: 'event_2027', label: '11 Days to 2027 Event', route: '/events/2027', desc: 'Hides the 2027 Event tab, dashboard CTA, and returns 404 on /events/2027 & event API.' },
+        { key: 'event_2027', label: 'Countdown to 2027 Event', route: '/events/2027', desc: 'Hides the 2027 Event tab, dashboard CTA, and returns 404 on /events/2027 & event API.' },
         { key: 'earn', label: 'Earn BOLTs', route: '/earn', desc: 'Hides the Earn BOLTs tab, quick-service quest link, and returns 404 on /earn & earn API.' },
         { key: 'billing', label: 'Billing & BOLTs', route: '/credits', desc: 'Hides the Billing tab, dropdown link, and returns 404 on /credits & credits API.' },
         { key: 'sites', label: 'Websites (Vertex Sites)', route: '/sites', desc: 'Hides the Websites tab and returns 404 on /sites & sites API.' },

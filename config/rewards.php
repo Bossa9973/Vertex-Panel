@@ -304,22 +304,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | 11 Days to 2027 Event (Dec 21 – Dec 31, 2026 UTC)
+    | Countdown to 2027 Event (Dec 25 – Dec 31, 2026 UTC)
     |--------------------------------------------------------------------------
     | No guaranteed rarity floors — pure RNG math with elevated chance bumps
-    | on Days 3, 6 (Mini Surge), and Day 11 (NYE Peak Surge).
+    | on Days 1 & 4 (Mini Surge) and Day 7 (NYE Peak Surge).
     */
     'advent_2027' => [
         'event_key' => 'nye_2027',
-        'title' => '11 Days to 2027',
-        'start_at' => '2026-12-21T00:00:00Z',
+        'title' => 'Countdown to 2027',
+        'start_at' => '2026-12-25T00:00:00Z',
         'end_at' => '2026-12-31T23:59:59Z',
         'recovery_end_at' => '2027-01-03T23:59:59Z',
-        'total_days' => 11,
+        'total_days' => 7,
         'max_recoveries_2_boosts' => 1,
-        'day_11_badge_guaranteed' => true,
-        'surge_days' => [3, 6],
-        'peak_day' => 11,
+        'peak_day_badge_guaranteed' => true,
+        'surge_days' => [1, 4],
+        'peak_day' => 7,
 
         // All rows sum to EXACTLY 10,000 bps (100.00%)
         'odds_profiles' => [
@@ -334,7 +334,7 @@ return [
                 ],
             ],
             'surge' => [
-                'label' => 'Surge Odds (Days 3 & 6)',
+                'label' => 'Surge Odds (Days 1 & 4)',
                 'weights_bps' => [
                     'common' => 4800,
                     'rare' => 3300,
@@ -344,7 +344,7 @@ return [
                 ],
             ],
             'peak' => [
-                'label' => 'NYE Peak Surge (Day 11)',
+                'label' => 'NYE Peak Surge (Day 7)',
                 'weights_bps' => [
                     'common' => 3500,
                     'rare' => 3600,

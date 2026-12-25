@@ -438,7 +438,7 @@ export const RewardsContainer: React.FC = () => {
                                     strokeWidth={1.75}
                                     aria-hidden='true'
                                 />
-                                <span>11 Days to 2027</span>
+                                <span>Countdown to 2027</span>
                                 <ArrowUpRight
                                     className='w-3.5 h-3.5 text-[var(--ink-3)] shrink-0'
                                     strokeWidth={1.75}

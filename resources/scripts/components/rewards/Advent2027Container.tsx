@@ -68,6 +68,44 @@ function formatRelativeUnlock(unlockAtIso: string, nowMs: number): string {
     return `Unlocks in ${Math.max(1, mins)}m`
 }
 
+const UTC_SHORT_DATE_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const UTC_FULL_DATE_FMT = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+})
+
+function formatUtcDateRange(startIso?: string, endIso?: string): string {
+    if (!startIso || !endIso) return 'Dec 25 – Dec 31, 2026'
+    const startMs = Date.parse(startIso)
+    const endMs = Date.parse(endIso)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 'Dec 25 – Dec 31, 2026'
+    const start = new Date(startMs)
+    const end = new Date(endMs)
+    if (start.getUTCFullYear() === end.getUTCFullYear()) {
+        return `${UTC_SHORT_DATE_FMT.format(start)} – ${UTC_FULL_DATE_FMT.format(end)}`
+    }
+    return `${UTC_FULL_DATE_FMT.format(start)} – ${UTC_FULL_DATE_FMT.format(end)}`
+}
+
+function formatUtcFullDate(iso?: string, fallback = 'Jan 3, 2027'): string {
+    if (!iso) return fallback
+    const ms = Date.parse(iso)
+    if (!Number.isFinite(ms)) return fallback
+    return UTC_FULL_DATE_FMT.format(new Date(ms))
+}
+
+function formatBoostDaysList(surgeDays: number[], peakDay: number): string {
+    const unique = Array.from(new Set([...surgeDays, peakDay].filter(n => Number.isFinite(n) && n > 0))).sort(
+        (a, b) => a - b
+    )
+    if (unique.length === 0) return `Day ${peakDay}`
+    if (unique.length === 1) return `Day ${unique[0]}`
+    if (unique.length === 2) return `Days ${unique[0]} & ${unique[1]}`
+    return `Days ${unique.slice(0, -1).join(', ')} & ${unique[unique.length - 1]}`
+}
+
 export const Advent2027Container: React.FC = () => {
     const notify = useNotify()
     const navigate = useNavigate()
@@ -97,7 +135,7 @@ export const Advent2027Container: React.FC = () => {
     const [ownedServers, setOwnedServers] = useState<OwnedServer[]>([])
     const [freePassDeploy, setFreePassDeploy] = useState<FreeVpsPassConfig | null>(null)
 
-    // Admin Test Mode (root_admin only — unlocks all 11 vaults in read-only simulation)
+    // Admin Test Mode (root_admin only — unlocks all event vaults in read-only simulation)
     const [adminTestMode, setAdminTestMode] = useState(false)
     const [simBoosts, setSimBoosts] = useState<0 | 1 | 2 | null>(null)
 
@@ -122,7 +160,7 @@ export const Advent2027Container: React.FC = () => {
                 setOwnedServers(invRes.data.data.servers)
             }
         } catch (err: any) {
-            console.error('Failed to load 11 Days to 2027 status:', err)
+            console.error('Failed to load Countdown to 2027 status:', err)
             setStatusError(err?.response?.data?.message || 'Unable to reach the rewards server.')
         } finally {
             setLoading(false)
@@ -191,7 +229,7 @@ export const Advent2027Container: React.FC = () => {
 
     const handleAdminPreview = async (
         rarity: RewardRarity | 'random',
-        day = 11,
+        day = status?.peak_day ?? status?.total_days ?? 7,
         prizeType?: 'bolts' | 'vps_voucher' | 'wheel_recharge' | 'vps_nano_pass' | 'vps_days'
     ) => {
         try {
@@ -289,7 +327,13 @@ export const Advent2027Container: React.FC = () => {
             : rawBooster
     const isHyper = booster?.tier_key === 'hypercharge'
     const isOver = booster?.tier_key === 'overdrive'
-    const totalDays = status?.total_days ?? 11
+    const eventTitle = status?.title || 'Countdown to 2027'
+    const totalDays = status?.total_days ?? 7
+    const peakDay = status?.peak_day ?? totalDays
+    const surgeDays = status?.surge_days ?? status?.days?.filter(d => d.is_surge).map(d => d.day) ?? [1, 4]
+    const eventDateRange = formatUtcDateRange(status?.start_at, status?.end_at)
+    const recoveryEndLabel = formatUtcFullDate(status?.recovery_end_at, 'Jan 3, 2027')
+    const boostDaysLabel = formatBoostDaysList(surgeDays, peakDay)
     const openedCount = status?.opened_count ?? 0
     const itemsWonCount =
         typeof status?.items_won === 'number'
@@ -308,7 +352,7 @@ export const Advent2027Container: React.FC = () => {
     })()
 
     return (
-        <PageContentBlock title='11 Days to 2027'>
+        <PageContentBlock title={eventTitle}>
             <div className='rewards-reveal-root relative font-sans space-y-8 pb-8'>
                 {/* Top Navigation Row */}
                 <div className='relative z-10 flex items-center justify-between gap-4'>
@@ -350,14 +394,14 @@ export const Advent2027Container: React.FC = () => {
                         <div className='space-y-2'>
                             <span className='inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-white/10 bg-white/[0.05] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-2)]'>
                                 <Snowflake className='w-3.5 h-3.5 text-blue-400' aria-hidden='true' />
-                                <span>Vertex Winter Event &middot; Dec 21 &ndash; Dec 31, 2026</span>
+                                <span>Vertex Winter Event &middot; {eventDateRange}</span>
                             </span>
                             <h1 className='text-2xl font-semibold leading-tight tracking-tight text-[var(--ink-1)] m-0'>
-                                11 Days to 2027
+                                {eventTitle}
                             </h1>
                             <p className='text-[13px] font-normal leading-5 text-[var(--ink-2)] max-w-xl m-0'>
                                 Every day unlocks a vault with pure luck-based drops &mdash; up to 8,000 BOLTs Mythic, VPS Nano
-                                Passes, vouchers, site slots, and boosted odds on Days 3, 6 &amp; 11.
+                                Passes, vouchers, site slots, and boosted odds on {boostDaysLabel}.
                             </p>
                         </div>
 
@@ -446,14 +490,15 @@ export const Advent2027Container: React.FC = () => {
                             </dl>
                         </div>
 
-                        {/* 11-Segment Progress Strip: 12px below, height 4px, 11 segments, gap 8px */}
+                        {/* Dynamic Segment Progress Strip: 12px below, height 4px, gap 8px */}
                         <div
                             role='progressbar'
                             aria-valuenow={openedCount}
                             aria-valuemin={0}
                             aria-valuemax={totalDays}
                             aria-label={`Vault progress: ${openedCount} of ${totalDays} opened`}
-                            className='mt-3 grid grid-cols-11 gap-2'
+                            style={{ gridTemplateColumns: `repeat(${totalDays}, minmax(0, 1fr))` }}
+                            className='mt-3 grid gap-2'
                         >
                             {Array.from({ length: totalDays }).map((_, idx) => {
                                 const dayObj = status?.days?.[idx]
@@ -506,11 +551,11 @@ export const Advent2027Container: React.FC = () => {
                         </div>
                     ) : loading || !status ? (
                         <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
-                            {Array.from({ length: 11 }).map((_, idx) => (
+                            {Array.from({ length: totalDays }).map((_, idx) => (
                                 <div
                                     key={idx}
                                     className={`${CARD_SURFACE} h-[148px] p-4 flex flex-col justify-between ${
-                                        idx === 10 ? 'col-span-1 sm:col-span-2 lg:col-span-2' : ''
+                                        idx === totalDays - 1 ? 'col-span-1 sm:col-span-2 lg:col-span-2' : ''
                                     }`}
                                 >
                                     <span className='h-3 w-16 rounded bg-white/10 animate-pulse' />
@@ -530,7 +575,7 @@ export const Advent2027Container: React.FC = () => {
                                 const isLocked = day.state === 'locked'
                                 const isPeak = day.is_peak
                                 const isSurge = day.is_surge
-                                const isDayFive = day.day === 5
+                                const isChristmas = day.date_utc.endsWith('-12-25')
                                 const isAdminPreviewable = Boolean(status.is_admin && adminTestMode)
                                 const isInteractiveCard = isAvailable || isRecoverable || needsDiscord || isAdminPreviewable
                                 const claimMeta = day.claim ? RARITY_META[day.claim.rarity] : null
@@ -555,7 +600,7 @@ export const Advent2027Container: React.FC = () => {
                                     <span className='px-2 py-0.5 rounded-full text-[11px] font-semibold leading-4 border bg-white/[0.06] border-white/10 text-[var(--ink-2)]'>
                                         2&times; ODDS
                                     </span>
-                                ) : isDayFive ? (
+                                ) : isChristmas ? (
                                     <span className='px-2 py-0.5 rounded-full text-[11px] font-semibold leading-4 border bg-white/[0.06] border-white/10 text-[var(--ink-2)]'>
                                         Christmas
                                     </span>
@@ -600,15 +645,18 @@ export const Advent2027Container: React.FC = () => {
                                                 isLocked ? 'opacity-70' : ''
                                             }`}
                                         >
-                                            {/* Row 1: Date (left, ink-3) + single action/attention chip (right) */}
+                                            {/* Row 1: Date (left, ink-3) + Christmas tag when corner chip is occupied + single action/attention chip (right) */}
                                             <div className='flex items-center justify-between gap-2 min-w-0'>
-                                                <span className='text-xs font-normal leading-4 text-[var(--ink-3)] tabular-nums shrink-0'>
+                                                <span className='text-xs font-normal leading-4 text-[var(--ink-3)] tabular-nums truncate'>
                                                     {day.date_utc.slice(5)} UTC
+                                                    {isChristmas && (isAvailable || isMissed || isRecoverable || isSurge) && (
+                                                        <span className='text-[#EBCB6F] font-medium'> &middot; Christmas</span>
+                                                    )}
                                                 </span>
                                                 {singleChip}
                                             </div>
 
-                                            {/* Row 2: Numeral + opened reward (or Day 11 56px numeral + champagne subtitle) */}
+                                            {/* Row 2: Numeral + opened reward (or Peak 56px numeral + champagne subtitle) */}
                                             {isPeak ? (
                                                 <div className='flex items-end justify-between gap-4 min-w-0'>
                                                     <div className='min-w-0'>
@@ -620,7 +668,7 @@ export const Advent2027Container: React.FC = () => {
                                                         </div>
                                                     </div>
 
-                                                    {isOpened && day.claim && claimMeta && (
+                                                    {isOpened && day.claim && claimMeta ? (
                                                         <motion.div
                                                             initial={isJustOpened && !prefersReducedMotion ? { opacity: 0, y: 6 } : false}
                                                             animate={{ opacity: 1, y: 0 }}
@@ -641,7 +689,11 @@ export const Advent2027Container: React.FC = () => {
                                                                     : formatBoltsInText(day.claim.prize_label)}
                                                             </div>
                                                         </motion.div>
-                                                    )}
+                                                    ) : isChristmas && isSurge && (isAvailable || isMissed || isRecoverable) ? (
+                                                        <span className='text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-2)] shrink-0'>
+                                                            2&times; odds
+                                                        </span>
+                                                    ) : null}
                                                 </div>
                                             ) : (
                                                 <div className='flex items-end justify-between gap-3 min-w-0'>
@@ -654,7 +706,7 @@ export const Advent2027Container: React.FC = () => {
                                                         </span>
                                                     </div>
 
-                                                    {isOpened && day.claim && claimMeta && (
+                                                    {isOpened && day.claim && claimMeta ? (
                                                         <motion.div
                                                             initial={isJustOpened && !prefersReducedMotion ? { opacity: 0, y: 6 } : false}
                                                             animate={{ opacity: 1, y: 0 }}
@@ -675,7 +727,11 @@ export const Advent2027Container: React.FC = () => {
                                                                     : formatBoltsInText(day.claim.prize_label)}
                                                             </div>
                                                         </motion.div>
-                                                    )}
+                                                    ) : isChristmas && isSurge && (isAvailable || isMissed || isRecoverable) ? (
+                                                        <span className='text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-2)] shrink-0'>
+                                                            2&times; odds
+                                                        </span>
+                                                    ) : null}
                                                 </div>
                                             )}
 
@@ -862,7 +918,7 @@ export const Advent2027Container: React.FC = () => {
                                 <span className='text-[var(--ink-1)] font-semibold tabular-nums'>1.5&times; BOLTs</span> and
                                 unlock{' '}
                                 <span className='text-[var(--ink-1)] font-semibold tabular-nums'>1 missed-day recovery</span>{' '}
-                                (until Jan 3, 2027). Item drops &amp; the{' '}
+                                (until {recoveryEndLabel}). Item drops &amp; the{' '}
                                 <span className='text-[var(--ink-1)] font-semibold tabular-nums'>8,000</span> Mythic cap stay{' '}
                                 <span className='text-[var(--ink-1)] font-semibold tabular-nums'>1&times;</span>.
                             </p>
@@ -915,7 +971,7 @@ export const Advent2027Container: React.FC = () => {
                                     Loot Table &amp; Exact Drop Rates
                                 </h2>
                                 <p className='text-[13px] font-normal leading-4 text-[var(--ink-2)] m-0'>
-                                    No guaranteed rarity floors &mdash; pure CSPRNG math with chance bumps on Days 3, 6 &amp; 11.
+                                    No guaranteed rarity floors &mdash; pure CSPRNG math with chance bumps on {boostDaysLabel}.
                                 </p>
                             </div>
                             {oddsOpen ? (
@@ -1017,10 +1073,10 @@ export const Advent2027Container: React.FC = () => {
 
                                 <p className='text-xs font-normal leading-4 text-[var(--ink-3)] m-0'>
                                     Vaults unlock daily at <span className='text-[var(--ink-1)] font-semibold'>00:00 UTC</span>.
-                                    {status.day_11_badge_guaranteed && (
+                                    {status.peak_day_badge_guaranteed && (
                                         <>
                                             {' '}
-                                            Opening the Day 11 vault also awards the exclusive{' '}
+                                            Opening the Day {peakDay} vault also awards the exclusive{' '}
                                             <span className='text-[var(--ink-1)] font-semibold'>2027 Pioneer</span> badge alongside
                                             your pure-RNG drop.
                                         </>
@@ -1076,7 +1132,7 @@ export const Advent2027Container: React.FC = () => {
                                                 : 'bg-white/[0.04] border-white/10 text-[var(--ink-2)] hover:border-white/25'
                                         }`}
                                     >
-                                        {adminTestMode ? 'Test Mode: ON (All 11 Vaults Openable)' : 'Test Mode: OFF'}
+                                        {adminTestMode ? `Test Mode: ON (All ${totalDays} Vaults Openable)` : 'Test Mode: OFF'}
                                     </button>
                                     {adminTestMode && (
                                         <div className='flex items-center gap-1'>
@@ -1099,10 +1155,10 @@ export const Advent2027Container: React.FC = () => {
                                 </div>
 
                                 <div className='flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]'>
-                                    <span className='text-[11px] text-[var(--ink-3)] mr-1'>day11_preview:</span>
+                                    <span className='text-[11px] text-[var(--ink-3)] mr-1'>day{peakDay}_preview:</span>
                                     <button
                                         type='button'
-                                        onClick={() => handleAdminPreview('random', 11)}
+                                        onClick={() => handleAdminPreview('random', peakDay)}
                                         className={`px-2 py-1 rounded text-[11px] font-mono border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] hover:border-white/25 text-[var(--ink-2)] cursor-pointer transition-colors duration-150 ${FOCUS_RING}`}
                                     >
                                         random
@@ -1111,7 +1167,7 @@ export const Advent2027Container: React.FC = () => {
                                         <button
                                             key={r}
                                             type='button'
-                                            onClick={() => handleAdminPreview(r, 11)}
+                                            onClick={() => handleAdminPreview(r, peakDay)}
                                             className={`px-2 py-1 rounded text-[11px] font-mono border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] hover:border-white/25 text-[var(--ink-2)] cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 ${FOCUS_RING}`}
                                         >
                                             <span
@@ -1138,7 +1194,7 @@ export const Advent2027Container: React.FC = () => {
                                         <button
                                             key={btn.type}
                                             type='button'
-                                            onClick={() => handleAdminPreview(btn.rarity, 11, btn.type)}
+                                            onClick={() => handleAdminPreview(btn.rarity, peakDay, btn.type)}
                                             className={`px-2 py-1 rounded text-[11px] font-mono border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] hover:border-white/25 text-[var(--ink-2)] cursor-pointer transition-colors duration-150 ${FOCUS_RING}`}
                                         >
                                             {btn.label}

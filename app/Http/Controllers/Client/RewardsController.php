@@ -119,10 +119,12 @@ class RewardsController extends ApiController
             return response()->json(['success' => false, 'message' => 'Admin access required.'], 403);
         }
 
+        $bounds = $this->rewards->getAdventBounds();
+
         $validated = $request->validate([
             'mode' => 'required|in:wheel,advent',
             'rarity' => 'required|in:random,common,uncommon,rare,epic,legendary,mythic',
-            'day' => 'nullable|integer|min:1|max:11',
+            'day' => 'nullable|integer|min:1|max:' . $bounds['total_days'],
             'prize_type' => 'nullable|in:bolts,vps_voucher,wheel_recharge,vps_nano_pass,vps_days',
         ]);
 
@@ -131,7 +133,7 @@ class RewardsController extends ApiController
             'data' => $this->rewards->buildPreviewResult(
                 $validated['mode'],
                 $validated['rarity'],
-                (int) ($validated['day'] ?? 11),
+                isset($validated['day']) ? (int) $validated['day'] : $bounds['peak_day'],
                 $validated['prize_type'] ?? null
             ),
         ]);

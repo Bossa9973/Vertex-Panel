@@ -179,7 +179,9 @@ export interface AdventStatusResponse {
     recoveries_used: number
     max_recoveries: number
     can_use_recovery: boolean
-    day_11_badge_guaranteed: boolean
+    surge_days?: number[]
+    peak_day?: number
+    peak_day_badge_guaranteed: boolean
     booster: BoosterContext
     odds_profiles: Record<string, AdventOddsProfile>
     loot_pool: Record<string, Array<{ key: string; label: string; type: string; amount?: number; min_bolts?: number; max_bolts?: number; days?: number; percent?: number; slots?: number }>>

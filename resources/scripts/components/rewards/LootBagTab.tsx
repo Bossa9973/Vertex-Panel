@@ -166,7 +166,7 @@ export const LootBagTab: React.FC<LootBagTabProps> = ({
                 </h3>
                 {items.length === 0 ? (
                     <p className='text-[13px] font-normal text-[var(--ink-3)] m-0'>
-                        Your Loot Bag is empty. Spin the Daily Wheel or open vaults in 11 Days to 2027 to collect items.
+                        Your Loot Bag is empty. Spin the Daily Wheel or open vaults in Countdown to 2027 to collect items.
                     </p>
                 ) : (
                     <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'>

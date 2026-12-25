@@ -681,7 +681,24 @@ class RewardService
     }
 
     /**
-     * Determine which odds profile applies to a given advent day (1..11).
+     * Expose configured total_days and peak_day for request validation.
+     *
+     * @return array{total_days: int, peak_day: int}
+     */
+    public function getAdventBounds(): array
+    {
+        $cfg = $this->resolveAdventConfig();
+        $totalDays = max(1, (int) ($cfg['total_days'] ?? 7));
+        $peakDay = min($totalDays, max(1, (int) ($cfg['peak_day'] ?? $totalDays)));
+
+        return [
+            'total_days' => $totalDays,
+            'peak_day' => $peakDay,
+        ];
+    }
+
+    /**
+     * Determine which odds profile applies to a given advent day.
      */
     public function getAdventProfileForDay(int $dayNumber): array
     {
@@ -698,7 +715,7 @@ class RewardService
     }
 
     /**
-     * Full public state for the 11 Days to 2027 page.
+     * Full public state for the Countdown to 2027 event page.
      */
     public function getAdventStatus(User $user): array
     {
@@ -768,7 +785,7 @@ class RewardService
                 'odds_label' => $profile['label'],
                 'is_surge' => in_array($day, $cfg['surge_days'], true),
                 'is_peak' => $day === (int) $cfg['peak_day'],
-                'has_badge_bonus' => $day === (int) $cfg['peak_day'] && !empty($cfg['day_11_badge_guaranteed']),
+                'has_badge_bonus' => $day === (int) $cfg['peak_day'] && !empty($cfg['peak_day_badge_guaranteed']),
                 'claim' => $claim ? [
                     'prize_label' => $claim->prize_label,
                     'prize_type' => $claim->prize_type,
@@ -798,7 +815,9 @@ class RewardService
             'recoveries_used' => $recoveriesUsed,
             'max_recoveries' => $maxRecoveries,
             'can_use_recovery' => $canUseRecovery,
-            'day_11_badge_guaranteed' => (bool) $cfg['day_11_badge_guaranteed'],
+            'surge_days' => array_values(array_map('intval', $cfg['surge_days'] ?? [])),
+            'peak_day' => (int) ($cfg['peak_day'] ?? $totalDays),
+            'peak_day_badge_guaranteed' => (bool) ($cfg['peak_day_badge_guaranteed'] ?? false),
             'booster' => $booster,
             'odds_profiles' => $cfg['odds_profiles'],
             'loot_pool' => $cfg['loot_pool'],
@@ -812,7 +831,7 @@ class RewardService
      */
     public function rollAdventPrize(int $dayNumber, ?string $forcedRarity = null): array
     {
-        $cfg = config('rewards.advent_2027');
+        $cfg = $this->resolveAdventConfig();
         $profile = $this->getAdventProfileForDay($dayNumber);
         $rarity = $forcedRarity && isset($profile['weights_bps'][$forcedRarity])
             ? $forcedRarity
@@ -843,11 +862,11 @@ class RewardService
     }
 
     /**
-     * Open a day's vault in the 11 Days to 2027 calendar (or use 2-boost single recovery).
+     * Open a day's vault in the Countdown to 2027 calendar (or use 2-boost single recovery).
      */
     public function openAdventDay(User $user, int $dayNumber, ?string $ipHash = null): array
     {
-        $cfg = config('rewards.advent_2027');
+        $cfg = $this->resolveAdventConfig();
         $totalDays = (int) $cfg['total_days'];
         if ($dayNumber < 1 || $dayNumber > $totalDays) {
             throw new HttpException(422, 'Invalid event day.');
@@ -929,9 +948,9 @@ class RewardService
 
             $delivery = $this->applyPrizeDelivery($lockedUser, $prize, $finalBolts, 'advent_2027', $now);
 
-            // Day 11 commemorative badge bonus (toggleable via config/rewards.php)
+            // Peak day commemorative badge bonus (toggleable via config/rewards.php)
             $badgeAwarded = null;
-            if ($dayNumber === (int) $cfg['peak_day'] && !empty($cfg['day_11_badge_guaranteed'])) {
+            if ($dayNumber === (int) $cfg['peak_day'] && !empty($cfg['peak_day_badge_guaranteed'])) {
                 $badge = UserBadge::firstOrCreate(
                     ['user_id' => $lockedUser->id, 'badge_key' => '2027_pioneer'],
                     [
@@ -996,8 +1015,9 @@ class RewardService
         });
 
         if (in_array($result['rarity'], ['legendary', 'mythic'], true)) {
+            $eventTitle = (string) ($cfg['title'] ?? 'Countdown to 2027');
             $this->sendDiscordJackpotAlert(
-                "11 Days to 2027 (Day {$dayNumber})",
+                "{$eventTitle} (Day {$dayNumber})",
                 $user,
                 $result['prize_label'],
                 $result['rarity'],
@@ -1023,11 +1043,14 @@ class RewardService
 
         if (in_array($type, ['bolts', 'lucky_crate'], true) && $finalBolts > 0) {
             $user->increment('credits', $finalBolts);
+            $sourceTitle = $source === 'wheel'
+                ? 'Daily Wheel'
+                : (string) ($this->resolveAdventConfig()['title'] ?? 'Countdown to 2027');
             CreditTransaction::create([
                 'user_id' => $user->id,
                 'amount' => $finalBolts,
                 'type' => 'reward_' . $source,
-                'description' => ($source === 'wheel' ? 'Daily Wheel: ' : '11 Days to 2027: ') . $prize['label'],
+                'description' => $sourceTitle . ': ' . $prize['label'],
                 'reference_id' => strtoupper($source) . '-' . Str::random(8),
             ]);
             return ['mode' => 'instant_bolts', 'amount' => $finalBolts];
@@ -1235,8 +1258,14 @@ class RewardService
     /**
      * Read-only Admin Preview simulator — NEVER touches DB, credits, or cooldowns.
      */
-    public function buildPreviewResult(string $mode, string $rarity, int $dayNumber = 11, ?string $prizeType = null): array
+    public function buildPreviewResult(string $mode, string $rarity, ?int $dayNumber = null, ?string $prizeType = null): array
     {
+        $adventCfg = $mode === 'advent' ? $this->resolveAdventConfig() : null;
+        $peakDay = $adventCfg ? (int) ($adventCfg['peak_day'] ?? $adventCfg['total_days'] ?? 7) : 7;
+        $resolvedDay = $dayNumber ?? $peakDay;
+        $awardPreviewBadge = $adventCfg
+            && $resolvedDay === $peakDay
+            && !empty($adventCfg['peak_day_badge_guaranteed']);
         $rarity = strtolower($rarity);
         $validRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
         $forcedRarity = in_array($rarity, $validRarities, true) ? $rarity : null;
@@ -1306,7 +1335,7 @@ class RewardService
                 return [
                     'preview' => true,
                     'mode' => 'advent',
-                    'day_number' => $dayNumber,
+                    'day_number' => $resolvedDay,
                     'is_recovery' => false,
                     'prize_key' => $mockKey,
                     'prize_label' => $mockLabel,
@@ -1318,7 +1347,7 @@ class RewardService
                     'final_bolts' => $mockBolts,
                     'delivery' => $mockDelivery,
                     'cap_notice' => $mockRarity === 'mythic' ? 'PREVIEW: Mythic 8,000 BOLTs jackpot is cap-protected (no multiplier overflow).' : null,
-                    'badge_awarded' => $dayNumber === 11 ? ['badge_key' => '2027_pioneer', 'label' => '2027 Pioneer', 'rarity' => 'legendary'] : null,
+                    'badge_awarded' => $awardPreviewBadge ? ['badge_key' => '2027_pioneer', 'label' => '2027 Pioneer', 'rarity' => 'legendary'] : null,
                 ];
             }
 
@@ -1345,7 +1374,7 @@ class RewardService
 
         if ($mode === 'advent') {
             $mappedRarity = $forcedRarity === 'uncommon' ? 'rare' : $forcedRarity;
-            $prize = $this->rollAdventPrize($dayNumber, $mappedRarity);
+            $prize = $this->rollAdventPrize($resolvedDay, $mappedRarity);
             $isMythic = $prize['rarity'] === 'mythic';
             $bonus = ($prize['multipliable'] && !$isMythic) ? round($prize['base_bolts'] * 0.5, 2) : 0.0;
             $raw = $prize['raw'] ?? [];
@@ -1364,7 +1393,7 @@ class RewardService
             return [
                 'preview' => true,
                 'mode' => 'advent',
-                'day_number' => $dayNumber,
+                'day_number' => $resolvedDay,
                 'is_recovery' => false,
                 'prize_key' => $prize['key'],
                 'prize_label' => $prize['label'],
@@ -1376,7 +1405,7 @@ class RewardService
                 'final_bolts' => (float) ($prize['base_bolts'] + $bonus),
                 'delivery' => $mockDelivery,
                 'cap_notice' => $isMythic ? 'PREVIEW: Mythic 8,000 BOLTs jackpot is cap-protected (no multiplier overflow).' : null,
-                'badge_awarded' => $dayNumber === 11 ? ['badge_key' => '2027_pioneer', 'label' => '2027 Pioneer', 'rarity' => 'legendary'] : null,
+                'badge_awarded' => $awardPreviewBadge ? ['badge_key' => '2027_pioneer', 'label' => '2027 Pioneer', 'rarity' => 'legendary'] : null,
             ];
         }
 

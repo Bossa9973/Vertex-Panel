@@ -92,7 +92,6 @@
   inset: 0;
   background: var(--tt-bg);
   pointer-events: auto;
-  container-type: inline-size;
 }
 
 .tear-ticket__paper--stub {

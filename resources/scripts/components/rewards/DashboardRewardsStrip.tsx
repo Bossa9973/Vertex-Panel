@@ -5,6 +5,22 @@ import http from '@/api/http'
 import { usePageVisibility } from '@/util/usePageVisibility'
 import { formatCountdown, WheelStatusResponse, AdventStatusResponse } from './types'
 
+function formatShortUtcRange(startIso?: string, endIso?: string): string {
+    if (!startIso || !endIso) return 'Dec 25–31'
+    const startMs = Date.parse(startIso)
+    const endMs = Date.parse(endIso)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 'Dec 25–31'
+    const start = new Date(startMs)
+    const end = new Date(endMs)
+    const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
+    const startMonth = monthFmt.format(start)
+    const endMonth = monthFmt.format(end)
+    if (startMonth === endMonth) {
+        return `${startMonth} ${start.getUTCDate()}–${end.getUTCDate()}`
+    }
+    return `${startMonth} ${start.getUTCDate()}–${endMonth} ${end.getUTCDate()}`
+}
+
 export const DashboardRewardsStrip: React.FC = () => {
     const { isHiddenFromCurrentUser } = usePageVisibility()
     const hideWheel = isHiddenFromCurrentUser('rewards')
@@ -94,7 +110,7 @@ export const DashboardRewardsStrip: React.FC = () => {
                 </Link>
             )}
 
-            {/* 11 Days to 2027 Event CTA Card */}
+            {/* Countdown to 2027 Event CTA Card */}
             {!hideEvent && (
                 <Link
                     to='/events/2027'
@@ -106,7 +122,9 @@ export const DashboardRewardsStrip: React.FC = () => {
                         </div>
                         <div className='min-w-0'>
                             <div className='flex items-center gap-2 flex-wrap'>
-                                <span className='text-sm font-semibold text-foreground tracking-tight'>11 Days to 2027</span>
+                                <span className='text-sm font-semibold text-foreground tracking-tight'>
+                                    {advent?.title || 'Countdown to 2027'}
+                                </span>
                                 {openableDay ? (
                                     <span className='px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider bg-blue-500/[0.15] text-blue-300 border border-blue-500/30 inline-flex items-center gap-1'>
                                         <span className='w-1.5 h-1.5 rounded-full bg-blue-400' />
@@ -114,7 +132,7 @@ export const DashboardRewardsStrip: React.FC = () => {
                                     </span>
                                 ) : (
                                     <span className='px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider bg-neutral-950/60 text-accent-600 border border-white/10'>
-                                        Dec 21&ndash;31
+                                        {formatShortUtcRange(advent?.start_at, advent?.end_at)}
                                     </span>
                                 )}
                             </div>

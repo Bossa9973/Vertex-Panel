@@ -79,7 +79,7 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
     stubLabel,
     stubHint = 'DRAG STUB',
     watermark,
-    width = 640,
+    width = 660,
     theme,
     disabled = false,
     torn,
@@ -96,9 +96,11 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
 
     const pad = TICKET_LAYOUT.padding * width
     const labelTop = TICKET_LAYOUT.labelTop * width
+    const labelSize = Math.max(11, TICKET_LAYOUT.labelSize * width)
+    const labelLead = Math.max(15, TICKET_LAYOUT.labelLead * width)
     const nameTop = TICKET_LAYOUT.nameTop * width * 0.94
-    const baseNameSize = TICKET_LAYOUT.nameSize * width * 0.85
-    const baseNameLead = TICKET_LAYOUT.nameLead * width * 0.85
+    const baseNameSize = TICKET_LAYOUT.nameSize * width * 0.95
+    const baseNameLead = TICKET_LAYOUT.nameLead * width * 0.95
     const footerTop = TICKET_LAYOUT.footerTop * width
 
     const lines = useMemo(() => splitLines(title, 2), [title])
@@ -113,8 +115,6 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
             ),
         [lines, bodyWidth, pad, footerTop, nameTop, width, baseNameSize, baseNameLead]
     )
-
-    const scaledTitlePx = baseNameSize * titleScale
 
     const shaderStyle: React.CSSProperties = {
         position: 'absolute',
@@ -151,7 +151,7 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
     }, [])
 
     return (
-        <div className='w-full flex justify-center drop-shadow-[0_24px_48px_rgba(0,0,0,0.65)]'>
+        <div className='w-full flex justify-center drop-shadow-[0_26px_54px_rgba(0,0,0,0.68)]'>
             <TearTicket
                 orientation='horizontal'
                 width={width}
@@ -172,7 +172,7 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
                 background={theme.colorBack}
                 stubBackground={theme.colorBack}
                 fibreColor={theme.fibreColor}
-                color='rgba(255, 255, 255, 0.95)'
+                color={theme.inkColor}
                 border={true}
                 borderColor={theme.borderColor}
                 borderWidth={1.25}
@@ -191,35 +191,24 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
                 stub={
                     <div
                         className='relative w-full h-full flex items-center justify-center select-none overflow-hidden'
-                        style={{ color: 'rgba(255, 255, 255, 0.95)' }}
+                        style={{ color: theme.inkColor }}
                     >
-                        {/* Dark scrim behind stub text so white labels maintain >= 4.5:1 contrast over bright dither */}
-                        <div
-                            aria-hidden='true'
-                            className='pointer-events-none absolute inset-0 z-0'
-                            style={{
-                                background:
-                                    'linear-gradient(270deg, rgba(14,8,32,0.72) 0%, rgba(14,8,32,0.58) 65%, rgba(14,8,32,0.44) 100%)',
-                            }}
-                        />
-
                         {/* Perforation dashed accent line along left edge of stub */}
                         <div
                             aria-hidden='true'
-                            className='pointer-events-none absolute left-0 top-5 bottom-5 w-[2px] z-[1]'
+                            className='pointer-events-none absolute left-0 top-5 bottom-5 w-[2px]'
                             style={{
-                                backgroundImage:
-                                    'repeating-linear-gradient(to bottom, rgba(255,255,255,0.34) 0 8px, transparent 8px 16px)',
+                                backgroundImage: `repeating-linear-gradient(to bottom, ${theme.inkColor}45 0 8px, transparent 8px 16px)`,
                             }}
                         />
 
-                        {/* Large vertical watermark at 6% opacity behind the text */}
+                        {/* Large vertical watermark */}
                         <div
                             aria-hidden='true'
-                            className='pointer-events-none absolute inset-0 z-[1] grid place-items-center font-bold tabular-nums'
+                            className='pointer-events-none absolute inset-0 grid place-items-center font-black tabular-nums'
                             style={{
-                                color: '#FFFFFF',
-                                opacity: 0.06,
+                                color: theme.watermarkColor,
+                                opacity: 0.45,
                             }}
                         >
                             <span
@@ -234,97 +223,59 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
                             </span>
                         </div>
 
-                        {/* Stacked vertical stub column: DRAG STUB above TEAR TO APPLY with 2cqw gap, zero collision */}
-                        <div
-                            className='relative z-10 flex flex-col items-center justify-center text-center'
-                            style={{
-                                gap: '2cqw',
-                                transform: 'rotate(90deg)',
-                                textShadow: '0 1px 3px rgba(14, 8, 32, 0.55)',
-                            }}
-                        >
+                        {/* Foreground vertical stub action label */}
+                        <div className='relative z-10 flex items-center gap-2'>
+                            <span
+                                className='font-black uppercase whitespace-nowrap'
+                                style={{
+                                    writingMode: 'vertical-rl',
+                                    fontSize: Math.max(18, Math.round(TICKET_LAYOUT.stubSize * width * 0.52)),
+                                    letterSpacing: '0.04em',
+                                }}
+                            >
+                                {stubLabel}
+                            </span>
                             {!disabled && (
                                 <span
-                                    className='font-mono font-semibold uppercase whitespace-nowrap leading-none'
+                                    className='font-mono font-bold uppercase whitespace-nowrap opacity-80'
                                     style={{
-                                        fontSize: '2cqw',
-                                        letterSpacing: '0.14em',
-                                        color: 'rgba(255, 255, 255, 0.60)',
+                                        writingMode: 'vertical-rl',
+                                        fontSize: Math.max(9, Math.round(width * 0.016)),
+                                        letterSpacing: '0.16em',
+                                        color: theme.secondaryInkColor,
                                     }}
                                 >
                                     {stubHint}
                                 </span>
                             )}
-                            <span
-                                className='font-bold uppercase whitespace-nowrap leading-none'
-                                style={{
-                                    fontSize: '3.4cqw',
-                                    letterSpacing: '0.06em',
-                                    color: 'rgba(255, 255, 255, 0.95)',
-                                }}
-                            >
-                                {stubLabel}
-                            </span>
                         </div>
                     </div>
                 }
             >
-                <div
-                    className='relative w-full h-full select-none overflow-hidden'
-                    style={{ color: 'rgba(255, 255, 255, 0.95)' }}
-                >
-                    {/* Left text-column scrim behind eyebrow & title only */}
+                <div className='relative w-full h-full select-none' style={{ color: theme.inkColor }}>
+                    {/* Top Presenter + Event */}
                     <div
-                        aria-hidden='true'
-                        className='pointer-events-none absolute inset-0 z-0'
-                        style={{
-                            background:
-                                'linear-gradient(90deg, rgba(14,8,32,0.72) 0%, rgba(14,8,32,0.5) 55%, rgba(14,8,32,0) 85%)',
-                        }}
-                    />
-
-                    {/* Bottom strip scrim (height 22%) behind the footer line */}
-                    <div
-                        aria-hidden='true'
-                        className='pointer-events-none absolute inset-x-0 bottom-0 z-0'
-                        style={{
-                            height: '22%',
-                            background:
-                                'linear-gradient(0deg, rgba(14,8,32,0.72) 0%, rgba(14,8,32,0.5) 60%, rgba(14,8,32,0) 100%)',
-                        }}
-                    />
-
-                    {/* Top Presenter + Event eyebrow lines */}
-                    <div
-                        className='absolute z-10 uppercase font-semibold'
+                        className='absolute uppercase font-bold tracking-[0.04em]'
                         style={{
                             left: pad,
-                            right: pad * 0.5,
                             top: labelTop,
-                            fontSize: '2.6cqw',
-                            lineHeight: 1.38,
-                            letterSpacing: '0.12em',
-                            color: 'rgba(255, 255, 255, 0.85)',
-                            textShadow: '0 1px 3px rgba(14, 8, 32, 0.5)',
+                            fontSize: labelSize,
+                            lineHeight: `${labelLead}px`,
                         }}
                     >
-                        <div className='truncate'>{presenter}</div>
-                        <div className='truncate'>{event}</div>
+                        <div style={{ color: theme.secondaryInkColor }}>{presenter}</div>
+                        <div>{event}</div>
                     </div>
 
-                    {/* Hero Display Title: 5.4cqw min, weight 700, white 95% */}
+                    {/* Hero Display Title */}
                     <div
-                        className='absolute z-10 uppercase'
+                        className='absolute font-black uppercase'
                         style={{
                             left: pad,
-                            right: pad * 0.5,
                             top: nameTop,
-                            fontSize: `max(5.4cqw, ${scaledTitlePx.toFixed(1)}px)`,
-                            lineHeight: 1.06,
-                            fontWeight: 700,
-                            letterSpacing: '-0.02em',
-                            color: 'rgba(255, 255, 255, 0.95)',
-                            textShadow: '0 1px 4px rgba(14, 8, 32, 0.55)',
+                            fontSize: baseNameSize * titleScale,
+                            lineHeight: `${baseNameLead * titleScale}px`,
+                            letterSpacing: '-0.025em',
                         }}
                     >
                         {lines.map((line, idx) => (
@@ -332,23 +283,20 @@ export const TearableShaderTicket: React.FC<TearableShaderTicketProps> = ({
                         ))}
                     </div>
 
-                    {/* Bottom Specs / Metadata Row inside bottom 22% strip */}
+                    {/* Bottom Specs / Metadata Row */}
                     <div
-                        className='absolute z-10 uppercase font-semibold whitespace-nowrap flex items-center gap-2'
+                        className='absolute uppercase font-bold whitespace-nowrap flex items-center gap-2'
                         style={{
                             left: pad,
-                            right: pad * 0.5,
-                            bottom: '6.5%',
-                            fontSize: '2.4cqw',
-                            lineHeight: 1.2,
-                            letterSpacing: '0.04em',
-                            color: 'rgba(255, 255, 255, 0.80)',
-                            textShadow: '0 1px 3px rgba(14, 8, 32, 0.5)',
+                            top: footerTop,
+                            fontSize: Math.max(10.5, TICKET_LAYOUT.footerSize * width * 0.92),
+                            letterSpacing: '0.03em',
+                            color: theme.secondaryInkColor,
                         }}
                     >
-                        <span className='truncate'>{footerLeft}</span>
+                        <span>{footerLeft}</span>
                         <span aria-hidden='true'>·</span>
-                        <span className='font-mono shrink-0'>{footerRight}</span>
+                        <span className='font-mono'>{footerRight}</span>
                     </div>
                 </div>
             </TearTicket>
