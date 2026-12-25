@@ -13,13 +13,72 @@ re-DM users), and @*.error handlers so loops never die silently.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import discord
 from discord.ext import commands, tasks
 
+from cogs.tracker import BOOST_MESSAGE_TYPES, parse_boost_message_count
 import indexed_logger
 import panel_api
 from security_alerts import dm_owner_security_alert
 from utils.formatting import escape_codeblock, truncate_text
+
+BOOST_BACKFILL_DAYS = 90
+BOOST_BACKFILL_MESSAGE_LIMIT = 1000
+BOOST_BACKFILL_SKEW_MINUTES = 5
+
+
+def _as_utc(dt: datetime.datetime | None) -> datetime.datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=datetime.timezone.utc)
+    return dt.astimezone(datetime.timezone.utc)
+
+
+async def scan_guild_boost_history(
+    guild: discord.Guild,
+    days: int = BOOST_BACKFILL_DAYS,
+    limit: int = BOOST_BACKFILL_MESSAGE_LIMIT,
+) -> dict[str, int]:
+    """
+    Scan guild.system_channel for recent boost system messages to recover multi-boost
+    counts since each active booster's premium_since. Never touches claimable boosts.
+    """
+    active_since: dict[str, datetime.datetime | None] = {}
+    for member in getattr(guild, "premium_subscribers", []):
+        if getattr(member, "bot", False):
+            continue
+        active_since[str(member.id)] = _as_utc(getattr(member, "premium_since", None))
+
+    counts: dict[str, int] = {}
+    system_channel = getattr(guild, "system_channel", None)
+    if system_channel is not None and active_since:
+        cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
+        skew = datetime.timedelta(minutes=BOOST_BACKFILL_SKEW_MINUTES)
+        try:
+            async for msg in system_channel.history(limit=limit, oldest_first=False):
+                msg_created = _as_utc(getattr(msg, "created_at", None))
+                if msg_created is not None and msg_created < cutoff:
+                    break
+                if getattr(msg, "type", None) not in BOOST_MESSAGE_TYPES:
+                    continue
+                author = getattr(msg, "author", None)
+                if author is None or getattr(author, "bot", False):
+                    continue
+                uid = str(author.id)
+                if uid not in active_since:
+                    continue
+                since = active_since[uid]
+                if since is not None and msg_created is not None and msg_created < (since - skew):
+                    continue
+                counts[uid] = counts.get(uid, 0) + parse_boost_message_count(msg)
+        except discord.Forbidden:
+            print(f"[active_boost_sync] Missing Read Message History permission in system_channel for guild {guild.id}.")
+        except Exception as e:
+            print(f"[active_boost_sync] History backfill failed for guild {guild.id}: {e}")
+
+    return {uid: max(1, counts.get(uid, 0)) for uid in active_since}
 
 
 class BackgroundTasks(commands.Cog):
@@ -31,6 +90,7 @@ class BackgroundTasks(commands.Cog):
         self._boost_sync_lock = asyncio.Lock()
         self._delivered_ptero_ids: set[int] = set()
         self._delivered_alert_ids: set[int] = set()
+        self._did_boost_backfill: bool = False
 
     async def cog_load(self) -> None:
         if not self.pterodactyl_dm_task.is_running():
@@ -262,7 +322,7 @@ class BackgroundTasks(commands.Cog):
     async def on_owner_alert_error(self, error: Exception) -> None:
         print(f"[owner_alert_sweep] Unhandled loop error (will recover): {error}")
 
-    # ─── 4. Live Active Boost Sync (Daily Wheel & 2027 Event) ────────────────
+    # ─── 4. Live Active Boost Sync (Daily Wheel & Countdown to 2027 Event) ──
 
     @tasks.loop(minutes=5)
     async def active_boost_sync_task(self) -> None:
@@ -271,11 +331,24 @@ class BackgroundTasks(commands.Cog):
         async with self._boost_sync_lock:
             try:
                 boosters: dict[str, int] = {}
+                do_backfill = not self._did_boost_backfill and bool(self.bot.guilds)
                 for guild in self.bot.guilds:
-                    for member in getattr(guild, "premium_subscribers", []):
-                        if not member.bot:
-                            boosters[str(member.id)] = max(1, boosters.get(str(member.id), 0))
-                await panel_api.sync_active_boosts(boosters)
+                    if do_backfill:
+                        guild_counts = await scan_guild_boost_history(guild)
+                        for uid, cnt in guild_counts.items():
+                            boosters[uid] = boosters.get(uid, 0) + cnt
+                    else:
+                        for member in getattr(guild, "premium_subscribers", []):
+                            if not member.bot:
+                                boosters[str(member.id)] = max(1, boosters.get(str(member.id), 0))
+                res = await panel_api.sync_active_boosts(boosters)
+                if do_backfill and isinstance(res, dict) and res.get("ok"):
+                    self._did_boost_backfill = True
+                    multi = {u: c for u, c in boosters.items() if c >= 2}
+                    print(
+                        f"[active_boost_sync] Startup backfill complete: {len(boosters)} active booster(s), "
+                        f"{len(multi)} with 2+ boosts."
+                    )
             except Exception as e:
                 print(f"[active_boost_sync] Error syncing active boosts: {e}")
 

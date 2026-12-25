@@ -4,6 +4,7 @@ Run via: python3 -m unittest discover -s bot/tests -p "test_*.py" -v
 """
 from __future__ import annotations
 
+import asyncio
 import math
 import os
 import sys
@@ -409,6 +410,134 @@ class TestBoosterAndVmAndPurgeFixes(unittest.IsolatedAsyncioTestCase):
                 cog.sessions = {"sess_test_1": session}
                 await cog.save_state()
                 self.assertTrue(os.path.exists(tmp_file))
+
+
+class TestMultiBoostTracking(unittest.IsolatedAsyncioTestCase):
+    def test_parse_boost_message_count(self):
+        self.assertEqual(tracker.parse_boost_message_count(SimpleNamespace(content="")), 1)
+        self.assertEqual(tracker.parse_boost_message_count(SimpleNamespace(content="1")), 1)
+        self.assertEqual(tracker.parse_boost_message_count(SimpleNamespace(content="2")), 2)
+        self.assertEqual(tracker.parse_boost_message_count(SimpleNamespace(content=" 3 ")), 3)
+        self.assertEqual(tracker.parse_boost_message_count(SimpleNamespace(content="not-a-num")), 1)
+        self.assertEqual(tracker.parse_boost_message_count(SimpleNamespace(content="999")), 255)
+
+    async def test_boost_system_message_cancels_fallback_and_sends_exact_count(self):
+        bot = MagicMock()
+        bot.dispatch = MagicMock()
+        cog = tracker.Tracker(bot)
+
+        guild = SimpleNamespace(id=1, premium_subscription_count=10)
+        before = SimpleNamespace(id=123, bot=False, premium_since=None, guild=guild)
+        after = SimpleNamespace(id=123, bot=False, premium_since="2026-12-25T07:00:00Z", guild=guild)
+        msg = SimpleNamespace(
+            id=9001,
+            type=discord.MessageType.premium_guild_subscription,
+            content="2",
+            author=after,
+            guild=guild,
+            channel=SimpleNamespace(id=999),
+        )
+
+        add_mock = AsyncMock(return_value={"ok": True, "total_real_boosts": 2})
+        status_mock = AsyncMock(return_value={"ok": True})
+        with patch.object(tracker, "BOOST_FALLBACK_DELAY_SECONDS", 0.2), patch.object(
+            tracker.panel_api, "add_boost", new=add_mock
+        ), patch.object(tracker.panel_api, "update_booster_status", new=status_mock):
+            await cog.on_member_update(before, after)
+            await cog._handle_boost_system_message(msg)
+            # Duplicate replay of the same message ID must be ignored
+            await cog._handle_boost_system_message(msg)
+            await asyncio.sleep(0.3)
+
+        add_mock.assert_awaited_once_with("123", guild_boost_count=10, count=2, message_id="9001")
+
+    async def test_late_system_message_after_fallback_sends_delta_only(self):
+        bot = MagicMock()
+        bot.dispatch = MagicMock()
+        cog = tracker.Tracker(bot)
+
+        guild = SimpleNamespace(id=1, premium_subscription_count=5)
+        before = SimpleNamespace(id=456, bot=False, premium_since=None, guild=guild)
+        after = SimpleNamespace(id=456, bot=False, premium_since="2026-12-25T07:00:00Z", guild=guild)
+        msg = SimpleNamespace(
+            id=9002,
+            type=discord.MessageType.premium_guild_tier_1,
+            content="2",
+            author=after,
+            guild=guild,
+            channel=SimpleNamespace(id=999),
+        )
+
+        add_mock = AsyncMock(return_value={"ok": True})
+        status_mock = AsyncMock(return_value={"ok": True})
+        with patch.object(tracker, "BOOST_FALLBACK_DELAY_SECONDS", 0.01), patch.object(
+            tracker.panel_api, "add_boost", new=add_mock
+        ), patch.object(tracker.panel_api, "update_booster_status", new=status_mock):
+            await cog.on_member_update(before, after)
+            await asyncio.sleep(0.05)
+            await cog._handle_boost_system_message(msg)
+
+        self.assertEqual(add_mock.await_count, 2)
+        first_call = add_mock.await_args_list[0].kwargs
+        second_call = add_mock.await_args_list[1].kwargs
+        self.assertEqual(first_call["count"], 1)
+        self.assertEqual(second_call["count"], 1)
+        self.assertEqual(second_call["message_id"], "9002")
+
+    async def test_second_boost_with_existing_premium_since_is_counted(self):
+        bot = MagicMock()
+        bot.dispatch = MagicMock()
+        cog = tracker.Tracker(bot)
+
+        guild = SimpleNamespace(id=1, premium_subscription_count=12)
+        member = SimpleNamespace(id=789, bot=False, premium_since="2026-12-20T00:00:00Z", guild=guild)
+        msg = SimpleNamespace(
+            id=9003,
+            type=discord.MessageType.premium_guild_subscription,
+            content="",
+            author=member,
+            guild=guild,
+            channel=SimpleNamespace(id=config.IGNORED_CHANNEL_IDS[0] if config.IGNORED_CHANNEL_IDS else 555),
+        )
+
+        add_mock = AsyncMock(return_value={"ok": True})
+        status_mock = AsyncMock(return_value={"ok": True})
+        with patch.object(tracker.panel_api, "add_boost", new=add_mock), patch.object(
+            tracker.panel_api, "update_booster_status", new=status_mock
+        ):
+            await cog.on_message(msg)
+            await asyncio.gather(*list(cog._bg_tasks), return_exceptions=True)
+
+        add_mock.assert_awaited_once_with("789", guild_boost_count=12, count=1, message_id="9003")
+
+    async def test_scan_guild_boost_history_counts_only_current_streak(self):
+        import datetime
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        m1 = SimpleNamespace(id=111, bot=False, premium_since=now - datetime.timedelta(days=5))
+        m2 = SimpleNamespace(id=222, bot=False, premium_since=now - datetime.timedelta(days=2))
+        m3 = SimpleNamespace(id=333, bot=False, premium_since=now - datetime.timedelta(days=1))
+
+        messages = [
+            # m1 boosted twice during current streak (1 + 1 = 2)
+            SimpleNamespace(type=discord.MessageType.premium_guild_subscription, content="", author=m1, created_at=now - datetime.timedelta(days=1)),
+            SimpleNamespace(type=discord.MessageType.premium_guild_tier_1, content="", author=m1, created_at=now - datetime.timedelta(days=5)),
+            # m1 old message before current premium_since (must be ignored)
+            SimpleNamespace(type=discord.MessageType.premium_guild_subscription, content="2", author=m1, created_at=now - datetime.timedelta(days=30)),
+            # m2 boosted 2 at once during current streak
+            SimpleNamespace(type=discord.MessageType.premium_guild_subscription, content="2", author=m2, created_at=now - datetime.timedelta(days=2)),
+            # normal chat message (ignored)
+            SimpleNamespace(type=discord.MessageType.default, content="5", author=m3, created_at=now),
+        ]
+
+        class FakeChannel:
+            async def history(self, limit=1000, oldest_first=False):
+                for m in messages:
+                    yield m
+
+        guild = SimpleNamespace(id=99, premium_subscribers=[m1, m2, m3], system_channel=FakeChannel())
+        counts = await background_tasks.scan_guild_boost_history(guild, days=90, limit=1000)
+        self.assertEqual(counts, {"111": 2, "222": 2, "333": 1})
 
 
 if __name__ == "__main__":

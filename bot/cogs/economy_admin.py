@@ -1497,6 +1497,65 @@ class EconomyAdminCog(commands.Cog):
         except Exception as e:
             await interaction.followup.send(f"❌ Error adding invites: `{e}`", ephemeral=True)
 
+    @app_commands.command(name="set_boosts", description="Set a user's exact active boosts (and optional claimable boosts) (CEO Only)")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.describe(
+        user="Target Discord user",
+        active_boosts="Exact live active boost count (0-255, supports 2 -> 1 downgrades)",
+        claimable_boosts="Optional: also set Earn BOLTs claimable boost count",
+    )
+    async def set_boosts(
+        self,
+        interaction: discord.Interaction,
+        user: Union[discord.Member, discord.User],
+        active_boosts: app_commands.Range[int, 0, 255],
+        claimable_boosts: Optional[app_commands.Range[int, 0, 100_000]] = None,
+    ) -> None:
+        if not await enforce_ceo_with_alert(
+            interaction,
+            action_name="/set_boosts",
+            slip_type="UNAUTHORIZED_STAT_MODIFICATION",
+            target=user,
+            details=(
+                f"Attempted to set active_boosts={active_boosts}"
+                + (f", claimable_boosts={claimable_boosts}" if claimable_boosts is not None else "")
+                + f" for {user.mention} using `/set_boosts`."
+            ),
+        ):
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        try:
+            res = await panel_api.admin_set_boosts(
+                str(user.id),
+                active_boosts=active_boosts,
+                claimable_boosts=claimable_boosts,
+                admin_discord_id=str(interaction.user.id),
+            )
+            if not res.get("ok"):
+                await interaction.followup.send(
+                    f"❌ Failed to update boosts: `{res.get('message') or res.get('error') or 'unknown error'}`",
+                    ephemeral=True,
+                )
+                return
+
+            extra = f" | claimable boosts: **{claimable_boosts:,}**" if claimable_boosts is not None else ""
+            await interaction.followup.send(
+                f"✅ Updated {user.mention} — active boosts: **{active_boosts}**{extra}.",
+                ephemeral=True,
+            )
+
+            log_embed = discord.Embed(title="🚀 [Audit Log] Boost Count Manually Set", color=0x3B82F6, timestamp=discord.utils.utcnow())
+            log_embed.add_field(name="Admin", value=f"{interaction.user.mention} (`{interaction.user.id}`)", inline=True)
+            log_embed.add_field(name="Target User", value=f"{user.mention} (`{user.id}`)", inline=True)
+            log_embed.add_field(name="Active Boosts", value=f"`{active_boosts}`", inline=True)
+            if claimable_boosts is not None:
+                log_embed.add_field(name="Claimable Boosts", value=f"`{claimable_boosts:,}`", inline=True)
+            await log_to_channel(self.bot, log_embed)
+        except Exception as e:
+            await interaction.followup.send(f"❌ Error setting boosts: `{e}`", ephemeral=True)
+
     @app_commands.command(name="reset_user_stats", description="Reset stats for a specific user (CEO Only)")
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)

@@ -53,16 +53,49 @@ class BotApiController extends Controller
 
     /**
      * Increment the boost counter for a Discord user and apply active 2X multiplier.
-     * POST /api/bot/stats/boost   { discord_id, guild_boost_count? }
+     * Supports multi-boost system messages (`count`) and replay protection (`message_id`).
+     * POST /api/bot/stats/boost   { discord_id, guild_boost_count?, count?, message_id? }
      */
     public function trackBoost(Request $request): JsonResponse
     {
         $request->validate([
             'discord_id'        => 'required|string|max:32',
             'guild_boost_count' => 'nullable|integer|min:0',
+            'count'             => 'nullable|integer|min:1|max:255',
+            'message_id'        => 'nullable|string|max:32',
         ]);
         $discordId = $request->input('discord_id');
-        $this->incrementStat($discordId, 'boosts', 1);
+        $count = max(1, min(255, (int) $request->input('count', 1)));
+        $messageId = trim((string) $request->input('message_id', ''));
+
+        if ($messageId !== '') {
+            $cacheKey = 'bot:boost_msg:' . $messageId;
+            if (!\Illuminate\Support\Facades\Cache::add($cacheKey, 1, Carbon::now('UTC')->addHours(24))) {
+                $totalBonusBoosts = 0;
+                if (\Illuminate\Support\Facades\Schema::hasTable('discord_bonus_rewards')) {
+                    $totalBonusBoosts = (int) (DB::table('discord_bonus_rewards')
+                        ->where('discord_id', $discordId)
+                        ->sum(DB::raw('GREATEST(0, CAST(bonus_boosts AS SIGNED) - CAST(claimed_bonus_boosts AS SIGNED))')) ?? 0);
+                }
+                $realBoosts = (int) (DB::table('discord_stats')->where('discord_id', $discordId)->value('boosts') ?? 0);
+                $activeBoosts = (int) (DB::table('discord_stats')->where('discord_id', $discordId)->value('active_boosts') ?? 0);
+
+                return response()->json([
+                    'ok'                     => true,
+                    'deduped'                => true,
+                    'count_applied'          => 0,
+                    'bonus_awarded'          => false,
+                    'bonus_boosts_for_event' => 0,
+                    'bonus_cap'              => 0,
+                    'bonus_boosts_left'      => 0,
+                    'total_real_boosts'      => $realBoosts,
+                    'total_bonus_boosts'     => $totalBonusBoosts,
+                    'active_boosts'          => $activeBoosts,
+                ]);
+            }
+        }
+
+        $this->incrementStat($discordId, 'boosts', $count);
         if (
             \Illuminate\Support\Facades\Schema::hasTable('discord_stats')
             && \Illuminate\Support\Facades\Schema::hasColumn('discord_stats', 'active_boosts')
@@ -70,7 +103,7 @@ class BotApiController extends Controller
             DB::table('discord_stats')
                 ->where('discord_id', $discordId)
                 ->update([
-                    'active_boosts' => DB::raw('LEAST(255, COALESCE(active_boosts, 0) + 1)'),
+                    'active_boosts' => DB::raw('LEAST(255, COALESCE(active_boosts, 0) + ' . (int) $count . ')'),
                     'active_boosts_synced_at' => Carbon::now('UTC'),
                 ]);
         }
@@ -98,26 +131,28 @@ class BotApiController extends Controller
                     ->where('event_id', $event->id)
                     ->first();
                 $currentBonus = $userBonus ? (int) $userBonus->bonus_boosts : 0;
+                $remainingCap = max(0, (int) $event->bonus_cap_per_user - $currentBonus);
+                $bonusToAdd = min($count, $remainingCap);
 
-                if ($currentBonus < (int) $event->bonus_cap_per_user) {
+                if ($bonusToAdd > 0) {
                     if ($userBonus) {
                         DB::table('discord_bonus_rewards')
                             ->where('id', $userBonus->id)
-                            ->increment('bonus_boosts', 1);
+                            ->increment('bonus_boosts', $bonusToAdd);
                     } else {
                         DB::table('discord_bonus_rewards')->insert([
                             'discord_id'   => $discordId,
                             'event_id'     => $event->id,
-                            'bonus_boosts' => 1,
+                            'bonus_boosts' => $bonusToAdd,
                             'created_at'   => now(),
                             'updated_at'   => now(),
                         ]);
                     }
                     DB::table('discord_events_2x')
                         ->where('id', $event->id)
-                        ->increment('total_bonus_boosts_awarded', 1);
+                        ->increment('total_bonus_boosts_awarded', $bonusToAdd);
                     $bonusAwarded = true;
-                    $bonusBoostsForUser = $currentBonus + 1;
+                    $bonusBoostsForUser = $currentBonus + $bonusToAdd;
                 } else {
                     $bonusBoostsForUser = $currentBonus;
                 }
@@ -5525,6 +5560,21 @@ class BotApiController extends Controller
         $isBoosting = (bool) $validated['is_boosting'];
         $isLeftServer = (bool) ($validated['left_server'] ?? false);
 
+        // Immediately zero out live active_boosts on full unboost or server departure
+        if (
+            !$isBoosting
+            && \Illuminate\Support\Facades\Schema::hasTable('discord_stats')
+            && \Illuminate\Support\Facades\Schema::hasColumn('discord_stats', 'active_boosts')
+        ) {
+            DB::table('discord_stats')
+                ->where('discord_id', $discordId)
+                ->update([
+                    'active_boosts' => 0,
+                    'active_boosts_synced_at' => Carbon::now('UTC'),
+                    'updated_at' => Carbon::now('UTC'),
+                ]);
+        }
+
         /** @var User|null $user */
         $user = User::where('discord_id', $discordId)->first();
         if (!$user) {
@@ -7852,6 +7902,72 @@ class BotApiController extends Controller
         return response()->json([
             'ok' => true,
             'synced_boosters' => count($activeIds),
+            'synced_at' => $now->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * CEO manual override to set a user's exact active_boosts (including downgrades like 2 -> 1)
+     * and optionally adjust claimable boosts.
+     * POST /api/bot/admin/set-boosts { discord_id, active_boosts, claimable_boosts?, admin_discord_id? }
+     */
+    public function adminSetBoosts(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'discord_id'       => 'required|string|max:32',
+            'active_boosts'    => 'required|integer|min:0|max:255',
+            'claimable_boosts' => 'nullable|integer|min:0|max:100000',
+            'admin_discord_id' => 'nullable|string|max:32',
+        ]);
+
+        if (
+            !\Illuminate\Support\Facades\Schema::hasTable('discord_stats')
+            || !\Illuminate\Support\Facades\Schema::hasColumn('discord_stats', 'active_boosts')
+        ) {
+            return response()->json(['ok' => false, 'message' => 'active_boosts column missing; run migrations.'], 503);
+        }
+
+        $discordId = trim((string) $validated['discord_id']);
+        $activeBoosts = (int) $validated['active_boosts'];
+        $hasClaimable = array_key_exists('claimable_boosts', $validated) && $validated['claimable_boosts'] !== null;
+        $claimableBoosts = $hasClaimable ? (int) $validated['claimable_boosts'] : null;
+        $now = Carbon::now('UTC');
+
+        $existing = DB::table('discord_stats')->where('discord_id', $discordId)->first();
+        if ($existing) {
+            $update = [
+                'active_boosts' => $activeBoosts,
+                'active_boosts_synced_at' => $now,
+                'updated_at' => $now,
+            ];
+            if ($claimableBoosts !== null) {
+                $update['boosts'] = $claimableBoosts;
+            }
+            DB::table('discord_stats')->where('discord_id', $discordId)->update($update);
+        } else {
+            DB::table('discord_stats')->insert([
+                'discord_id' => $discordId,
+                'messages' => 0,
+                'boosts' => $claimableBoosts ?? 0,
+                'active_boosts' => $activeBoosts,
+                'active_boosts_synced_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        Log::info('[bot_api] adminSetBoosts override', [
+            'discord_id' => $discordId,
+            'active_boosts' => $activeBoosts,
+            'claimable_boosts' => $claimableBoosts,
+            'admin_discord_id' => $validated['admin_discord_id'] ?? null,
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'discord_id' => $discordId,
+            'active_boosts' => $activeBoosts,
+            'claimable_boosts' => $claimableBoosts !== null ? $claimableBoosts : (int) ($existing->boosts ?? 0),
             'synced_at' => $now->toIso8601String(),
         ]);
     }

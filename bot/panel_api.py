@@ -105,12 +105,19 @@ async def add_message(discord_id: str, amount: int = 1) -> bool:
         print(f"[panel_api] add_message failed for {discord_id}: {e}")
         return False
 
-async def add_boost(discord_id: str, guild_boost_count: int | None = None) -> dict:
-    """Increment the boost counter for a Discord user and process 2X bonuses."""
+async def add_boost(
+    discord_id: str,
+    guild_boost_count: int | None = None,
+    count: int = 1,
+    message_id: str | None = None,
+) -> dict:
+    """Increment the boost counter for a Discord user (supports multi-boost count & message_id dedup)."""
     try:
-        payload = {"discord_id": discord_id}
+        payload: dict = {"discord_id": discord_id, "count": max(1, min(255, int(count)))}
         if guild_boost_count is not None:
             payload["guild_boost_count"] = guild_boost_count
+        if message_id:
+            payload["message_id"] = str(message_id)
         return await _post("/stats/boost", payload)
     except Exception as e:
         print(f"[panel_api] add_boost failed for {discord_id}: {e}")
@@ -1293,13 +1300,31 @@ async def check_activity_grace_status(server_ids: list[int], grace_deadline_ts: 
 
 async def sync_active_boosts(boosters: dict[str, int]) -> dict:
     """
-    Sync live active Discord Nitro boosters for Daily Wheel & 11 Days to 2027 Event.
+    Sync live active Discord Nitro boosters for Daily Wheel & Countdown to 2027 Event.
     """
     try:
         return await _post("/sync-active-boosts", {"boosters": boosters}, timeout=20.0)
     except Exception as e:
         print(f"[panel_api] sync_active_boosts failed: {e}")
         return {"ok": False, "error": str(e)}
+
+
+async def admin_set_boosts(
+    discord_id: str,
+    active_boosts: int,
+    claimable_boosts: int | None = None,
+    admin_discord_id: str | None = None,
+) -> dict:
+    """CEO override to set exact active_boosts (and optionally claimable boosts) for a user."""
+    payload: dict = {
+        "discord_id": str(discord_id),
+        "active_boosts": max(0, min(255, int(active_boosts))),
+    }
+    if claimable_boosts is not None:
+        payload["claimable_boosts"] = max(0, int(claimable_boosts))
+    if admin_discord_id:
+        payload["admin_discord_id"] = str(admin_discord_id)
+    return await _post("/admin/set-boosts", payload, timeout=15.0)
 
 
 

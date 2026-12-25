@@ -11,6 +11,7 @@ Fixes applied:
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import datetime
 import time
 
@@ -19,6 +20,24 @@ from discord.ext import commands
 
 import config
 import panel_api
+
+BOOST_MESSAGE_TYPES: frozenset[discord.MessageType] = frozenset({
+    discord.MessageType.premium_guild_subscription,
+    discord.MessageType.premium_guild_tier_1,
+    discord.MessageType.premium_guild_tier_2,
+    discord.MessageType.premium_guild_tier_3,
+})
+
+BOOST_FALLBACK_DELAY_SECONDS = 4.0
+BOOST_DEDUP_WINDOW_SECONDS = 15.0
+
+
+def parse_boost_message_count(message: discord.Message) -> int:
+    """Parse how many boosts a Discord boost system message represents (default 1)."""
+    raw = (getattr(message, "content", None) or "").strip()
+    if raw.isdigit():
+        return max(1, min(255, int(raw)))
+    return 1
 
 
 class Tracker(commands.Cog):
@@ -31,6 +50,12 @@ class Tracker(commands.Cog):
         self._flush_lock = asyncio.Lock()
         self._guild_locks: dict[int, asyncio.Lock] = {}
         self._bg_tasks: set[asyncio.Task] = set()
+        # Boost deduplication state between on_message (system msg) and on_member_update
+        self._pending_boost_tasks: dict[str, asyncio.Task] = {}
+        self._recent_msg_boost_ts: dict[str, float] = {}
+        self._recent_member_update_boost_ts: dict[str, float] = {}
+        self._seen_boost_msg_ids: deque[str] = deque(maxlen=500)
+        self._seen_boost_msg_set: set[str] = set()
 
     def _get_guild_lock(self, guild_id: int) -> asyncio.Lock:
         lock = self._guild_locks.get(guild_id)
@@ -58,6 +83,11 @@ class Tracker(commands.Cog):
                 await self._flush_task
             except asyncio.CancelledError:
                 pass
+        for t in list(self._pending_boost_tasks.values()):
+            t.cancel()
+        if self._pending_boost_tasks:
+            await asyncio.gather(*self._pending_boost_tasks.values(), return_exceptions=True)
+        self._pending_boost_tasks.clear()
         for t in list(self._bg_tasks):
             t.cancel()
         if self._bg_tasks:
@@ -289,11 +319,65 @@ class Tracker(commands.Cog):
         self._spawn_task(panel_api.update_invited_user_status(str(member.id), "left"))
         self._spawn_task(panel_api.update_booster_status(str(member.id), is_boosting=False, left_server=True))
 
-    # ── Message counting ───────────────────────────────────────────────────────
+    # ── Message counting & boost system messages ───────────────────────────────
+
+    def _mark_boost_msg_seen(self, message_id: str) -> bool:
+        """Return True if this message_id is new, False if already processed."""
+        if message_id in self._seen_boost_msg_set:
+            return False
+        if len(self._seen_boost_msg_ids) == self._seen_boost_msg_ids.maxlen:
+            oldest = self._seen_boost_msg_ids.popleft()
+            self._seen_boost_msg_set.discard(oldest)
+        self._seen_boost_msg_ids.append(message_id)
+        self._seen_boost_msg_set.add(message_id)
+        return True
+
+    async def _handle_boost_system_message(self, message: discord.Message) -> None:
+        uid = str(message.author.id)
+        msg_id = str(message.id)
+        if not self._mark_boost_msg_seen(msg_id):
+            return
+
+        count = parse_boost_message_count(message)
+        now = time.monotonic()
+        self._recent_msg_boost_ts[uid] = now
+
+        # Cancel any pending on_member_update fallback so the 1st boost isn't double-counted
+        pending = self._pending_boost_tasks.pop(uid, None)
+        if pending and not pending.done():
+            pending.cancel()
+
+        # If a late system message arrives after the fallback already sent +1, only send the delta
+        fallback_ts = self._recent_member_update_boost_ts.get(uid)
+        delta = count
+        if fallback_ts is not None and (now - fallback_ts) <= BOOST_DEDUP_WINDOW_SECONDS:
+            self._recent_member_update_boost_ts.pop(uid, None)
+            delta = max(0, count - 1)
+
+        if delta <= 0:
+            print(f"[tracker] Deduped boost system message {msg_id} for {message.author} (already counted via member_update).")
+            return
+
+        try:
+            res = await panel_api.add_boost(
+                uid,
+                guild_boost_count=message.guild.premium_subscription_count if message.guild else None,
+                count=delta,
+                message_id=msg_id,
+            )
+            self.bot.dispatch("boost_reward", message.author, res)
+        except Exception as ex:
+            print(f"[tracker] _handle_boost_system_message error: {ex}")
+        await panel_api.update_booster_status(uid, is_boosting=True)
+        print(f"[tracker] {message.author} boosted the server (+{delta}, msg_count={count}, msg={msg_id}).")
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot or not message.guild:
+            return
+        # Handle official Discord boost system messages even if system_channel is ignored for chat counting
+        if getattr(message, "type", None) in BOOST_MESSAGE_TYPES:
+            self._spawn_task(self._handle_boost_system_message(message))
             return
         if message.channel.id in config.IGNORED_CHANNEL_IDS:
             return
@@ -301,29 +385,53 @@ class Tracker(commands.Cog):
         uid = str(message.author.id)
         self._message_buffer[uid] = self._message_buffer.get(uid, 0) + 1
 
-    # ── Boost tracking ─────────────────────────────────────────────────────────
+    # ── Boost tracking (fallback + unboost detection) ──────────────────────────
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member) -> None:
         if after.bot:
             return
         if before.premium_since is None and after.premium_since is not None:
-            async def _process_boost() -> None:
+            uid = str(after.id)
+            self._spawn_task(panel_api.update_booster_status(uid, is_boosting=True))
+
+            # Wait briefly for Discord's boost system message (which carries multi-boost count).
+            # If no system message arrives (e.g. system_channel disabled), fall back to +1.
+            existing_pending = self._pending_boost_tasks.pop(uid, None)
+            if existing_pending and not existing_pending.done():
+                existing_pending.cancel()
+
+            async def _fallback_boost() -> None:
                 try:
+                    await asyncio.sleep(BOOST_FALLBACK_DELAY_SECONDS)
+                    msg_ts = self._recent_msg_boost_ts.get(uid)
+                    if msg_ts is not None and (time.monotonic() - msg_ts) <= BOOST_DEDUP_WINDOW_SECONDS:
+                        return
+                    self._recent_member_update_boost_ts[uid] = time.monotonic()
                     res = await panel_api.add_boost(
-                        str(after.id),
+                        uid,
                         guild_boost_count=after.guild.premium_subscription_count if after.guild else None,
+                        count=1,
                     )
                     self.bot.dispatch("boost_reward", after, res)
+                    print(f"[tracker] {after} boosted the server (member_update fallback +1).")
+                except asyncio.CancelledError:
+                    return
                 except Exception as ex:
-                    print(f"[tracker] _process_boost error: {ex}")
+                    print(f"[tracker] _fallback_boost error: {ex}")
+                finally:
+                    if self._pending_boost_tasks.get(uid) is asyncio.current_task():
+                        self._pending_boost_tasks.pop(uid, None)
 
-            self._spawn_task(_process_boost())
-            self._spawn_task(panel_api.update_booster_status(str(after.id), is_boosting=True))
-            print(f"[tracker] {after} boosted the server.")
+            task = self._spawn_task(_fallback_boost())
+            self._pending_boost_tasks[uid] = task
 
         elif before.premium_since is not None and after.premium_since is None:
-            self._spawn_task(panel_api.update_booster_status(str(after.id), is_boosting=False))
+            uid = str(after.id)
+            pending = self._pending_boost_tasks.pop(uid, None)
+            if pending and not pending.done():
+                pending.cancel()
+            self._spawn_task(panel_api.update_booster_status(uid, is_boosting=False))
             print(f"[tracker] {after} removed their server boost.")
 
 

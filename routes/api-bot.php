@@ -154,8 +154,9 @@ Route::post('/admin/reset-failed-status',                [BotApiController::clas
 Route::post('/admin/activity-grace',                     [BotApiController::class, 'grantActivityGrace']);
 Route::post('/admin/activity-grace/check',               [BotApiController::class, 'checkActivityGraceStatus']);
 
-// ── Live Active Boost Sync (Daily Wheel & 11 Days to 2027 Event) ───────────
+// ── Live Active Boost Sync (Daily Wheel & Countdown to 2027 Event) ─────────
 Route::post('/sync-active-boosts',                       [BotApiController::class, 'syncActiveBoosts']);
+Route::post('/admin/set-boosts',                         [BotApiController::class, 'adminSetBoosts']);
 
 
 

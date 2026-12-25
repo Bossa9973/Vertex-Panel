@@ -23,11 +23,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 1000.00,
             'specs' => [
                 'plan_name' => 'VPS Nano',
-                'invites'   => 5,
-                'bolts'     => 1000,
-                'storage'   => '100GB',
-                'ram'       => '13 GB DDR4',
-                'cpu'       => '3 Cores',
+                'invites' => 5,
+                'bolts' => 1000,
+                'storage' => '100GB',
+                'ram' => '13 GB DDR4',
+                'cpu' => '3 Cores',
             ],
         ],
         'invites_8' => [
@@ -39,11 +39,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 1600.00,
             'specs' => [
                 'plan_name' => 'VPS Micro',
-                'invites'   => 8,
-                'bolts'     => 1600,
-                'storage'   => '160GB',
-                'ram'       => '21 GB DDR4',
-                'cpu'       => '4 Cores',
+                'invites' => 8,
+                'bolts' => 1600,
+                'storage' => '160GB',
+                'ram' => '21 GB DDR4',
+                'cpu' => '4 Cores',
             ],
         ],
         'invites_10' => [
@@ -55,11 +55,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 2000.00,
             'specs' => [
                 'plan_name' => 'VPS Mini',
-                'invites'   => 10,
-                'bolts'     => 2000,
-                'storage'   => '200GB',
-                'ram'       => '25 GB DDR4',
-                'cpu'       => '6 Cores',
+                'invites' => 10,
+                'bolts' => 2000,
+                'storage' => '200GB',
+                'ram' => '25 GB DDR4',
+                'cpu' => '6 Cores',
             ],
         ],
         'invites_12' => [
@@ -71,11 +71,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 2400.00,
             'specs' => [
                 'plan_name' => 'VPS Small',
-                'invites'   => 12,
-                'bolts'     => 2400,
-                'storage'   => '240GB',
-                'ram'       => '30 GB DDR4',
-                'cpu'       => '6 Cores',
+                'invites' => 12,
+                'bolts' => 2400,
+                'storage' => '240GB',
+                'ram' => '30 GB DDR4',
+                'cpu' => '6 Cores',
             ],
         ],
         'invites_15' => [
@@ -87,11 +87,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 3000.00,
             'specs' => [
                 'plan_name' => 'VPS Medium',
-                'invites'   => 15,
-                'bolts'     => 3000,
-                'storage'   => '300GB',
-                'ram'       => '32 GB DDR4',
-                'cpu'       => '8 Cores',
+                'invites' => 15,
+                'bolts' => 3000,
+                'storage' => '300GB',
+                'ram' => '32 GB DDR4',
+                'cpu' => '8 Cores',
             ],
         ],
         'invites_16' => [
@@ -103,11 +103,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 3200.00,
             'specs' => [
                 'plan_name' => 'VPS Large',
-                'invites'   => 16,
-                'bolts'     => 3200,
-                'storage'   => '320GB',
-                'ram'       => '40 GB DDR4',
-                'cpu'       => '8 Cores',
+                'invites' => 16,
+                'bolts' => 3200,
+                'storage' => '320GB',
+                'ram' => '40 GB DDR4',
+                'cpu' => '8 Cores',
             ],
         ],
         'invites_20' => [
@@ -119,11 +119,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 4000.00,
             'specs' => [
                 'plan_name' => 'VPS XL',
-                'invites'   => 20,
-                'bolts'     => 4000,
-                'storage'   => '400GB',
-                'ram'       => '50 GB DDR4',
-                'cpu'       => '10 Cores',
+                'invites' => 20,
+                'bolts' => 4000,
+                'storage' => '400GB',
+                'ram' => '50 GB DDR4',
+                'cpu' => '10 Cores',
             ],
         ],
         'invites_25' => [
@@ -135,11 +135,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 5000.00,
             'specs' => [
                 'plan_name' => 'VPS XXL',
-                'invites'   => 25,
-                'bolts'     => 5000,
-                'storage'   => '500GB',
-                'ram'       => '64 GB DDR4',
-                'cpu'       => '10 Cores',
+                'invites' => 25,
+                'bolts' => 5000,
+                'storage' => '500GB',
+                'ram' => '64 GB DDR4',
+                'cpu' => '10 Cores',
             ],
         ],
         'invites_30' => [
@@ -151,11 +151,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 6000.00,
             'specs' => [
                 'plan_name' => 'VPS Jumbo',
-                'invites'   => 30,
-                'bolts'     => 6000,
-                'storage'   => '650GB',
-                'ram'       => '80 GB DDR4',
-                'cpu'       => '12 Cores',
+                'invites' => 30,
+                'bolts' => 6000,
+                'storage' => '650GB',
+                'ram' => '80 GB DDR4',
+                'cpu' => '12 Cores',
             ],
         ],
         'invites_40' => [
@@ -167,11 +167,11 @@ class EarnBoltsController extends ApiController
             'reward_bolts' => 8000.00,
             'specs' => [
                 'plan_name' => 'VPS Enterprise',
-                'invites'   => 40,
-                'bolts'     => 8000,
-                'storage'   => '800GB',
-                'ram'       => '96 GB DDR4',
-                'cpu'       => '16 Cores',
+                'invites' => 40,
+                'bolts' => 8000,
+                'storage' => '800GB',
+                'ram' => '96 GB DDR4',
+                'cpu' => '16 Cores',
             ],
         ],
         'boost_1' => [
@@ -254,6 +254,11 @@ class EarnBoltsController extends ApiController
     }
 
     /**
+     * Lifetime cap for combined boost rewards (boost_1 = 3k, boost_2 = 5k total).
+     */
+    protected const BOOST_LIFETIME_CAP_BOLTS = 5000.00;
+
+    /**
      * Get earn status and list of claimed/unclaimed tasks with live requirements count.
      */
     public function status(Request $request): JsonResponse
@@ -265,6 +270,11 @@ class EarnBoltsController extends ApiController
         $discordId = $user->discord_id;
         $stats = $this->getUserDiscordStats($discordId);
 
+        $hasEverBoosted = $this->hasEverBoosted($user->id, $discordId, $stats);
+        $lifetimeNonInviteBolts = $this->getLifetimeNonInviteBolts($user->id);
+        $isBoostCapReached = $hasEverBoosted && $lifetimeNonInviteBolts >= self::BOOST_LIFETIME_CAP_BOLTS;
+        $priorBoostAndAdminBolts = $this->getPriorBoostAndAdminBolts($user->id, $discordId);
+
         $formattedTasks = [];
         foreach ($this->tasks as $key => $task) {
             if (!$this->isTaskEnabled($key, $task, $settings)) {
@@ -274,13 +284,28 @@ class EarnBoltsController extends ApiController
             $claim = $claims->get($key);
             $currentCount = $this->getTaskCurrentCount($task['category'], $stats);
             $isEligible = $currentCount >= $task['target_count'];
+            $isClaimed = !is_null($claim);
+            $displayReward = (float) $task['reward_bolts'];
+
+            if ($task['category'] === 'boosts') {
+                if (!$isClaimed && $isBoostCapReached) {
+                    $isClaimed = true;
+                } elseif (!$isClaimed) {
+                    $remaining = max(0.0, self::BOOST_LIFETIME_CAP_BOLTS - $priorBoostAndAdminBolts);
+                    $displayReward = min($displayReward, $remaining);
+                    if ($displayReward <= 0.0) {
+                        $isClaimed = true;
+                    }
+                }
+            }
 
             $formattedTasks[] = array_merge($task, [
-                'is_claimed'    => !is_null($claim),
-                'claimed_at'    => $claim ? $claim->claimed_at->toIso8601String() : null,
-                'discord_id'    => $claim ? $claim->discord_id : $discordId,
+                'reward_bolts' => $displayReward,
+                'is_claimed' => $isClaimed,
+                'claimed_at' => $claim ? $claim->claimed_at->toIso8601String() : null,
+                'discord_id' => $claim ? $claim->discord_id : $discordId,
                 'current_count' => $currentCount,
-                'is_eligible'   => $isEligible,
+                'is_eligible' => $isEligible,
             ]);
         }
 
@@ -310,23 +335,23 @@ class EarnBoltsController extends ApiController
                     $cap = (int) $rawEvent->bonus_cap_per_user;
 
                     $activeEvent = [
-                        'id'                     => $rawEvent->id,
-                        'title'                  => $rawEvent->title,
-                        'description'            => $rawEvent->description,
-                        'reward_type'            => $rawEvent->reward_type,
-                        'bonus_cap_per_user'     => $cap,
-                        'goal_members'           => $rawEvent->goal_members ? (int) $rawEvent->goal_members : null,
-                        'goal_boosts'            => $rawEvent->goal_boosts ? (int) $rawEvent->goal_boosts : null,
-                        'starts_at'              => $rawEvent->starts_at,
-                        'ends_at'                => $rawEvent->ends_at,
-                        'current_member_count'   => (int) $rawEvent->current_member_count,
-                        'current_boost_count'    => (int) $rawEvent->current_boost_count,
-                        'initial_member_count'   => (int) $rawEvent->initial_member_count,
-                        'initial_boost_count'    => (int) $rawEvent->initial_boost_count,
-                        'user_bonus_invites'     => $usedInvites,
-                        'user_bonus_boosts'      => $usedBoosts,
-                        'bonus_invites_left'     => max(0, $cap - $usedInvites),
-                        'bonus_boosts_left'      => max(0, $cap - $usedBoosts),
+                        'id' => $rawEvent->id,
+                        'title' => $rawEvent->title,
+                        'description' => $rawEvent->description,
+                        'reward_type' => $rawEvent->reward_type,
+                        'bonus_cap_per_user' => $cap,
+                        'goal_members' => $rawEvent->goal_members ? (int) $rawEvent->goal_members : null,
+                        'goal_boosts' => $rawEvent->goal_boosts ? (int) $rawEvent->goal_boosts : null,
+                        'starts_at' => $rawEvent->starts_at,
+                        'ends_at' => $rawEvent->ends_at,
+                        'current_member_count' => (int) $rawEvent->current_member_count,
+                        'current_boost_count' => (int) $rawEvent->current_boost_count,
+                        'initial_member_count' => (int) $rawEvent->initial_member_count,
+                        'initial_boost_count' => (int) $rawEvent->initial_boost_count,
+                        'user_bonus_invites' => $usedInvites,
+                        'user_bonus_boosts' => $usedBoosts,
+                        'bonus_invites_left' => max(0, $cap - $usedInvites),
+                        'bonus_boosts_left' => max(0, $cap - $usedBoosts),
                     ];
                 }
             }
@@ -335,12 +360,12 @@ class EarnBoltsController extends ApiController
         return response()->json([
             'success' => true,
             'data' => [
-                'user_credits'     => (float) $user->credits,
-                'discord_id'       => $discordId,
+                'user_credits' => (float) $user->credits,
+                'discord_id' => $discordId,
                 'discord_username' => $user->discord_username,
-                'stats'            => $stats,
-                'tasks'            => $formattedTasks,
-                'active_2x_event'  => $activeEvent,
+                'stats' => $stats,
+                'tasks' => $formattedTasks,
+                'active_2x_event' => $activeEvent,
             ],
         ]);
     }
@@ -452,18 +477,11 @@ class EarnBoltsController extends ApiController
         }
 
         $rewardBolts = (float) $task['reward_bolts'];
+        $actualAwardedBolts = $rewardBolts;
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $task, $taskKey, $discordId, $rewardBolts) {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $task, $taskKey, $discordId, $rewardBolts, $stats, &$actualAwardedBolts) {
             // Lock user row for update to prevent concurrent double-claim race condition
             $lockedUser = \Convoy\Models\User::lockForUpdate()->find($user->id);
-
-            // Re-check hard cap with locked fresh balance
-            if (($lockedUser->credits + $rewardBolts) > 8000) {
-                throw new \Symfony\Component\HttpKernel\Exception\HttpException(
-                    400,
-                    "Cannot claim reward: Your balance cannot exceed the 8,000 BOLTs limit (Current: " . number_format($lockedUser->credits, 2) . ", Reward: " . number_format($rewardBolts, 2) . ")."
-                );
-            }
 
             // Re-check existing claim within transaction
             $alreadyClaimed = DiscordClaim::where('task_key', $taskKey)
@@ -476,7 +494,39 @@ class EarnBoltsController extends ApiController
                 throw new \Symfony\Component\HttpKernel\Exception\HttpException(400, 'You have already claimed the reward for this task.');
             }
 
-            $lockedUser->credits += $rewardBolts;
+            // Enforce 5,000 BOLTs lifetime cap for boost rewards (non-invite sources) and delta payouts
+            $isBoostTask = ($task['category'] ?? '') === 'boosts';
+            $priorBoostAndAdmin = 0.0;
+            if ($isBoostTask) {
+                $hasEverBoosted = $this->hasEverBoosted($lockedUser->id, $discordId, $stats);
+                $lifetimeNonInviteBolts = $this->getLifetimeNonInviteBolts($lockedUser->id);
+                if ($hasEverBoosted && $lifetimeNonInviteBolts >= self::BOOST_LIFETIME_CAP_BOLTS) {
+                    throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                        400,
+                        'Boost reward already satisfied: You have already received 5,000+ non-invite BOLTs with a server boost, so no additional boost BOLTs can be claimed.'
+                    );
+                }
+
+                $priorBoostAndAdmin = $this->getPriorBoostAndAdminBolts($lockedUser->id, $discordId);
+                $remainingCap = max(0.0, self::BOOST_LIFETIME_CAP_BOLTS - $priorBoostAndAdmin);
+                $actualAwardedBolts = round(min($rewardBolts, $remainingCap), 2);
+                if ($actualAwardedBolts <= 0.0) {
+                    throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                        400,
+                        'Boost reward already satisfied: You have already reached the 5,000 BOLTs boost cap.'
+                    );
+                }
+            }
+
+            // Re-check hard cap with locked fresh balance
+            if (($lockedUser->credits + $actualAwardedBolts) > 8000) {
+                throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                    400,
+                    "Cannot claim reward: Your balance cannot exceed the 8,000 BOLTs limit (Current: " . number_format($lockedUser->credits, 2) . ", Reward: " . number_format($actualAwardedBolts, 2) . ")."
+                );
+            }
+
+            $lockedUser->credits += $actualAwardedBolts;
             $lockedUser->save();
             $user->credits = $lockedUser->credits;
 
@@ -517,7 +567,8 @@ class EarnBoltsController extends ApiController
                             ->where('id', $bRec->id)
                             ->increment('claimed_bonus_invites', $take);
                         $diff -= $take;
-                        if ($diff <= 0) break;
+                        if ($diff <= 0)
+                            break;
                     }
                 }
             } elseif ($task['category'] === 'boosts') {
@@ -540,7 +591,8 @@ class EarnBoltsController extends ApiController
                             ->where('id', $bRec->id)
                             ->increment('claimed_bonus_boosts', $take);
                         $diff -= $take;
-                        if ($diff <= 0) break;
+                        if ($diff <= 0)
+                            break;
                     }
                 }
             } elseif ($task['category'] === 'messages') {
@@ -553,15 +605,38 @@ class EarnBoltsController extends ApiController
                 'user_id' => $user->id,
                 'task_key' => $taskKey,
                 'discord_id' => $discordId,
-                'reward_bolts' => $rewardBolts,
+                'reward_bolts' => $actualAwardedBolts,
                 'claimed_at' => now(),
             ]);
 
+            // Claiming boost_2 satisfies boost_1 as well (5k total, never 3k + 5k = 8k)
+            if ($taskKey === 'boost_2') {
+                $boost1Exists = DiscordClaim::where('task_key', 'boost_1')
+                    ->where(function ($q) use ($lockedUser, $discordId) {
+                        $q->where('user_id', $lockedUser->id)->orWhere('discord_id', $discordId);
+                    })
+                    ->exists();
+                if (!$boost1Exists) {
+                    DiscordClaim::create([
+                        'user_id' => $user->id,
+                        'task_key' => 'boost_1',
+                        'discord_id' => $discordId,
+                        'reward_bolts' => 0.00,
+                        'claimed_at' => now(),
+                    ]);
+                }
+            }
+
+            $txDescription = "Earned {$actualAwardedBolts} BOLTs for completing Discord Task: {$task['title']} ({$discordId})";
+            if ($isBoostTask && $actualAwardedBolts < $rewardBolts) {
+                $txDescription .= " (capped to 5,000 boost total; prior " . number_format($priorBoostAndAdmin, 0) . " subtracted)";
+            }
+
             CreditTransaction::create([
                 'user_id' => $user->id,
-                'amount' => $rewardBolts,
+                'amount' => $actualAwardedBolts,
                 'type' => 'discord_reward',
-                'description' => "Earned {$rewardBolts} BOLTs for completing Discord Task: {$task['title']} ({$discordId})",
+                'description' => $txDescription,
                 'reference_id' => $taskKey,
             ]);
         });
@@ -569,18 +644,19 @@ class EarnBoltsController extends ApiController
         try {
             \Convoy\Facades\Activity::event('bolts:earn-claim')
                 ->actor($user)
-                ->description("Claimed earn reward (+{$rewardBolts} BOLTs) for Discord Task: {$task['title']}")
-                ->property(['task_key' => $taskKey, 'reward' => $rewardBolts, 'discord_id' => $discordId])
+                ->description("Claimed earn reward (+{$actualAwardedBolts} BOLTs) for Discord Task: {$task['title']}")
+                ->property(['task_key' => $taskKey, 'reward' => $actualAwardedBolts, 'discord_id' => $discordId])
                 ->withRequestMetadata()
                 ->log();
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+        }
 
         return response()->json([
             'success' => true,
-            'message' => "Congratulations! Successfully verified and claimed " . number_format($rewardBolts, 2) . " BOLTs for {$task['title']}!",
+            'message' => "Congratulations! Successfully verified and claimed " . number_format($actualAwardedBolts, 2) . " BOLTs for {$task['title']}!",
             'data' => [
                 'task_key' => $taskKey,
-                'reward_bolts' => $rewardBolts,
+                'reward_bolts' => $actualAwardedBolts,
                 'new_balance' => (float) $user->credits,
             ],
         ]);
@@ -593,13 +669,13 @@ class EarnBoltsController extends ApiController
     {
         if (empty($discordId)) {
             return [
-                'messages'      => 0,
-                'boosts'        => 0,
-                'invites'       => 0,
-                'real_invites'  => 0,
+                'messages' => 0,
+                'boosts' => 0,
+                'invites' => 0,
+                'real_invites' => 0,
                 'bonus_invites' => 0,
-                'real_boosts'   => 0,
-                'bonus_boosts'  => 0,
+                'real_boosts' => 0,
+                'bonus_boosts' => 0,
             ];
         }
 
@@ -631,14 +707,107 @@ class EarnBoltsController extends ApiController
         $baseBoosts = (int) ($stats?->boosts ?? 0);
 
         return [
-            'messages'      => (int) ($stats?->messages ?? 0),
-            'boosts'        => $baseBoosts + $bonusBoosts,
-            'invites'       => $validInvites + $bonusInvites,
-            'real_invites'  => $validInvites,
+            'messages' => (int) ($stats?->messages ?? 0),
+            'boosts' => $baseBoosts + $bonusBoosts,
+            'invites' => $validInvites + $bonusInvites,
+            'real_invites' => $validInvites,
             'bonus_invites' => $bonusInvites,
-            'real_boosts'   => $baseBoosts,
-            'bonus_boosts'  => $bonusBoosts,
+            'real_boosts' => $baseBoosts,
+            'bonus_boosts' => $bonusBoosts,
         ];
+    }
+
+    /**
+     * True if the user has ever claimed a boost task, has active_boosts >= 1, or has claimable boosts >= 1.
+     */
+    protected function hasEverBoosted(int $userId, ?string $discordId, array $stats): bool
+    {
+        if (($stats['boosts'] ?? 0) >= 1) {
+            return true;
+        }
+
+        if (!empty($discordId) && \Illuminate\Support\Facades\Schema::hasTable('discord_stats')) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('discord_stats', 'active_boosts')) {
+                $activeBoosts = (int) (\Illuminate\Support\Facades\DB::table('discord_stats')
+                    ->where('discord_id', $discordId)
+                    ->value('active_boosts') ?? 0);
+                if ($activeBoosts >= 1) {
+                    return true;
+                }
+            }
+        }
+
+        return DiscordClaim::whereIn('task_key', ['boost_1', 'boost_2'])
+            ->where(function ($q) use ($userId, $discordId) {
+                $q->where('user_id', $userId);
+                if (!empty($discordId)) {
+                    $q->orWhere('discord_id', $discordId);
+                }
+            })
+            ->exists();
+    }
+
+    /**
+     * Lifetime cumulative non-invite earned/free/admin BOLTs (excludes invites_* and paid top-ups).
+     */
+    protected function getLifetimeNonInviteBolts(int $userId): float
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('credit_transactions')) {
+            return 0.0;
+        }
+
+        return (float) \Illuminate\Support\Facades\DB::table('credit_transactions')
+            ->where('user_id', $userId)
+            ->where('amount', '>', 0)
+            ->whereIn('type', [
+                'discord_reward',
+                'admin_deposit',
+                'admin_hard_set',
+                'bonus',
+                'reward_wheel',
+                'reward_advent_2027',
+            ])
+            ->where(function ($q) {
+                $q->where('type', '!=', 'discord_reward')
+                    ->orWhereNull('reference_id')
+                    ->orWhere('reference_id', 'NOT LIKE', 'invites_%');
+            })
+            ->sum('amount');
+    }
+
+    /**
+     * Total prior boost rewards and manual/admin BOLT grants used to calculate remaining
+     * delta toward the 5,000 BOLTs boost cap.
+     */
+    protected function getPriorBoostAndAdminBolts(int $userId, ?string $discordId): float
+    {
+        $txBoost = 0.0;
+        $txAdmin = 0.0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('credit_transactions')) {
+            $txBoost = (float) \Illuminate\Support\Facades\DB::table('credit_transactions')
+                ->where('user_id', $userId)
+                ->where('amount', '>', 0)
+                ->where('type', 'discord_reward')
+                ->whereIn('reference_id', ['boost_1', 'boost_2'])
+                ->sum('amount');
+
+            $txAdmin = (float) \Illuminate\Support\Facades\DB::table('credit_transactions')
+                ->where('user_id', $userId)
+                ->where('amount', '>', 0)
+                ->whereIn('type', ['admin_deposit', 'admin_hard_set'])
+                ->sum('amount');
+        }
+
+        $claimedBoostSum = (float) DiscordClaim::whereIn('task_key', ['boost_1', 'boost_2'])
+            ->where(function ($q) use ($userId, $discordId) {
+                $q->where('user_id', $userId);
+                if (!empty($discordId)) {
+                    $q->orWhere('discord_id', $discordId);
+                }
+            })
+            ->sum('reward_bolts');
+
+        return max($txBoost, $claimedBoostSum) + $txAdmin;
     }
 
     /**
@@ -647,10 +816,10 @@ class EarnBoltsController extends ApiController
     protected function getTaskCurrentCount(string $category, array $stats): int
     {
         return match ($category) {
-            'invites'  => $stats['invites'] ?? 0,
-            'boosts'   => $stats['boosts'] ?? 0,
+            'invites' => $stats['invites'] ?? 0,
+            'boosts' => $stats['boosts'] ?? 0,
             'messages' => $stats['messages'] ?? 0,
-            default    => 0,
+            default => 0,
         };
     }
 }
